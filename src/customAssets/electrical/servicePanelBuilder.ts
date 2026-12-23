@@ -1159,29 +1159,29 @@ export function buildServicePanelAsset(
       const testIds = hit.object?.userData?.gfciTestIds as string[] | undefined;
       if (testIds && typeof hit.instanceId === 'number' && testIds[hit.instanceId]) {
         const res = dispatchAction('panel_gfci_test', testIds[hit.instanceId]);
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       const partId = hit.object?.userData?.interactivePartId as string | undefined;
       if (!partId) return { handled: false };
       if (partId === 'panel_door') {
         const res = dispatchAction('panel_toggle_door');
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       if (partId === 'deadfront_cover') {
         const res = dispatchAction('panel_toggle_deadfront');
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       if (partId === 'main_breaker') {
         const res = dispatchAction('panel_toggle_main');
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       if (partId === 'bonding_screw') {
         const res = dispatchAction('panel_toggle_bond');
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       if (partId.startsWith('breaker:')) {
         const res = dispatchAction('panel_toggle_breaker', partId.slice(8));
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       return { handled: false };
     },

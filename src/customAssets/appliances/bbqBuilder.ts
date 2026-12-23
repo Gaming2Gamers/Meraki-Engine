@@ -2183,7 +2183,7 @@ export function buildBackyardBbqAsset(
         const actionId = part?.joint?.dispatchActionId;
         if (actionId) {
           const res = interactiveBridge.dispatchAction(actionId);
-          return { handled: true, toast: res?.toast };
+          return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
         }
         cur = cur.parent;
       }

@@ -1645,7 +1645,7 @@ export function buildPcbBoardMakerAsset(
       while (cur) {
         if (typeof cur.userData?.pcbAction === 'string') {
           const res = interactiveBridge.dispatchAction(cur.userData.pcbAction);
-          return { handled: true, toast: res?.toast };
+          return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
         }
         cur = cur.parent;
       }

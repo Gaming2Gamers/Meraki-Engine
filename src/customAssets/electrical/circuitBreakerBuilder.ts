@@ -702,11 +702,11 @@ export function buildCircuitBreakerAsset(
       const partId = hit.object?.userData?.interactivePartId as string | undefined;
       if (partId === 'breaker_handle') {
         const res = dispatchAction('cb_toggle_handle');
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       if (partId === 'breaker_gfci_test') {
         const res = dispatchAction('cb_gfci_test');
-        return { handled: true, toast: res?.toast };
+        return { handled: true, toast: res && typeof res === 'object' ? res.toast : undefined };
       }
       return { handled: false };
     },
