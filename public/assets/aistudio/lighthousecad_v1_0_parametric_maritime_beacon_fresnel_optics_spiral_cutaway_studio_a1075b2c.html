@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LIGHTHOUSECAD v1.0 — Parametric Maritime Beacon, Fresnel Optics &amp; Spiral Cutaway Studio</title>
+  <style>
+    :root {
+      --bg: #060b14;
+      --panel: rgba(10, 17, 30, 0.92);
+      --panel-2: rgba(17, 27, 45, 0.88);
+      --border: rgba(148, 163, 184, 0.20);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --gold: #f59e0b;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+    #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+    header.topbar {
+      height: 52px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 0 14px;
+      background: rgba(7, 12, 22, 0.96);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+    header.topbar svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand-badge {
+      width: 30px; height: 30px; border-radius: 8px;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, rgba(245,158,11,0.26), rgba(56,189,248,0.24));
+      border: 1px solid rgba(245,158,11,0.52);
+      color: var(--gold);
+    }
+    .brand-title { font-size: 13.5px; font-weight: 800; letter-spacing: 0.05em; white-space: nowrap; }
+    .ver-pill {
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.42); white-space: nowrap;
+    }
+    .brand-sub {
+      font-size: 11px; color: var(--muted); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; max-width: 280px;
+    }
+    .preset-strip {
+      display: flex; align-items: center; gap: 5px;
+      background: rgba(15, 23, 42, 0.88);
+      padding: 3px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .preset-pill {
+      border: none; background: transparent; color: var(--muted);
+      font-size: 11px; font-weight: 700; padding: 5px 10px;
+      border-radius: 6px; cursor: pointer; white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .preset-pill:hover { color: #e2e8f0; }
+    .preset-pill.active {
+      background: rgba(245, 158, 11, 0.22); color: #fef3c7;
+      box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.58);
+    }
+    .top-actions { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+    .act-btn {
+      border: 1px solid var(--border); background: rgba(18, 27, 44, 0.92);
+      color: var(--text); font-size: 11px; font-weight: 600;
+      padding: 5px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .act-btn:hover { border-color: rgba(125, 211, 252, 0.55); background: rgba(30, 41, 59, 0.95); }
+    .act-btn.primary {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #090d16; font-weight: 800; border-color: rgba(251, 191, 36, 0.75);
+    }
+    .act-btn.primary:hover { filter: brightness(1.07); }
+    .act-btn.horn-btn {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(14, 165, 233, 0.16);
+      color: #bae6fd;
+    }
+    .workspace { flex: 1; min-height: 0; display: flex; position: relative; }
+    aside.sidebar {
+      width: 344px; flex-shrink: 0; background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; z-index: 15;
+    }
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 4px; padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8, 13, 24, 0.7);
+    }
+    .tab-btn {
+      border: 1px solid transparent; background: rgba(20, 30, 48, 0.75);
+      color: var(--muted); font-size: 10.5px; font-weight: 700;
+      padding: 5px 4px; border-radius: 6px; cursor: pointer; text-align: center;
+      transition: all 0.13s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.20);
+      border-color: rgba(56, 189, 248, 0.58);
+      color: #e0f2fe;
+    }
+    .controls-scroll {
+      flex: 1; overflow-y: auto; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .controls-scroll::-webkit-scrollbar { width: 5px; }
+    .controls-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.26); border-radius: 4px; }
+    .ctrl-card {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 10px;
+    }
+    .ctrl-sec-title {
+      font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
+      text-transform: uppercase; color: #7dd3fc; margin-bottom: 7px;
+    }
+    .ctrl-item { margin-bottom: 7px; }
+    .ctrl-item:last-child { margin-bottom: 0; }
+    .ctrl-label-row {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; margin-bottom: 3px;
+    }
+    .ctrl-label { color: #dbeafe; font-weight: 500; }
+    .ctrl-val {
+      color: #38bdf8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%; height: 5px; appearance: none;
+      background: rgba(148, 163, 184, 0.24); border-radius: 999px; outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: var(--accent); border: 2px solid #0b1120; cursor: pointer;
+    }
+    select.ctrl-select {
+      width: 100%; padding: 5px 7px; border-radius: 6px;
+      background: rgba(9, 14, 24, 0.92); color: var(--text);
+      border: 1px solid var(--border); font-size: 11px; outline: none; cursor: pointer;
+    }
+    .chk-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 3px 0; font-size: 11px; color: #e2e8f0; cursor: pointer;
+    }
+    .chk-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: #38bdf8; cursor: pointer; }
+    .telemetry-box {
+      padding: 9px 12px; border-top: 1px solid var(--border);
+      background: rgba(7, 11, 20, 0.96);
+    }
+    .tel-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px; font-size: 10px; font-weight: 800;
+      letter-spacing: 0.07em; color: var(--muted);
+    }
+    .backend-badge {
+      font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 4px;
+      background: rgba(52, 211, 153, 0.16); color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.42);
+    }
+    .backend-badge.fallback {
+      background: rgba(56, 189, 248, 0.15); color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+    .tel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+    .tel-cell {
+      background: rgba(17, 25, 40, 0.86); border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 6px; padding: 5px 7px;
+    }
+    .tel-k { font-size: 9.5px; color: var(--muted); }
+    .tel-v {
+      font-size: 11.5px; font-weight: 800; color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 1px;
+    }
+    main.viewport {
+      flex: 1; min-width: 0; position: relative; overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #16243d 0%, #060b14 80%);
+    }
+    #canvasHost { width: 100%; height: 100%; position: relative; }
+    #canvasHost canvas { display: block; width: 100%; height: 100%; outline: none; }
+    .hud-top-right {
+      position: absolute; top: 10px; right: 12px;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+      pointer-events: none; z-index: 12;
+    }
+    .spec-pill {
+      background: rgba(8, 13, 24, 0.88);
+      border: 1px solid rgba(245, 158, 11, 0.44);
+      border-radius: 8px; padding: 6px 11px;
+      font-size: 11px; color: #e2e8f0; backdrop-filter: blur(8px);
+      max-width: 410px;
+    }
+    .spec-pill strong { color: #fcd34d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .hint-pill {
+      background: rgba(14, 165, 233, 0.15);
+      border: 1px solid rgba(56, 189, 248, 0.40);
+      border-radius: 999px; padding: 3px 10px;
+      font-size: 10px; font-weight: 600; color: #bae6fd;
+      backdrop-filter: blur(6px);
+    }
+    .cam-bar {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 5px;
+      padding: 5px 8px; border-radius: 10px;
+      background: rgba(8, 13, 24, 0.90); border: 1px solid var(--border);
+      backdrop-filter: blur(8px); z-index: 12;
+    }
+    .cam-btn {
+      border: 1px solid transparent; background: rgba(25, 36, 56, 0.78);
+      color: #cbd5e1; font-size: 11px; font-weight: 600;
+      padding: 4px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    }
+    .cam-btn:hover, .cam-btn.active {
+      background: rgba(245, 158, 11, 0.22); border-color: rgba(245, 158, 11, 0.55); color: #fef3c7;
+    }
+    #toast {
+      position: fixed; bottom: 58px; right: 16px;
+      background: rgba(10, 17, 30, 0.96); border: 1px solid rgba(245, 158, 11, 0.55);
+      color: #fef3c7; padding: 8px 13px; border-radius: 8px;
+      font-size: 11.5px; font-weight: 600; opacity: 0; transform: translateY(8px);
+      pointer-events: none; transition: all 0.2s ease; z-index: 50;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 960px) {
+      .brand-sub { display: none; }
+    }
+    @media (max-width: 820px) {
+      .workspace { flex-direction: column-reverse; }
+      aside.sidebar { width: 100%; height: 45%; border-right: none; border-top: 1px solid var(--border); }
+      .preset-strip { display: none; }
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 3h6l1 4H8l1-4z" />
+            <path d="M7 7h10l2 14H5L7 7z" />
+            <path d="M3 21h18" />
+            <path d="M2 5l4 1M22 5l-4 1" />
+          </svg>
+        </div>
+        <span class="brand-title">LIGHTHOUSECAD</span>
+        <span class="ver-pill">v1.0 • r187</span>
+        <span class="brand-sub">Parametric Tower, Spiral Cutaway &amp; First-Order Fresnel Optics</span>
+      </div>
+      <div class="preset-strip">
+        <button type="button" class="preset-pill active" data-preset="hatteras">Hatteras Spiral</button>
+        <button type="button" class="preset-pill" data-preset="headland">Maine Granite</button>
+        <button type="button" class="preset-pill" data-preset="screwpile">Screw-Pile Reef</button>
+        <button type="button" class="preset-pill" data-preset="elysium">Astral Beacon</button>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="act-btn horn-btn" id="btnFoghorn">🔊 Foghorn</button>
+        <button type="button" class="act-btn" id="btnRandomize">Randomize</button>
+        <button type="button" class="act-btn" id="btnExportPBR">PBR .PNG</button>
+        <button type="button" class="act-btn" id="btnExportJSON">.JSON</button>
+        <button type="button" class="act-btn" id="btnExportOBJ">.OBJ</button>
+        <button type="button" class="act-btn primary" id="btnExportGLB">Export .GLB</button>
+      </div>
+    </header>
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="tab-bar">
+          <button type="button" class="tab-btn active" data-tab="tower">Tower</button>
+          <button type="button" class="tab-btn" data-tab="optics">Optics</button>
+          <button type="button" class="tab-btn" data-tab="interior">Cutaway</button>
+          <button type="button" class="tab-btn" data-tab="site">Site/Sea</button>
+        </div>
+        <div class="controls-scroll" id="controlsContainer"></div>
+        <div class="telemetry-box">
+          <div class="tel-head">
+            <span>OPTICAL &amp; STRUCTURAL TELEMETRY</span>
+            <span class="backend-badge" id="backendBadge">Init r187</span>
+          </div>
+          <div class="tel-grid">
+            <div class="tel-cell">
+              <div class="tel-k">Focal Plane / Range</div>
+              <div class="tel-v" id="telRange">0.0 m • 0 NM</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Spiral Treads</div>
+              <div class="tel-v" id="telStairs">0 steps</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Triangles</div>
+              <div class="tel-v" id="telTris">0</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Frame Rate</div>
+              <div class="tel-v" id="telFps">60 FPS</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <main class="viewport">
+        <div id="canvasHost"></div>
+        <div class="hud-top-right">
+          <div class="spec-pill" id="hudSpecText"><strong>LIGHTHOUSECAD</strong> • Ready</div>
+          <div class="hint-pill">Click Tower to Slice Cutaway • Click Lantern to Cycle Beam • Click Foghorn</div>
+        </div>
+        <div class="cam-bar">
+          <button type="button" class="cam-btn" data-cam="hero">Coastal 3/4</button>
+          <button type="button" class="cam-btn" data-cam="lantern">Lantern &amp; Fresnel</button>
+          <button type="button" class="cam-btn" data-cam="cutaway">Spiral Interior</button>
+          <button type="button" class="cam-btn" data-cam="keeper">Keeper Door</button>
+          <button type="button" class="cam-btn" data-cam="wire">Wireframe</button>
+          <button type="button" class="cam-btn" data-cam="turntable">Turntable</button>
+        </div>
+      </main>
+    </div>
+  </div>
+  <div id="toast">Ready</div>
+
+  <script type="module">
+    import * as THREE from 'three/webgpu';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+    import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+
+    const PLUS_Y = new THREE.Vector3(0, 1, 0);
+
+    function hashU32(a, b) {
+      let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b | 0) + 0x165667b1, 0x85ebca77);
+      h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+      h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+      return (h ^ (h >>> 16)) >>> 0;
+    }
+    const hash01 = (id, seed) => hashU32(id, seed) / 4294967296;
+
+    function roundedRectShape(w, h, r) {
+      const rr = Math.min(r, w * 0.48, h * 0.48);
+      const s = new THREE.Shape();
+      const x0 = -w * 0.5, y0 = -h * 0.5;
+      s.moveTo(x0 + rr, y0);
+      s.lineTo(x0 + w - rr, y0);
+      s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + rr);
+      s.lineTo(x0 + w, y0 + h - rr);
+      s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - rr, y0 + h);
+      s.lineTo(x0 + rr, y0 + h);
+      s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - rr);
+      s.lineTo(x0, y0 + rr);
+      s.quadraticCurveTo(x0, y0, x0 + rr, y0);
+      return s;
+    }
+
+    function makeRoundedBox(w, h, d, r = 0.04, segs = 6) {
+      const iw = Math.max(0.01, w - r * 2), ih = Math.max(0.01, h - r * 2), id = Math.max(0.01, d - r * 2);
+      const geo = new THREE.ExtrudeGeometry(roundedRectShape(iw, ih, Math.min(r, iw * 0.35, ih * 0.35)), {
+        depth: id, bevelEnabled: r > 0.002, bevelThickness: r, bevelSize: r, bevelSegments: 2, curveSegments: segs
+      });
+      geo.translate(0, 0, -id * 0.5);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function buildStrut(pA, pB, rad, mat) {
+      const dVec = pB.clone().sub(pA);
+      const len = Math.max(0.01, dVec.length());
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 10), mat);
+      m.position.copy(pA).addScaledVector(dVec, 0.5);
+      m.quaternion.setFromUnitVectors(PLUS_Y, dVec.multiplyScalar(1 / len));
+      return m;
+    }
+
+    function tagInteractive(obj, action) {
+      obj.userData.lhAction = action;
+      obj.traverse((c) => { if (c.isMesh) c.userData.lhAction = action; });
+      return obj;
+    }
+
+    // ========================================================================
+    // PROCEDURAL DAYMARK & MASONRY SOBEL PBR SYNTHESIZER
+    // ========================================================================
+    const texCache = new Map();
+    function getLighthousePBR(pattern, stripeCount = 4, primaryHex = '#f8fafc', secondaryHex = '#111827') {
+      const key = `${pattern}_${stripeCount}_${primaryHex}_${secondaryHex}`;
+      if (texCache.has(key)) return texCache.get(key);
+      const size = 512;
+      const albC = document.createElement('canvas');
+      albC.width = albC.height = size;
+      const ctx = albC.getContext('2d');
+      const hMap = new Float32Array(size * size);
+
+      // Draw brick/ashlar masonry courses first into heightfield, overlaid with daymark paint!
+      const courses = 28, blocksPerRow = 10;
+      const rowH = size / courses, colW = size / blocksPerRow;
+
+      for (let y = 0; y < size; y++) {
+        const v = 1 - y / size;
+        const row = Math.floor(y / rowH);
+        const rowFrac = (y % rowH) / rowH;
+        const mortarH = rowFrac < 0.10 || rowFrac > 0.92;
+        for (let x = 0; x < size; x++) {
+          const u = x / size;
+          const xShift = (x + (row % 2) * (colW * 0.5)) % size;
+          const colFrac = (xShift % colW) / colW;
+          const mortarV = colFrac < 0.06 || colFrac > 0.95;
+          const isMortar = mortarH || mortarV;
+          const blockNoise = (hash01(row * 37 + Math.floor(xShift / colW), 19) - 0.5) * 0.08;
+          hMap[y * size + x] = isMortar ? 0.22 : (0.78 + blockNoise);
+
+          let useSecondary = false;
+          if (pattern === 'spiral') {
+            const phase = (u * Math.max(1, Math.round(stripeCount * 0.5)) + v * stripeCount * 0.65) % 1.0;
+            useSecondary = phase < 0.5;
+          } else if (pattern === 'bands') {
+            useSecondary = (Math.floor(v * Math.max(2, stripeCount)) % 2) === 1;
+          } else if (pattern === 'checker') {
+            const cu = Math.floor(u * 8), cv = Math.floor(v * Math.max(4, stripeCount * 2));
+            useSecondary = ((cu + cv) % 2) === 1;
+          } else if (pattern === 'topBand') {
+            useSecondary = v > 0.74;
+          }
+
+          const hex = useSecondary ? secondaryHex : primaryHex;
+          const c = new THREE.Color(hex);
+          const shade = isMortar ? 0.78 : (0.96 + blockNoise);
+          ctx.fillStyle = `rgb(${Math.min(255, Math.floor(c.r * 255 * shade))},${Math.min(255, Math.floor(c.g * 255 * shade))},${Math.min(255, Math.floor(c.b * 255 * shade))})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+
+      // Sobel Normal + Roughness (256x256 for crisp speed)
+      const nSize = 256;
+      const nrmC = document.createElement('canvas');
+      const rghC = document.createElement('canvas');
+      nrmC.width = nrmC.height = rghC.width = rghC.height = nSize;
+      const nCtx = nrmC.getContext('2d'), rCtx = rghC.getContext('2d');
+      const nImg = nCtx.createImageData(nSize, nSize), rImg = rCtx.createImageData(nSize, nSize);
+      const sample = (sx, sy) => {
+        const px = ((sx * 2) % size + size) % size;
+        const py = ((sy * 2) % size + size) % size;
+        return hMap[py * size + px];
+      };
+      for (let y = 0; y < nSize; y++) {
+        for (let x = 0; x < nSize; x++) {
+          const tl = sample(x - 1, y - 1), t = sample(x, y - 1), tr = sample(x + 1, y - 1);
+          const l = sample(x - 1, y), r = sample(x + 1, y);
+          const bl = sample(x - 1, y + 1), b = sample(x, y + 1), br = sample(x + 1, y + 1);
+          const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * 1.85;
+          const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * 1.85;
+          const inv = 1 / Math.hypot(dx, dy, 1);
+          const idx = (y * nSize + x) * 4;
+          nImg.data[idx] = Math.floor((-dx * inv * 0.5 + 0.5) * 255);
+          nImg.data[idx + 1] = Math.floor((-dy * inv * 0.5 + 0.5) * 255);
+          nImg.data[idx + 2] = Math.floor((inv * 0.5 + 0.5) * 255);
+          nImg.data[idx + 3] = 255;
+          const rv = Math.floor((1 - sample(x, y) * 0.35) * 235);
+          rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rv;
+          rImg.data[idx + 3] = 255;
+        }
+      }
+      nCtx.putImageData(nImg, 0, 0);
+      rCtx.putImageData(rImg, 0, 0);
+
+      const mkTex = (cnv, srgb) => {
+        const t = new THREE.CanvasTexture(cnv);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      };
+      const bundle = {
+        albedoCanvas: albC, normalCanvas: nrmC, roughCanvas: rghC,
+        map: mkTex(albC, true), normalMap: mkTex(nrmC, false), roughnessMap: mkTex(rghC, false)
+      };
+      texCache.set(key, bundle);
+      return bundle;
+    }
+
+    // Soft radial falloff texture for volumetric searchlight cones
+    let beamGradTex = null;
+    function getBeamConeTexture() {
+      if (beamGradTex) return beamGradTex;
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 256;
+      const ctx = c.getContext('2d');
+      // In Canvas2D y=0 maps to UV v=1 (Cone apex at lens) and y=256 maps to UV v=0 (far wide mouth)!
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0.0, 'rgba(255,255,255,0.78)');
+      g.addColorStop(0.28, 'rgba(255,255,255,0.28)');
+      g.addColorStop(0.72, 'rgba(255,255,255,0.04)');
+      g.addColorStop(0.92, 'rgba(255,255,255,0.0)');
+      g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 256);
+      beamGradTex = new THREE.CanvasTexture(c);
+      return beamGradTex;
+    }
+
+    // Synthesized Web Audio Dual-Tone Diaphone Maritime Foghorn (User-Gesture Gated)
+    let audioCtx = null;
+    function soundDiaphoneFoghorn() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        const master = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(540, now);
+        filter.frequency.exponentialRampToValueAtTime(280, now + 2.1);
+
+        master.gain.setValueAtTime(0.001, now);
+        master.gain.linearRampToValueAtTime(0.24, now + 0.12);
+        master.gain.setValueAtTime(0.24, now + 1.15);
+        // Classic diaphone "grunt" pitch drop at tail!
+        master.gain.exponentialRampToValueAtTime(0.001, now + 2.35);
+        filter.connect(master).connect(audioCtx.destination);
+
+        [1, 2, 3].forEach((harm, idx) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+          osc.frequency.setValueAtTime(138 * harm, now);
+          osc.frequency.setValueAtTime(136 * harm, now + 1.05);
+          osc.frequency.exponentialRampToValueAtTime(98 * harm, now + 1.55);
+          g.gain.value = 0.5 / (idx + 1);
+          osc.connect(g).connect(filter);
+          osc.start(now);
+          osc.stop(now + 2.4);
+        });
+      } catch (_) {}
+    }
+
+    // Sculpted 1.70m .VRM Lighthouse Keeper Scale Reference
+    function buildVrmKeeper(pos, yaw = 0) {
+      const g = new THREE.Group();
+      g.position.copy(pos);
+      g.rotation.y = yaw;
+      const matSuit = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42, transparent: true, opacity: 0.82 }); // Classic yellow oilskin coat!
+      const matDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+      const matGlow = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.9 });
+
+      for (const sgn of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.70, 6, 10), matDark);
+        leg.position.set(sgn * 0.095, 0.44, 0);
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.46, 6, 10), matSuit);
+        arm.position.set(sgn * 0.22, 1.12, 0.04);
+        arm.rotation.set(-0.2, 0, -sgn * 0.1);
+        g.add(leg, arm);
+      }
+      const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.62, 14), matSuit);
+      coat.position.y = 1.10;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 12), matSuit);
+      head.position.y = 1.56;
+      // Sou'wester keeper rain hat + 1.70m crown halo
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 0.025, 16), matSuit);
+      brim.position.y = 1.63;
+      brim.rotation.x = 0.12;
+      const halo = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.16, 20), matGlow);
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.y = 1.70;
+      g.add(coat, head, brim, halo);
+      return g;
+    }
+
+    // ========================================================================
+    // PARAMETRIC STATE & PRESETS
+    // ========================================================================
+    const PRESETS = {
+      hatteras: {
+        label: 'Hatteras Spiral',
+        foundation: 'masonryPlinth',
+        towerSides: 24,
+        towerHeightM: 28,
+        baseRadiusM: 3.6,
+        topRadiusM: 2.05,
+        wallThickM: 0.68,
+        daymarkPattern: 'spiral',
+        stripeCount: 4,
+        primaryColor: '#f8fafc',
+        secondaryColor: '#0f172a',
+        roofMetal: 'verdigris',
+        keeperHouse: true,
+        galleryDecks: 2,
+        fresnelOrder: 6,
+        beamCount: 2,
+        beamRpm: 4.5,
+        beamColor: 'warmHalogen',
+        beamFogCone: 75,
+        cutawayDeg: 0,
+        stairTurns: 3.5,
+        vrmKeeper: 'gallery',
+        weatherMood: 'stormFog',
+        oceanScene: true,
+        exportSite: false
+      },
+      headland: {
+        label: 'Maine Granite',
+        foundation: 'masonryPlinth',
+        towerSides: 16,
+        towerHeightM: 20,
+        baseRadiusM: 3.1,
+        topRadiusM: 2.0,
+        wallThickM: 0.62,
+        daymarkPattern: 'topBand',
+        stripeCount: 2,
+        primaryColor: '#f1f5f9',
+        secondaryColor: '#1e293b',
+        roofMetal: 'crimsonIron',
+        keeperHouse: true,
+        galleryDecks: 1,
+        fresnelOrder: 4,
+        beamCount: 2,
+        beamRpm: 3.5,
+        beamColor: 'warmHalogen',
+        beamFogCone: 55,
+        cutawayDeg: 115,
+        stairTurns: 2.5,
+        vrmKeeper: 'stairs',
+        weatherMood: 'goldenHour',
+        oceanScene: true,
+        exportSite: false
+      },
+      screwpile: {
+        label: 'Screw-Pile Reef',
+        foundation: 'screwPile',
+        towerSides: 8,
+        towerHeightM: 14,
+        baseRadiusM: 3.4,
+        topRadiusM: 2.35,
+        wallThickM: 0.42,
+        daymarkPattern: 'solid',
+        stripeCount: 2,
+        primaryColor: '#fefce8',
+        secondaryColor: '#991b1b',
+        roofMetal: 'crimsonIron',
+        keeperHouse: false,
+        galleryDecks: 2,
+        fresnelOrder: 6,
+        beamCount: 4,
+        beamRpm: 5.0,
+        beamColor: 'xenonWhite',
+        beamFogCone: 80,
+        cutawayDeg: 0,
+        stairTurns: 2.0,
+        vrmKeeper: 'gallery',
+        weatherMood: 'midnightWatch',
+        oceanScene: true,
+        exportSite: false
+      },
+      elysium: {
+        label: 'Astral Beacon',
+        foundation: 'masonryPlinth',
+        towerSides: 8,
+        towerHeightM: 32,
+        baseRadiusM: 3.8,
+        topRadiusM: 2.15,
+        wallThickM: 0.65,
+        daymarkPattern: 'bands',
+        stripeCount: 5,
+        primaryColor: '#1e293b',
+        secondaryColor: '#d97706',
+        roofMetal: 'gildedBrass',
+        keeperHouse: true,
+        galleryDecks: 2,
+        fresnelOrder: 8,
+        beamCount: 4,
+        beamRpm: 6.5,
+        beamColor: 'aetherCyan',
+        beamFogCone: 90,
+        cutawayDeg: 95,
+        stairTurns: 4.0,
+        vrmKeeper: 'gallery',
+        weatherMood: 'midnightWatch',
+        oceanScene: true,
+        exportSite: false
+      }
+    };
+
+    const state = {
+      activeTab: 'tower',
+      activePreset: 'hatteras',
+      wireframe: false,
+      turntable: false,
+      params: { ...PRESETS.hatteras }
+    };
+
+    const TAB_CONTROLS = {
+      tower: [
+        { section: 'Tower Geometry & Foundation', items: [
+          { key: 'foundation', label: 'Foundation Class', type: 'select', options: [
+            ['masonryPlinth', 'Granite Promontory Ashlar Plinth'],
+            ['screwPile', 'Offshore Skeletal Screw-Pile Reef Rig']
+          ]},
+          { key: 'towerSides', label: 'Shaft Polygon Facets (8=Oct, 24=Conical)', type: 'range', min: 8, max: 32, step: 4, unit: ' sides' },
+          { key: 'towerHeightM', label: 'Masonry Shaft Height', type: 'range', min: 12, max: 42, step: 1, unit: ' m' },
+          { key: 'baseRadiusM', label: 'Base Outer Radius', type: 'range', min: 2.4, max: 4.8, step: 0.1, unit: ' m' },
+          { key: 'topRadiusM', label: 'Watch-Room Neck Radius', type: 'range', min: 1.6, max: 3.2, step: 0.05, unit: ' m' },
+          { key: 'galleryDecks', label: 'Corbeled Iron Watch Galleries', type: 'range', min: 1, max: 2, step: 1, unit: ' decks' }
+        ]},
+        { section: 'Maritime Daymark Livery & Keeper Quarters', items: [
+          { key: 'daymarkPattern', label: 'Daymark Paint Pattern', type: 'select', options: [
+            ['spiral', 'Cape Hatteras Barber-Pole Spiral'],
+            ['bands', 'Horizontal Coastal Daymark Bands'],
+            ['topBand', 'New England Whitewash + Dark Neck'],
+            ['checker', 'Harbor Diamond/Checkerboard'],
+            ['solid', 'Solid Heritage Limewash']
+          ]},
+          { key: 'stripeCount', label: 'Spiral / Band Frequency', type: 'range', min: 2, max: 8, step: 1, unit: 'x' },
+          { key: 'roofMetal', label: 'Lantern Cupola Roof Alloy', type: 'select', options: [
+            ['verdigris', 'Patina Verdigris Copper'],
+            ['crimsonIron', 'USCG Heritage Crimson Iron'],
+            ['gildedBrass', 'Burnished Admiralty Brass']
+          ]},
+          { key: 'keeperHouse', label: 'Attached Brick Keeper\'s Quarters', type: 'checkbox' }
+        ]}
+      ],
+      optics: [
+        { section: 'First-Order Catadioptric Fresnel Lens', items: [
+          { key: 'fresnelOrder', label: 'Bullseye Prism Panels', type: 'range', min: 4, max: 8, step: 2, unit: ' panels' },
+          { key: 'beamCount', label: 'Active Searchlight Beams', type: 'range', min: 1, max: 4, step: 1, unit: ' beams' },
+          { key: 'beamRpm', label: 'Chariot Pedestal Rotation', type: 'range', min: 0, max: 12, step: 0.5, unit: ' RPM' },
+          { key: 'beamColor', label: 'Lamp Chromaticity (Click Lantern)', type: 'select', options: [
+            ['warmHalogen', '3200K Incandescent Oil/Halogen'],
+            ['xenonWhite', '6000K Maritime Xenon Arc'],
+            ['aetherCyan', 'Astral Aether Cyan'],
+            ['harborRuby', 'Harbor Sector Ruby Warning']
+          ]},
+          { key: 'beamFogCone', label: 'Volumetric Sea-Fog Beam Intensity', type: 'range', min: 0, max: 100, step: 5, unit: '%' }
+        ]}
+      ],
+      interior: [
+        { section: 'Architectural Section Cutaway & Stairs', items: [
+          { key: 'cutawayDeg', label: 'Shell Cutaway Angle (Click Tower)', type: 'range', min: 0, max: 150, step: 5, unit: '°' },
+          { key: 'wallThickM', label: 'Load-Bearing Masonry Wall Thickness', type: 'range', min: 0.35, max: 1.05, step: 0.05, unit: ' m' },
+          { key: 'stairTurns', label: 'Helical Cast-Iron Stair Revolutions', type: 'range', min: 1.5, max: 5.5, step: 0.5, unit: ' turns' },
+          { key: 'vrmKeeper', label: '.VRM 1.70m Keeper Scale Avatar', type: 'select', options: [
+            ['gallery', 'On Upper Watch Gallery Deck'],
+            ['stairs', 'Climbing Interior Spiral Staircase'],
+            ['door', 'At Ground Entrance Portal'],
+            ['off', 'Hidden (Clean Architecture Only)']
+          ]}
+        ]}
+      ],
+      site: [
+        { section: 'Coastal Promontory, Ocean & Weather', items: [
+          { key: 'weatherMood', label: 'Maritime Weather & Sky Mood', type: 'select', options: [
+            ['stormFog', 'Nor\'easter Gale & Sea Fog'],
+            ['goldenHour', 'Atlantic Sunset Golden Hour'],
+            ['noonClear', 'Crisp Coastal Daylight'],
+            ['midnightWatch', 'Starlit Midnight Watch']
+          ]},
+          { key: 'oceanScene', label: 'Rocky Headland & Animated Ocean Swell', type: 'checkbox' },
+          { key: 'exportSite', label: 'Include Headland Rock in .GLB/.OBJ Export', type: 'checkbox' }
+        ]}
+      ]
+    };
+
+    const elToast = document.getElementById('toast');
+    let toastTimer = 0;
+    function showToast(msg) {
+      elToast.textContent = msg;
+      elToast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => elToast.classList.remove('show'), 2500);
+    }
+
+    let studioReady = false;
+    renderSidebarUI();
+
+    async function probeWebGPUSupport() {
+      if (typeof navigator === 'undefined' || !navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+        return false;
+      }
+      try {
+        const adapter = await Promise.race([
+          navigator.gpu.requestAdapter(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1200))
+        ]);
+        if (!adapter) return false;
+        const dev = await Promise.race([
+          adapter.requestDevice(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1200))
+        ]);
+        if (!dev) return false;
+        dev.destroy();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    const host = document.getElementById('canvasHost');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1526);
+    scene.fog = new THREE.FogExp2(0x0f1e33, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(45, Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight), 0.2, 900);
+    camera.position.set(28, 22, 34);
+
+    const webgpuAvailable = await probeWebGPUSupport();
+    const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: !webgpuAvailable });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(Math.max(320, host.clientWidth), Math.max(240, host.clientHeight));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    host.appendChild(renderer.domElement);
+
+    await renderer.init();
+
+    const hasWebGPU = Boolean(renderer.backend && renderer.backend.isWebGPUBackend);
+    const elBackend = document.getElementById('backendBadge');
+    if (hasWebGPU) {
+      elBackend.textContent = 'WebGPU r187';
+      elBackend.classList.remove('fallback');
+    } else {
+      elBackend.textContent = 'WebGL2 r187';
+      elBackend.classList.add('fallback');
+    }
+
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    } catch (_) {}
+
+    const sunLight = new THREE.DirectionalLight(0xfff1dc, 2.2);
+    sunLight.position.set(32, 46, 26);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 140;
+    sunLight.shadow.camera.left = -28;
+    sunLight.shadow.camera.right = 28;
+    sunLight.shadow.camera.top = 48;
+    sunLight.shadow.camera.bottom = -12;
+    sunLight.shadow.bias = -0.0006;
+
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.72);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+    rimLight.position.set(-28, 22, -24);
+    scene.add(sunLight, hemiLight, rimLight);
+
+    const cadGrid = new THREE.GridHelper(64, 32, 0x334155, 0x172033);
+    cadGrid.position.y = 0.02;
+    scene.add(cadGrid);
+
+    const assetRoot = new THREE.Group();
+    assetRoot.name = 'Lighthouse_CAD_Asset';
+    const contextRoot = new THREE.Group();
+    contextRoot.name = 'Coastal_Studio_Context';
+    scene.add(assetRoot, contextRoot);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 14, 0);
+
+    function applyWeatherMood(mood) {
+      const cfgs = {
+        noonClear: { bg: 0x162c46, fog: 0x1e3a5f, dens: 0.0035, sun: 0xffffff, sunInt: 2.85, sunPos: [36, 52, 28], sky: 0xbae6fd, gnd: 0x1e293b, hemi: 0.92, exp: 1.08 },
+        goldenHour: { bg: 0x1f1626, fog: 0x2b1d30, dens: 0.0055, sun: 0xffa95e, sunInt: 3.10, sunPos: [44, 18, 24], sky: 0xfde68a, gnd: 0x1f1726, hemi: 0.68, exp: 1.08 },
+        stormFog: { bg: 0x0b1522, fog: 0x101e30, dens: 0.0095, sun: 0x94a3b8, sunInt: 1.15, sunPos: [22, 36, 18], sky: 0x64748b, gnd: 0x0f172a, hemi: 0.58, exp: 1.02 },
+        midnightWatch: { bg: 0x040812, fog: 0x060d1c, dens: 0.0075, sun: 0x60a5fa, sunInt: 0.55, sunPos: [-28, 38, -20], sky: 0x1e3a8a, gnd: 0x050811, hemi: 0.36, exp: 0.98 }
+      };
+      const c = cfgs[mood] || cfgs.stormFog;
+      scene.background.setHex(c.bg);
+      scene.fog.color.setHex(c.fog);
+      scene.fog.density = c.dens;
+      sunLight.color.setHex(c.sun); sunLight.intensity = c.sunInt;
+      sunLight.position.set(...c.sunPos);
+      hemiLight.color.setHex(c.sky); hemiLight.groundColor.setHex(c.gnd); hemiLight.intensity = c.hemi;
+      renderer.toneMappingExposure = c.exp;
+    }
+
+    function disposeGroup(grp) {
+      while (grp.children.length > 0) {
+        const ch = grp.children[0];
+        grp.remove(ch);
+        ch.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      }
+    }
+
+    // Build Thick Cutaway Frustum Shell (Outer wall + Inner bore + 2 Radial Cutaway End-Caps!)
+    function buildCutawayMasonryShell(rBase, rTop, height, wallThick, radialSegs, cutRad, matOuter, matInner, matCutFace) {
+      const grp = new THREE.Group();
+      const thetaStart = cutRad * 0.5;
+      const thetaLen = Math.PI * 2 - cutRad;
+
+      // Outer frustum
+      const outerGeo = new THREE.CylinderGeometry(rTop, rBase, height, radialSegs, 16, true, thetaStart, thetaLen);
+      outerGeo.translate(0, height * 0.5, 0);
+      const outerMesh = new THREE.Mesh(outerGeo, matOuter);
+      outerMesh.castShadow = true;
+      outerMesh.receiveShadow = true;
+      grp.add(outerMesh);
+
+      if (cutRad < 0.02) {
+        return grp;
+      }
+
+      const rInBase = Math.max(0.75, rBase - wallThick);
+      const rInTop = Math.max(0.65, rTop - wallThick * 0.78);
+
+      // Inner hollow masonry bore (flipped normals via BackSide)
+      const innerGeo = new THREE.CylinderGeometry(rInTop, rInBase, height, radialSegs, 8, true, thetaStart, thetaLen);
+      innerGeo.translate(0, height * 0.5, 0);
+      const innerMesh = new THREE.Mesh(innerGeo, matInner);
+      innerMesh.receiveShadow = true;
+      grp.add(innerMesh);
+
+      // Two radial section cut-caps at thetaStart and thetaStart + thetaLen
+      // In Three.js CylinderGeometry, angle theta has x = R * sin(theta), z = R * cos(theta)
+      const buildSectionQuad = (theta, flipWinding) => {
+        const sinT = Math.sin(theta), cosT = Math.cos(theta);
+        const pos = new Float32Array([
+          rInBase * sinT, 0,      rInBase * cosT,
+          rBase   * sinT, 0,      rBase   * cosT,
+          rTop    * sinT, height, rTop    * cosT,
+          rInTop  * sinT, height, rInTop  * cosT
+        ]);
+        const uvs = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]);
+        const idx = flipWinding ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3];
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return new THREE.Mesh(g, matCutFace);
+      };
+
+      grp.add(buildSectionQuad(thetaStart, true));
+      grp.add(buildSectionQuad(thetaStart + thetaLen, false));
+      return grp;
+    }
+
+    let fresnelRotorRef = null;
+    let oceanMeshRef = null;
+    let oceanBaseY = null;
+    let focalPlaneY = 24;
+    let stairStepCount = 0;
+    let totalTriangles = 0;
+
+    // ========================================================================
+    // MASTER LIGHTHOUSE CAD BUILDER
+    // ========================================================================
+    function rebuildLighthouse() {
+      if (!studioReady) return;
+      disposeGroup(assetRoot);
+      disposeGroup(contextRoot);
+      fresnelRotorRef = null;
+      oceanMeshRef = null;
+
+      const p = state.params;
+      applyWeatherMood(p.weatherMood);
+      cadGrid.visible = !p.oceanScene;
+
+      const daymarkPbr = getLighthousePBR(p.daymarkPattern, p.stripeCount, p.primaryColor, p.secondaryColor);
+      daymarkPbr.map.repeat.set(1, 1);
+      daymarkPbr.normalMap.repeat.set(3, Math.max(3, Math.round(p.towerHeightM / 4)));
+      daymarkPbr.roughnessMap.repeat.copy(daymarkPbr.normalMap.repeat);
+
+      const stonePbr = getLighthousePBR('solid', 1, '#94a3b8', '#64748b');
+      stonePbr.normalMap.repeat.set(4, 2);
+
+      const roofColors = {
+        verdigris: { col: 0x2d7a6e, rough: 0.42, metal: 0.55 },
+        crimsonIron: { col: 0x991b1b, rough: 0.38, metal: 0.48 },
+        gildedBrass: { col: 0xd99b26, rough: 0.24, metal: 0.90 }
+      }[p.roofMetal] || { col: 0x2d7a6e, rough: 0.42, metal: 0.55 };
+
+      const beamPalette = {
+        warmHalogen: { hex: 0xffe49e, core: 0xfffbeb },
+        xenonWhite: { hex: 0xe0f2fe, core: 0xffffff },
+        aetherCyan: { hex: 0x22d3ee, core: 0xa5f3fc },
+        harborRuby: { hex: 0xf43f5e, core: 0xfecdd3 }
+      }[p.beamColor] || { hex: 0xffe49e, core: 0xfffbeb };
+
+      const matOuter = new THREE.MeshStandardMaterial({
+        color: 0xffffff, map: daymarkPbr.map,
+        normalMap: daymarkPbr.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: daymarkPbr.roughnessMap, roughness: 0.72
+      });
+      const matInnerBore = new THREE.MeshStandardMaterial({
+        color: 0xd6d3d1, roughness: 0.84, normalMap: stonePbr.normalMap, side: THREE.BackSide
+      });
+      const matSectionCut = new THREE.MeshStandardMaterial({
+        color: 0x9a3412, roughness: 0.78, side: THREE.DoubleSide // Brick masonry section cut!
+      });
+      const matGranite = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8, roughness: 0.76, normalMap: stonePbr.normalMap
+      });
+      const matCastIron = new THREE.MeshStandardMaterial({
+        color: 0x18202c, roughness: 0.40, metalness: 0.78
+      });
+      const matBrass = new THREE.MeshStandardMaterial({
+        color: 0xd9a441, roughness: 0.22, metalness: 0.90
+      });
+      const matRoof = new THREE.MeshStandardMaterial({
+        color: roofColors.col, roughness: roofColors.rough, metalness: roofColors.metal
+      });
+      const matLanternGlass = new THREE.MeshStandardMaterial({
+        color: 0xdbeafe, roughness: 0.06, metalness: 0.12,
+        transparent: true, opacity: 0.26, depthWrite: false
+      });
+      const matFresnelPrism = new THREE.MeshStandardMaterial({
+        color: beamPalette.core, roughness: 0.08, metalness: 0.2,
+        emissive: beamPalette.hex, emissiveIntensity: 1.45,
+        transparent: true, opacity: 0.86
+      });
+
+      const isScrewPile = p.foundation === 'screwPile';
+      const deckBaseY = isScrewPile ? 5.6 : 3.2;
+      const rBase = p.baseRadiusM;
+      const rTop = Math.min(rBase - 0.25, p.topRadiusM);
+      const shaftH = p.towerHeightM;
+      const sides = Math.max(8, Math.round(p.towerSides));
+      const cutRad = THREE.MathUtils.degToRad(p.cutawayDeg || 0);
+
+      // 1. FOUNDATION: Offshore Skeletal Cast-Iron Screw-Pile Rig OR Granite Ashlar Plinth
+      if (isScrewPile) {
+        const nPiles = 6;
+        const pileTopR = rBase + 1.35;
+        const pileBotR = rBase + 2.85;
+        const pileFootY = -2.4;
+        const topNodes = [], midNodes = [], botNodes = [];
+        for (let i = 0; i < nPiles; i++) {
+          const a = (i / nPiles) * Math.PI * 2 + Math.PI / 6;
+          const pTop = new THREE.Vector3(Math.sin(a) * pileTopR, deckBaseY - 0.25, Math.cos(a) * pileTopR);
+          const pBot = new THREE.Vector3(Math.sin(a) * pileBotR, pileFootY, Math.cos(a) * pileBotR);
+          const pMid = pTop.clone().lerp(pBot, 0.52);
+          topNodes.push(pTop); midNodes.push(pMid); botNodes.push(pBot);
+          assetRoot.add(buildStrut(pBot, pTop, 0.16, matCastIron));
+          // Helical screw flange sleeve at waterline
+          const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 0.45, 12), matBrass);
+          collar.position.copy(pMid);
+          assetRoot.add(collar);
+        }
+        // Center king-pile + diagonal tension X-bracing + horizontal tie rings
+        const centerTop = new THREE.Vector3(0, deckBaseY - 0.25, 0);
+        const centerMid = new THREE.Vector3(0, 1.4, 0);
+        assetRoot.add(buildStrut(new THREE.Vector3(0, pileFootY, 0), centerTop, 0.20, matCastIron));
+        for (let i = 0; i < nPiles; i++) {
+          const next = (i + 1) % nPiles;
+          assetRoot.add(
+            buildStrut(topNodes[i], topNodes[next], 0.085, matCastIron),
+            buildStrut(midNodes[i], midNodes[next], 0.075, matCastIron),
+            buildStrut(topNodes[i], midNodes[next], 0.048, matCastIron),
+            buildStrut(midNodes[i], topNodes[next], 0.048, matCastIron),
+            buildStrut(centerMid, topNodes[i], 0.065, matCastIron)
+          );
+        }
+        // Hexagonal cast-iron pile deck + perimeter railing + boarding ladder
+        const deck = new THREE.Mesh(new THREE.CylinderGeometry(pileTopR + 0.55, pileTopR + 0.40, 0.48, nPiles), matGranite);
+        deck.position.y = deckBaseY - 0.24;
+        assetRoot.add(deck);
+        buildGalleryRailing(assetRoot, pileTopR + 0.42, deckBaseY, nPiles * 3, matCastIron);
+      } else {
+        // Stepped Granite Promontory Ashlar Plinth + Arched Keeper Entrance Vestibule
+        const plinth1 = new THREE.Mesh(new THREE.CylinderGeometry(rBase + 0.95, rBase + 1.35, 1.2, sides), matGranite);
+        plinth1.position.y = 0.6;
+        const plinth2 = new THREE.Mesh(new THREE.CylinderGeometry(rBase + 0.32, rBase + 0.72, 2.0, sides), matGranite);
+        plinth2.position.y = 2.2;
+        const cornice = new THREE.Mesh(new THREE.CylinderGeometry(rBase + 0.48, rBase + 0.36, 0.32, sides), matGranite);
+        cornice.position.y = 3.12;
+        assetRoot.add(plinth1, plinth2, cornice);
+
+        // Projecting Pedimented Entrance Portal on +X/+Z side (away from cutaway front)
+        const portalAngle = Math.PI * 0.72;
+        const portalGrp = new THREE.Group();
+        portalGrp.rotation.y = portalAngle;
+        const pDist = rBase + 0.62;
+        const porch = new THREE.Mesh(makeRoundedBox(1.85, 2.55, 1.45, 0.05), matGranite);
+        porch.position.set(0, 1.35, pDist);
+        const gable = new THREE.Mesh(new THREE.ConeGeometry(1.38, 0.85, 4), matRoof);
+        gable.rotation.y = Math.PI * 0.25;
+        gable.position.set(0, 3.02, pDist);
+        const oakDoor = new THREE.Mesh(
+          makeRoundedBox(1.02, 2.05, 0.12, 0.03),
+          new THREE.MeshStandardMaterial({ color: 0x5c3419, roughness: 0.52 })
+        );
+        oakDoor.position.set(0, 1.12, pDist + 0.70);
+        portalGrp.add(porch, gable, oakDoor);
+        assetRoot.add(portalGrp);
+      }
+
+      // 2. MAIN TAPERED MASONRY TOWER SHAFT (WITH CLICKABLE SECTION CUTAWAY!)
+      const towerGroup = new THREE.Group();
+      towerGroup.position.y = deckBaseY;
+      const shell = buildCutawayMasonryShell(
+        rBase, rTop, shaftH, p.wallThickM, sides, cutRad, matOuter, matInnerBore, matSectionCut
+      );
+      tagInteractive(shell, 'toggleCutaway');
+      towerGroup.add(shell);
+
+      // Vertical recessed Lancet Casement Windows spiraling up intact side of shaft
+      const nWindows = Math.max(3, Math.floor(shaftH / 5.2));
+      for (let w = 0; w < nWindows; w++) {
+        const frac = (w + 0.8) / (nWindows + 0.6);
+        const wy = frac * shaftH;
+        const wr = THREE.MathUtils.lerp(rBase, rTop, frac);
+        const wTheta = Math.PI + (w * 0.85);
+        // Skip window if inside open cutaway sector
+        const normTheta = ((wTheta % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        if (normTheta < cutRad * 0.55 || normTheta > Math.PI * 2 - cutRad * 0.55) continue;
+
+        const winGrp = new THREE.Group();
+        winGrp.position.set(Math.sin(wTheta) * (wr - 0.02), wy, Math.cos(wTheta) * (wr - 0.02));
+        winGrp.rotation.y = wTheta;
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.34), matGranite);
+        sill.position.set(0, -0.62, 0.08);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.64, 1.18, 0.24), matCastIron);
+        const pane = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.48, 1.02),
+          new THREE.MeshStandardMaterial({
+            color: 0xfef3c7, emissive: 0xfbbf24,
+            emissiveIntensity: p.weatherMood === 'midnightWatch' || p.weatherMood === 'stormFog' ? 1.35 : 0.25
+          })
+        );
+        pane.position.z = 0.13;
+        winGrp.add(sill, frame, pane);
+        towerGroup.add(winGrp);
+      }
+
+      // 3. INTERIOR HELICAL CAST-IRON SPIRAL STAIRCASE, LANDINGS & CLOCKWORK WEIGHT TUBE!
+      const centerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, shaftH + 1.2, 16), matCastIron);
+      centerCol.position.y = (shaftH + 1.2) * 0.5;
+      // Brass descending clockwork weight & cable for rotating Fresnel lens!
+      const brassWeight = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.75, 14), matBrass);
+      brassWeight.position.set(0.42, shaftH * 0.56, 0.12);
+      const weightCable = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, shaftH * 0.46, 8), matBrass);
+      weightCable.position.set(0.42, shaftH * 0.79, 0.12);
+      towerGroup.add(centerCol, brassWeight, weightCable);
+
+      const stepRise = 0.21;
+      stairStepCount = Math.max(24, Math.floor(shaftH / stepRise));
+      const totalAngle = p.stairTurns * Math.PI * 2;
+      const treadGeo = new THREE.BoxGeometry(1, 0.042, 0.32);
+      const treadInst = new THREE.InstancedMesh(treadGeo, matCastIron, stairStepCount);
+      const postGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.92, 6);
+      const postInst = new THREE.InstancedMesh(postGeo, matBrass, stairStepCount);
+      const dummy = new THREE.Object3D();
+      const railPoints = [];
+
+      for (let s = 0; s < stairStepCount; s++) {
+        const t = s / stairStepCount;
+        const sy = t * shaftH;
+        const rInnerWall = Math.max(0.85, THREE.MathUtils.lerp(rBase, rTop, t) - p.wallThickM - 0.06);
+        const treadSpan = Math.max(0.55, rInnerWall - 0.26);
+        const ang = t * totalAngle;
+        const midR = 0.25 + treadSpan * 0.5;
+
+        dummy.position.set(Math.sin(ang) * midR, sy, Math.cos(ang) * midR);
+        dummy.rotation.set(0, ang + Math.PI * 0.5, 0);
+        dummy.scale.set(treadSpan, 1, 1);
+        dummy.updateMatrix();
+        treadInst.setMatrixAt(s, dummy.matrix);
+
+        const outerR = 0.25 + treadSpan - 0.05;
+        dummy.position.set(Math.sin(ang) * outerR, sy + 0.46, Math.cos(ang) * outerR);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        postInst.setMatrixAt(s, dummy.matrix);
+
+        if (s % 2 === 0 || s === stairStepCount - 1) {
+          railPoints.push(new THREE.Vector3(Math.sin(ang) * outerR, sy + 0.92, Math.cos(ang) * outerR));
+        }
+      }
+      treadInst.instanceMatrix.needsUpdate = true;
+      postInst.instanceMatrix.needsUpdate = true;
+      towerGroup.add(treadInst, postInst);
+
+      if (railPoints.length >= 4) {
+        const railCurve = new THREE.CatmullRomCurve3(railPoints);
+        const handrail = new THREE.Mesh(
+          new THREE.TubeGeometry(railCurve, Math.min(220, railPoints.length * 2), 0.028, 6, false),
+          matBrass
+        );
+        towerGroup.add(handrail);
+      }
+
+      // Intermediate slatted iron service landings
+      for (const lFrac of [0.34, 0.68]) {
+        const ly = shaftH * lFrac;
+        const lr = Math.max(0.82, THREE.MathUtils.lerp(rBase, rTop, lFrac) - p.wallThickM - 0.04);
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(lr, lr, 0.08, 20, 1, false, Math.PI * 0.35, Math.PI * 1.1), matCastIron);
+        ring.position.y = ly;
+        towerGroup.add(ring);
+      }
+
+      assetRoot.add(towerGroup);
+
+      // 4. CORBELED WATCH ROOM, CAST-IRON GALLERIES & FOGHORN TRUMPETS
+      const watchBaseY = deckBaseY + shaftH;
+      const watchH = 2.45;
+      const gallery1R = rTop + 0.92;
+
+      // Ornate radial cast-iron corbel brackets under main gallery deck
+      const nCorbels = 16;
+      for (let c = 0; c < nCorbels; c++) {
+        const ca = (c / nCorbels) * Math.PI * 2;
+        const corbel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.78), matCastIron);
+        corbel.position.set(Math.sin(ca) * (rTop + 0.34), watchBaseY - 0.45, Math.cos(ca) * (rTop + 0.34));
+        corbel.rotation.set(0.32, ca, 0);
+        assetRoot.add(corbel);
+      }
+
+      const gallery1Deck = new THREE.Mesh(new THREE.CylinderGeometry(gallery1R, gallery1R * 0.96, 0.26, 24), matCastIron);
+      gallery1Deck.position.y = watchBaseY + 0.12;
+      assetRoot.add(gallery1Deck);
+      buildGalleryRailing(assetRoot, gallery1R - 0.08, watchBaseY + 0.25, 28, matCastIron);
+
+      // Watch Room cylinder + Diaphone Brass Foghorn Trumpets mounted on gallery!
+      const watchRoom = new THREE.Mesh(new THREE.CylinderGeometry(rTop * 0.96, rTop * 0.98, watchH, 20), matCastIron);
+      watchRoom.position.y = watchBaseY + watchH * 0.5;
+      assetRoot.add(watchRoom);
+
+      const hornGrp = new THREE.Group();
+      for (const hx of [-0.26, 0.26]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.92, 14, 1, true), matBrass);
+        horn.rotation.x = -Math.PI / 2 - 0.12;
+        horn.position.set(hx, watchBaseY + 1.25, gallery1R - 0.22);
+        hornGrp.add(horn);
+      }
+      tagInteractive(hornGrp, 'soundHorn');
+      assetRoot.add(hornGrp);
+
+      let lanternBaseY = watchBaseY + watchH;
+      if (p.galleryDecks >= 2) {
+        const gallery2R = rTop + 0.68;
+        const gallery2Deck = new THREE.Mesh(new THREE.CylinderGeometry(gallery2R, gallery2R * 0.96, 0.22, 24), matCastIron);
+        gallery2Deck.position.y = lanternBaseY + 0.11;
+        assetRoot.add(gallery2Deck);
+        buildGalleryRailing(assetRoot, gallery2R - 0.08, lanternBaseY + 0.22, 24, matCastIron);
+        lanternBaseY += 0.22;
+      }
+
+      // 5. HELICAL-ASTRAGAL GLAZED LANTERN ROOM, FIRST-ORDER FRESNEL OPTICS & CUPOLA
+      const lanternR = rTop * 0.86;
+      const lanternH = 3.15;
+      focalPlaneY = lanternBaseY + lanternH * 0.48;
+
+      const lanternGroup = new THREE.Group();
+      // Storm-pane parapet base
+      const parapet = new THREE.Mesh(new THREE.CylinderGeometry(lanternR + 0.05, lanternR + 0.05, 0.62, 16), matCastIron);
+      parapet.position.y = lanternBaseY + 0.31;
+      // Glazed cylinder
+      const glassCyl = new THREE.Mesh(new THREE.CylinderGeometry(lanternR, lanternR, lanternH - 0.62, 20, 1, true), matLanternGlass);
+      glassCyl.position.y = lanternBaseY + 0.62 + (lanternH - 0.62) * 0.5;
+      lanternGroup.add(parapet, glassCyl);
+
+      // Helical diamond glazing astragal bars around lantern glass
+      const nAstragals = 10;
+      for (let a = 0; a < nAstragals; a++) {
+        const baseA = (a / nAstragals) * Math.PI * 2;
+        for (const dir of [-1, 1]) {
+          const p0 = new THREE.Vector3(Math.sin(baseA) * (lanternR + 0.02), lanternBaseY + 0.62, Math.cos(baseA) * (lanternR + 0.02));
+          const p1 = new THREE.Vector3(Math.sin(baseA + dir * 0.52) * (lanternR + 0.02), lanternBaseY + lanternH, Math.cos(baseA + dir * 0.52) * (lanternR + 0.02));
+          lanternGroup.add(buildStrut(p0, p1, 0.026, matCastIron));
+        }
+      }
+
+      // Domed Copper/Crimson/Brass Cupola Roof + Ventilator Ball + Lightning Rod + Weathercock
+      const cupolaY = lanternBaseY + lanternH;
+      const eaves = new THREE.Mesh(new THREE.CylinderGeometry(lanternR + 0.32, lanternR + 0.36, 0.16, 20), matRoof);
+      eaves.position.y = cupolaY + 0.08;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(lanternR + 0.12, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.52), matRoof);
+      dome.scale.y = 0.85;
+      dome.position.y = cupolaY + 0.12;
+      const ventBall = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 12), matBrass);
+      ventBall.position.y = cupolaY + (lanternR + 0.12) * 0.85 + 0.32;
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.045, 1.75, 10), matBrass);
+      spire.position.y = ventBall.position.y + 1.05;
+      const vaneArrow = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.09, 0.03), matBrass);
+      vaneArrow.position.y = ventBall.position.y + 0.72;
+      lanternGroup.add(eaves, dome, ventBall, spire, vaneArrow);
+
+      // FIRST-ORDER CATADIOPTRIC FRESNEL LENS + MERCURY CHARIOT + VOLUMETRIC FOG BEAMS!
+      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.78, 0.85, 16), matBrass);
+      pedestal.position.y = lanternBaseY + 0.42;
+      lanternGroup.add(pedestal);
+
+      const rotor = new THREE.Group();
+      rotor.position.y = focalPlaneY;
+      fresnelRotorRef = rotor;
+
+      const lensR = Math.min(0.95, lanternR * 0.58);
+      const lensH = 1.48;
+      // Central incandescent/arc lamp core
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 16, 14),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: beamPalette.hex, emissiveIntensity: 3.5 })
+      );
+      rotor.add(bulb);
+
+      // Concentric stepped dioptric & catadioptric brass/glass crown rings
+      for (const ringOff of [-0.56, -0.38, 0.38, 0.56]) {
+        const rScale = 1 - Math.abs(ringOff) * 0.28;
+        const prismRing = new THREE.Mesh(new THREE.TorusGeometry(lensR * rScale, 0.045, 8, 24), matFresnelPrism);
+        prismRing.rotation.x = Math.PI / 2;
+        prismRing.position.y = ringOff;
+        rotor.add(prismRing);
+      }
+      // Brass vertical lens frame ribs + Bullseye flash panels
+      const nPanels = Math.max(4, Math.round(p.fresnelOrder));
+      for (let f = 0; f < nPanels; f++) {
+        const fa = (f / nPanels) * Math.PI * 2;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.04, lensH, 0.05), matBrass);
+        rib.position.set(Math.sin(fa) * lensR, 0, Math.cos(fa) * lensR);
+        rib.rotation.y = fa;
+        // Bullseye convex flash lens + concentric annular ring
+        const bullA = fa + Math.PI / nPanels;
+        const bull = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), matFresnelPrism);
+        bull.scale.set(1, 1, 0.35);
+        bull.position.set(Math.sin(bullA) * lensR, 0, Math.cos(bullA) * lensR);
+        bull.rotation.y = bullA;
+        const ann = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.036, 8, 20), matFresnelPrism);
+        ann.position.copy(bull.position);
+        ann.rotation.y = bullA;
+        rotor.add(rib, bull, ann);
+      }
+
+      // Volumetric Sea-Fog Searchlight Cones!
+      if (p.beamFogCone > 0) {
+        const beamLen = 56;
+        const coneTex = getBeamConeTexture();
+        const matBeam = new THREE.MeshBasicMaterial({
+          color: beamPalette.hex, map: coneTex,
+          transparent: true, opacity: (p.beamFogCone / 100) * 0.42,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        });
+        const nBeams = Math.max(1, Math.round(p.beamCount));
+        for (let b = 0; b < nBeams; b++) {
+          const ba = (b / nBeams) * Math.PI * 2;
+          const coneGeo = new THREE.ConeGeometry(4.6, beamLen, 24, 1, true);
+          // ConeGeometry tip is at +Y/2; shift tip to origin and point radially outward
+          coneGeo.translate(0, -beamLen * 0.5, 0);
+          coneGeo.rotateX(-Math.PI / 2);
+          const coneMesh = new THREE.Mesh(coneGeo, matBeam);
+          coneMesh.rotation.y = ba;
+          coneMesh.rotation.x = 0.045; // Slight downward maritime horizon dip
+          rotor.add(coneMesh);
+        }
+      }
+
+      lanternGroup.add(rotor);
+      tagInteractive(lanternGroup, 'cycleBeam');
+      assetRoot.add(lanternGroup);
+
+      // 6. ATTACHED VICTORIAN BRICK KEEPER'S QUARTERS COTTAGE & BREEZEWAY
+      if (p.keeperHouse && !isScrewPile) {
+        const houseGrp = new THREE.Group();
+        const hx = -(rBase + 4.4);
+        const hz = -1.2;
+        const matBrick = new THREE.MeshStandardMaterial({ color: 0xb9cfb8 === 0 ? 0xffffff : 0xf1f5f9, roughness: 0.72, normalMap: stonePbr.normalMap });
+        const matWarmWin = new THREE.MeshStandardMaterial({
+          color: 0xfef3c7, emissive: 0xf59e0b,
+          emissiveIntensity: (p.weatherMood === 'midnightWatch' || p.weatherMood === 'stormFog' || p.weatherMood === 'goldenHour') ? 1.85 : 0.25
+        });
+
+        // Covered connecting breezeway
+        const breeze = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 2.2), matBrick);
+        breeze.position.set(-(rBase + 1.5), 1.4, -0.5);
+        const breezeRoof = new THREE.Mesh(new THREE.ConeGeometry(1.8, 1.1, 4), matRoof);
+        breezeRoof.rotation.y = Math.PI * 0.25;
+        breezeRoof.scale.set(1.4, 1, 0.95);
+        breezeRoof.position.set(-(rBase + 1.5), 3.15, -0.5);
+
+        // Main 1.5-story Keeper's Cottage + pitched gable roof + brick chimney
+        const kw = 6.2, kh = 3.8, kd = 4.8;
+        const cottage = new THREE.Mesh(makeRoundedBox(kw, kh, kd, 0.05), matBrick);
+        cottage.position.set(hx, kh * 0.5 + 0.3, hz);
+        const found = new THREE.Mesh(new THREE.BoxGeometry(kw + 0.3, 0.5, kd + 0.3), matGranite);
+        found.position.set(hx, 0.25, hz);
+
+        // Pitched prism roof extruded along X
+        const roofShape = new THREE.Shape();
+        roofShape.moveTo(-kd * 0.56, 0);
+        roofShape.lineTo(kd * 0.56, 0);
+        roofShape.lineTo(0, 2.15);
+        roofShape.closePath();
+        const rGeo = new THREE.ExtrudeGeometry(roofShape, { depth: kw + 0.5, bevelEnabled: false });
+        rGeo.translate(0, 0, -(kw + 0.5) * 0.5);
+        rGeo.rotateY(Math.PI / 2);
+        const kRoof = new THREE.Mesh(rGeo, matRoof);
+        kRoof.position.set(hx, kh + 0.28, hz);
+
+        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.6, 0.68), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.82 }));
+        chimney.position.set(hx - kw * 0.34, kh + 1.45, hz - 0.6);
+
+        // Warm lit cottage windows
+        for (const wx of [-1.6, 0, 1.6]) {
+          for (const sz of [-1, 1]) {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.12, 0.08), matWarmWin);
+            win.position.set(hx + wx, 2.15, hz + sz * (kd * 0.5 + 0.02));
+            houseGrp.add(win);
+          }
+        }
+        houseGrp.add(breeze, breezeRoof, found, cottage, kRoof, chimney);
+        assetRoot.add(houseGrp);
+      }
+
+      // 7. ROCKY BASALT HEADLAND PROMONTORY & ANIMATED NORTH ATLANTIC OCEAN SWELL
+      if (p.oceanScene) {
+        const siteTarget = p.exportSite ? assetRoot : contextRoot;
+        if (!isScrewPile) {
+          const rockMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.90, flatShading: true });
+          const mainCrag = new THREE.Mesh(new THREE.CylinderGeometry(rBase + 4.8, rBase + 9.5, 4.4, 14, 3), rockMat);
+          const cPos = mainCrag.geometry.attributes.position;
+          for (let i = 0; i < cPos.count; i++) {
+            const y = cPos.getY(i);
+            const n = 0.82 + hash01(i, 71) * 0.36;
+            cPos.setX(i, cPos.getX(i) * n - (p.keeperHouse ? 1.8 : 0));
+            cPos.setZ(i, cPos.getZ(i) * n);
+            if (y > 1.8) cPos.setY(i, 2.2); // Flat seating shelf for tower & keeper cottage
+          }
+          mainCrag.geometry.computeVertexNormals();
+          mainCrag.position.y = -2.15;
+          mainCrag.receiveShadow = true;
+          siteTarget.add(mainCrag);
+
+          // Boulders & sea-foam ring around headland
+          for (let b = 0; b < 14; b++) {
+            const ba = (b / 14) * Math.PI * 2;
+            const dist = rBase + 7.2 + hash01(b, 13) * 3.8;
+            const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1 + hash01(b, 29) * 1.4, 0), rockMat);
+            boulder.position.set(Math.sin(ba) * dist - (p.keeperHouse ? 1.5 : 0), -1.8, Math.cos(ba) * dist);
+            boulder.scale.y = 0.65;
+            siteTarget.add(boulder);
+          }
+        }
+
+        // Animated North Atlantic Ocean Plane (in contextRoot)
+        const seaGeo = new THREE.PlaneGeometry(240, 240, 64, 64);
+        seaGeo.rotateX(-Math.PI / 2);
+        const sPos = seaGeo.attributes.position;
+        oceanBaseY = new Float32Array(sPos.count);
+        for (let i = 0; i < sPos.count; i++) oceanBaseY[i] = sPos.getY(i);
+
+        const seaMat = new THREE.MeshStandardMaterial({
+          color: 0x0c2d48, roughness: 0.18, metalness: 0.68
+        });
+        oceanMeshRef = new THREE.Mesh(seaGeo, seaMat);
+        oceanMeshRef.position.y = -2.05;
+        oceanMeshRef.receiveShadow = true;
+        contextRoot.add(oceanMeshRef);
+
+        // Whitewater surf foam collar
+        const foamR = isScrewPile ? rBase + 3.2 : rBase + 9.2;
+        const foam = new THREE.Mesh(
+          new THREE.RingGeometry(foamR * 0.84, foamR * 1.12, 36),
+          new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false })
+        );
+        foam.rotation.x = -Math.PI / 2;
+        foam.position.set(isScrewPile ? 0 : (p.keeperHouse ? -1.6 : 0), -1.96, 0);
+        contextRoot.add(foam);
+      }
+
+      // 8. .VRM 1.70m LIGHTHOUSE KEEPER SCALE REFERENCE
+      if (p.vrmKeeper !== 'off') {
+        let kPos = new THREE.Vector3(0, watchBaseY + 0.25, gallery1R - 0.42);
+        let kYaw = 0;
+        if (p.vrmKeeper === 'stairs') {
+          const stFrac = 0.46;
+          const stAng = stFrac * p.stairTurns * Math.PI * 2;
+          const stR = Math.max(0.55, (THREE.MathUtils.lerp(rBase, rTop, stFrac) - p.wallThickM) * 0.55);
+          kPos.set(Math.sin(stAng) * stR, deckBaseY + shaftH * stFrac, Math.cos(stAng) * stR);
+          kYaw = stAng + Math.PI * 0.5;
+        } else if (p.vrmKeeper === 'door') {
+          kPos.set(rBase + 1.85, 0.02, 1.85);
+          kYaw = -Math.PI * 0.25;
+        }
+        contextRoot.add(buildVrmKeeper(kPos, kYaw));
+      }
+
+      // Apply wireframe & count geometry stats
+      let tris = 0;
+      assetRoot.traverse((o) => {
+        if (o.isMesh && o.geometry) {
+          const cnt = o.isInstancedMesh ? o.count : 1;
+          const g = o.geometry;
+          const t = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+          tris += Math.round(t * cnt);
+          if (o.material && !o.material.transparent) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+          if (o.material) o.material.wireframe = state.wireframe;
+        }
+      });
+      totalTriangles = tris;
+
+      // Geographic Maritime Nominal Horizon Range: d(NM) ≈ 2.07 * (sqrt(focalHeightM) + sqrt(observerEyeHeight=4.5m))
+      const horizonNm = (2.07 * (Math.sqrt(Math.max(1, focalPlaneY + 2.05)) + Math.sqrt(4.5))).toFixed(1);
+      document.getElementById('telRange').textContent = `${focalPlaneY.toFixed(1)}m • ${horizonNm} NM`;
+      document.getElementById('telStairs').textContent = `${stairStepCount} steps`;
+      document.getElementById('telTris').textContent = totalTriangles.toLocaleString();
+      document.getElementById('hudSpecText').innerHTML =
+        `<strong>LIGHTHOUSECAD</strong> • ${p.towerHeightM}m Shaft (${stairStepCount} Spiral Steps) • Focal ${focalPlaneY.toFixed(1)}m (${horizonNm} NM) • Cutaway ${p.cutawayDeg}°`;
+    }
+
+    function buildGalleryRailing(parent, radius, baseY, postCount, mat) {
+      const railH = 1.05;
+      const topRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.032, 8, 32), mat);
+      topRing.rotation.x = Math.PI / 2;
+      topRing.position.y = baseY + railH;
+      const midRing = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.022, 6, 32), mat);
+      midRing.rotation.x = Math.PI / 2;
+      midRing.position.y = baseY + railH * 0.52;
+      parent.add(topRing, midRing);
+
+      const pGeo = new THREE.CylinderGeometry(0.026, 0.026, railH, 6);
+      const inst = new THREE.InstancedMesh(pGeo, mat, postCount);
+      const dm = new THREE.Object3D();
+      for (let i = 0; i < postCount; i++) {
+        const a = (i / postCount) * Math.PI * 2;
+        dm.position.set(Math.sin(a) * radius, baseY + railH * 0.5, Math.cos(a) * radius);
+        dm.updateMatrix();
+        inst.setMatrixAt(i, dm.matrix);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      parent.add(inst);
+    }
+
+    // ========================================================================
+    // SIDEBAR UI, CAMERA PRESETS, RAYCAST INTERACTION & EXPORTS
+    // ========================================================================
+    function renderSidebarUI() {
+      const elCtrls = document.getElementById('controlsContainer');
+      elCtrls.innerHTML = '';
+      const p = state.params;
+      const sections = TAB_CONTROLS[state.activeTab] || TAB_CONTROLS.tower;
+
+      sections.forEach((sec) => {
+        const card = document.createElement('div');
+        card.className = 'ctrl-card';
+        const title = document.createElement('div');
+        title.className = 'ctrl-sec-title';
+        title.textContent = sec.section;
+        card.appendChild(title);
+
+        sec.items.forEach((item) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'ctrl-item';
+          if (item.type === 'range') {
+            const row = document.createElement('div');
+            row.className = 'ctrl-label-row';
+            const lbl = document.createElement('span');
+            lbl.className = 'ctrl-label';
+            lbl.textContent = item.label;
+            const val = document.createElement('span');
+            val.className = 'ctrl-val';
+            val.textContent = `${p[item.key]}${item.unit || ''}`;
+            row.append(lbl, val);
+            const inp = document.createElement('input');
+            inp.type = 'range';
+            inp.min = item.min; inp.max = item.max; inp.step = item.step;
+            inp.value = p[item.key];
+            inp.addEventListener('input', () => {
+              p[item.key] = parseFloat(inp.value);
+              val.textContent = `${p[item.key]}${item.unit || ''}`;
+              rebuildLighthouse();
+            });
+            wrap.append(row, inp);
+          } else if (item.type === 'select') {
+            const row = document.createElement('div');
+            row.className = 'ctrl-label-row';
+            const lbl = document.createElement('span');
+            lbl.className = 'ctrl-label';
+            lbl.textContent = item.label;
+            row.appendChild(lbl);
+            const sel = document.createElement('select');
+            sel.className = 'ctrl-select';
+            item.options.forEach(([ov, ol]) => {
+              const opt = document.createElement('option');
+              opt.value = ov; opt.textContent = ol;
+              if (p[item.key] === ov) opt.selected = true;
+              sel.appendChild(opt);
+            });
+            sel.addEventListener('change', () => {
+              p[item.key] = sel.value;
+              rebuildLighthouse();
+            });
+            wrap.append(row, sel);
+          } else if (item.type === 'checkbox') {
+            const row = document.createElement('label');
+            row.className = 'chk-row';
+            const sp = document.createElement('span');
+            sp.textContent = item.label;
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = Boolean(p[item.key]);
+            chk.addEventListener('change', () => {
+              p[item.key] = chk.checked;
+              rebuildLighthouse();
+            });
+            row.append(sp, chk);
+            wrap.appendChild(row);
+          }
+          card.appendChild(wrap);
+        });
+        elCtrls.appendChild(card);
+      });
+    }
+
+    function snapCamera(mode = 'hero') {
+      const totalH = focalPlaneY + 5.2;
+      if (mode === 'lantern') {
+        camera.position.set(7.2, focalPlaneY + 1.1, 8.2);
+        controls.target.set(0, focalPlaneY + 0.2, 0);
+      } else if (mode === 'cutaway') {
+        if (state.params.cutawayDeg < 60) {
+          state.params.cutawayDeg = 115;
+          renderSidebarUI();
+          rebuildLighthouse();
+        }
+        camera.position.set(0, totalH * 0.48, totalH * 0.84);
+        controls.target.set(0, totalH * 0.44, 0);
+      } else if (mode === 'keeper') {
+        camera.position.set(11.5, 4.8, 12.5);
+        controls.target.set(-1.5, 2.5, 0);
+      } else {
+        camera.position.set(totalH * 0.92, totalH * 0.58, totalH * 1.18);
+        controls.target.set(-0.8, totalH * 0.45, 0);
+      }
+      controls.update();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderSidebarUI();
+      });
+    });
+
+    document.querySelectorAll('.preset-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const key = pill.dataset.preset;
+        if (!PRESETS[key]) return;
+        state.activePreset = key;
+        Object.assign(state.params, PRESETS[key]);
+        document.querySelectorAll('.preset-pill').forEach(b => b.classList.toggle('active', b === pill));
+        renderSidebarUI();
+        rebuildLighthouse();
+        snapCamera(state.params.cutawayDeg > 0 ? 'cutaway' : 'hero');
+        showToast(`Loaded ${PRESETS[key].label} archetype!`);
+      });
+    });
+
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = btn.dataset.cam;
+        if (c === 'wire') {
+          state.wireframe = !state.wireframe;
+          btn.classList.toggle('active', state.wireframe);
+          rebuildLighthouse();
+          return;
+        }
+        if (c === 'turntable') {
+          state.turntable = !state.turntable;
+          btn.classList.toggle('active', state.turntable);
+          return;
+        }
+        snapCamera(c);
+      });
+    });
+
+    // Direct 3D Viewport Raycast Interactions (Click Tower -> Cutaway, Click Lantern -> Beam, Click Horn -> Sound)
+    const raycaster = new THREE.Raycaster();
+    const downXY = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', (e) => downXY.set(e.clientX, e.clientY));
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) > 6) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(assetRoot.children, true);
+      for (const hit of hits) {
+        const act = hit.object?.userData?.lhAction;
+        if (!act) continue;
+        if (act === 'toggleCutaway') {
+          state.params.cutawayDeg = state.params.cutawayDeg >= 60 ? 0 : 115;
+          renderSidebarUI();
+          rebuildLighthouse();
+          showToast(state.params.cutawayDeg > 0 ? 'Sliced 115° Architectural Spiral Stair Cutaway!' : 'Closed Masonry Outer Shell.');
+          return;
+        }
+        if (act === 'cycleBeam') {
+          const order = ['warmHalogen', 'xenonWhite', 'aetherCyan', 'harborRuby'];
+          state.params.beamColor = order[(order.indexOf(state.params.beamColor) + 1) % order.length];
+          renderSidebarUI();
+          rebuildLighthouse();
+          showToast(`Fresnel Lamp Spectrum: ${state.params.beamColor}`);
+          return;
+        }
+        if (act === 'soundHorn') {
+          soundDiaphoneFoghorn();
+          showToast('BRAAAW-oom! Diaphone maritime foghorn sounded.');
+          return;
+        }
+      }
+    });
+
+    document.getElementById('btnFoghorn').addEventListener('click', () => {
+      soundDiaphoneFoghorn();
+      showToast('BRAAAW-oom! Diaphone maritime foghorn sounded.');
+    });
+
+    document.getElementById('btnRandomize').addEventListener('click', () => {
+      const patterns = ['spiral', 'bands', 'topBand', 'checker'];
+      const roofs = ['verdigris', 'crimsonIron', 'gildedBrass'];
+      const beams = ['warmHalogen', 'xenonWhite', 'aetherCyan', 'harborRuby'];
+      const p = state.params;
+      p.towerHeightM = 16 + Math.floor(Math.random() * 24);
+      p.baseRadiusM = Number((2.8 + Math.random() * 1.4).toFixed(1));
+      p.topRadiusM = Number((1.7 + Math.random() * 0.7).toFixed(2));
+      p.daymarkPattern = patterns[Math.floor(Math.random() * patterns.length)];
+      p.stripeCount = 2 + Math.floor(Math.random() * 5);
+      p.roofMetal = roofs[Math.floor(Math.random() * roofs.length)];
+      p.beamColor = beams[Math.floor(Math.random() * beams.length)];
+      p.cutawayDeg = Math.random() < 0.45 ? 110 : 0;
+      renderSidebarUI();
+      rebuildLighthouse();
+      showToast('Randomized coastal lighthouse parameters!');
+    });
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 250);
+    }
+
+    document.getElementById('btnExportPBR').addEventListener('click', () => {
+      const p = state.params;
+      const b = getLighthousePBR(p.daymarkPattern, p.stripeCount, p.primaryColor, p.secondaryColor);
+      b.albedoCanvas.toBlob((blob) => { if (blob) downloadBlob(blob, 'lighthouse_daymark_albedo_512.png'); });
+      showToast('Exported Daymark Masonry Albedo .PNG!');
+    });
+
+    document.getElementById('btnExportJSON').addEventListener('click', () => {
+      const spec = {
+        studio: 'LIGHTHOUSECAD v1.0',
+        threeVersion: '0.187.0',
+        preset: state.activePreset,
+        focalPlaneMeters: Number(focalPlaneY.toFixed(2)),
+        spiralSteps: stairStepCount,
+        parameters: state.params
+      };
+      downloadBlob(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }), 'lighthouse_cad_spec.json');
+      showToast('Exported lighthouse_cad_spec.json!');
+    });
+
+    document.getElementById('btnExportOBJ').addEventListener('click', () => {
+      const exp = new OBJExporter();
+      downloadBlob(new Blob([exp.parse(assetRoot)], { type: 'text/plain' }), 'parametric_lighthouse.obj');
+      showToast('Exported parametric_lighthouse.obj!');
+    });
+
+    document.getElementById('btnExportGLB').addEventListener('click', () => {
+      const exp = new GLTFExporter();
+      exp.parse(
+        assetRoot,
+        (res) => {
+          const blob = res instanceof ArrayBuffer
+            ? new Blob([res], { type: 'model/gltf-binary' })
+            : new Blob([JSON.stringify(res)], { type: 'model/gltf+json' });
+          downloadBlob(blob, 'parametric_lighthouse.glb');
+          showToast('Exported parametric_lighthouse.glb!');
+        },
+        () => showToast('GLB export encountered an issue; try .OBJ.'),
+        { binary: true }
+      );
+    });
+
+    window.addEventListener('resize', () => {
+      const w = Math.max(320, host.clientWidth), h = Math.max(240, host.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    studioReady = true;
+    renderSidebarUI();
+    rebuildLighthouse();
+    snapCamera('hero');
+
+    // E2E & Visual Audit Hook
+    window.__LIGHTHOUSE_CAD__ = {
+      state,
+      PRESETS,
+      loadPreset(key, cam = 'hero') {
+        if (!PRESETS[key]) return false;
+        state.activePreset = key;
+        Object.assign(state.params, PRESETS[key]);
+        document.querySelectorAll('.preset-pill').forEach(b => b.classList.toggle('active', b.dataset.preset === key));
+        renderSidebarUI();
+        rebuildLighthouse();
+        snapCamera(cam);
+        return { preset: key, triangles: totalTriangles, stairs: stairStepCount, focalPlaneY };
+      },
+      setCamera(cam) { snapCamera(cam); }
+    };
+
+    let lastFpsT = performance.now();
+    let lastWaveT = 0;
+    let frames = 0;
+    const elFps = document.getElementById('telFps');
+
+    renderer.setAnimationLoop(() => {
+      frames++;
+      const now = performance.now();
+      const tSec = now * 0.001;
+
+      if (now - lastFpsT >= 600) {
+        elFps.textContent = `${Math.round((frames * 1000) / (now - lastFpsT))} FPS`;
+        frames = 0;
+        lastFpsT = now;
+      }
+
+      // Rotate First-Order Fresnel Lens + Volumetric Searchlights
+      if (fresnelRotorRef && state.params.beamRpm > 0) {
+        fresnelRotorRef.rotation.y = (tSec * state.params.beamRpm * Math.PI * 2) / 60;
+      }
+
+      // Animate North Atlantic Ocean Swell (~20 Hz vertex wave update)
+      if (oceanMeshRef && oceanBaseY && now - lastWaveT >= 48) {
+        const pos = oceanMeshRef.geometry.attributes.position;
+        const gale = state.params.weatherMood === 'stormFog' ? 0.52 : 0.24;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), z = pos.getZ(i);
+          const w1 = Math.sin(x * 0.09 + tSec * 1.45) * Math.cos(z * 0.07 + tSec * 1.15);
+          const w2 = Math.sin((x + z) * 0.16 - tSec * 1.9) * 0.45;
+          pos.setY(i, oceanBaseY[i] + (w1 + w2) * gale);
+        }
+        pos.needsUpdate = true;
+        lastWaveT = now;
+      }
+
+      if (state.turntable) {
+        assetRoot.rotation.y += 0.004;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>

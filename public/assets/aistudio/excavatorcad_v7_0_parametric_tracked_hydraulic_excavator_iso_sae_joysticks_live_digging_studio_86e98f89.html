@@ -1,0 +1,2716 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXCAVATORCAD v7.0 — Parametric Tracked Hydraulic Excavator, ISO/SAE Joysticks & Live Digging Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    header svg { width: 18px; height: 18px; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0b0a09;
+      color: #e2e8f0;
+    }
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); }
+    ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.6); border-radius: 3px; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 999px;
+      outline: none;
+      border: 1px solid #334155;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(51, 65, 85, 0.68);
+    }
+    .joy-btn {
+      touch-action: none;
+      transition: transform 0.08s ease, background-color 0.12s ease;
+    }
+    .joy-btn:active, .joy-btn.active {
+      background-color: rgba(245, 158, 11, 0.35);
+      border-color: rgba(251, 191, 36, 0.8);
+      color: #fef3c7;
+      transform: scale(0.94);
+    }
+    .dimension-badge {
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.2s ease;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-[#0b0a09] text-slate-100">
+
+  <!-- TOP HEADER BAR -->
+  <header class="h-14 border-b border-slate-800/80 bg-slate-950/90 px-3.5 flex items-center justify-between z-20 shrink-0 gap-2">
+    <div class="flex items-center gap-2.5 shrink-0">
+      <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-400 shadow-inner shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 18h11a2 2 0 002-2v-3l-3-3H6l-3 3v5zm13-6l4-5 2 2-3 5"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-1.5">
+          <h1 class="font-semibold text-sm tracking-tight text-white">EXCAVATOR<span class="text-amber-400">CAD</span></h1>
+          <span class="text-[10px] font-mono-tech uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">v7.0</span>
+        </div>
+        <p class="text-[10px] text-slate-400 hidden 2xl:block">Tracked Hydraulic Excavator, ISO/SAE Joysticks & Deformable Dig Site</p>
+      </div>
+    </div>
+
+    <!-- ARCHETYPE PRESETS -->
+    <div class="hidden xl:flex items-center gap-1 bg-slate-900/90 p-1 rounded-lg border border-slate-800 shrink-0">
+      <button data-preset="earthmover" class="preset-btn px-2 py-1 rounded text-[11px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40 transition">30T Earthmover</button>
+      <button data-preset="mini" class="preset-btn px-2 py-1 rounded text-[11px] font-medium text-teal-300 hover:bg-teal-950/40 border border-teal-500/30 transition">Compact Dozer</button>
+      <button data-preset="demolition" class="preset-btn px-2 py-1 rounded text-[11px] font-medium text-orange-300 hover:bg-orange-950/40 border border-orange-500/30 transition">Demolition Claw</button>
+      <button data-preset="quarry" class="preset-btn px-2 py-1 rounded text-[11px] font-medium text-slate-200 hover:bg-slate-800 border border-slate-700 transition">65T Quarry</button>
+      <button data-preset="elysium" class="preset-btn px-2 py-1 rounded text-[11px] font-medium text-cyan-300 hover:bg-cyan-950/40 border border-cyan-500/30 transition">ELYSIUM Mech-Ex</button>
+    </div>
+
+    <!-- EXPORT ACTIONS -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btnToggleBloom" type="button" class="px-2 py-1.5 rounded-lg text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 font-mono-tech border border-cyan-500/40 transition" title="Toggle Selective ACES Filmic HDR UnrealBloom Post-Processing">✨ Bloom: ON</button>
+      <button id="btnRandomize" type="button" class="px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Randomize</button>
+      <button id="btnExportPBR" type="button" class="px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-emerald-300 font-mono-tech border border-emerald-500/30 transition" title="Download Seamless Bump/Crack, RGB Normal & Micro-Roughness Maps (.PNG)">PBR .PNGs</button>
+      <button id="btnExportJSON" type="button" class="px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-amber-400 font-mono-tech border border-slate-700 transition">.JSON</button>
+      <button id="btnExportOBJ" type="button" class="px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">.OBJ</button>
+      <button id="btnExportGLB" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20 transition">Export .GLB</button>
+    </div>
+  </header>
+
+  <div class="flex-1 flex flex-col md:flex-row relative overflow-hidden">
+
+    <!-- LEFT CONTROL PANEL -->
+    <aside class="w-full md:w-80 lg:w-[340px] max-h-[42vh] md:max-h-none border-b md:border-b-0 md:border-r border-slate-800/80 bg-slate-950/95 flex flex-col z-10 shrink-0">
+      <div class="xl:hidden px-2.5 py-2 grid grid-cols-5 gap-1 border-b border-slate-800/60">
+        <button data-preset="earthmover" class="preset-btn px-1 py-1 rounded text-[10px] text-center truncate font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40">30T</button>
+        <button data-preset="mini" class="preset-btn px-1 py-1 rounded text-[10px] text-center truncate font-medium text-teal-300 bg-slate-900 border border-slate-800">Compact</button>
+        <button data-preset="demolition" class="preset-btn px-1 py-1 rounded text-[10px] text-center truncate font-medium text-orange-300 bg-slate-900 border border-slate-800">Demolition</button>
+        <button data-preset="quarry" class="preset-btn px-1 py-1 rounded text-[10px] text-center truncate font-medium text-slate-200 bg-slate-900 border border-slate-800">65T Quarry</button>
+        <button data-preset="elysium" class="preset-btn px-1 py-1 rounded text-[10px] text-center truncate font-medium text-cyan-300 bg-slate-900 border border-slate-800">ELYSIUM</button>
+      </div>
+
+      <!-- 5 TABS -->
+      <div class="grid grid-cols-5 border-b border-slate-800 bg-slate-900/60 p-1 gap-1 text-[11px] font-medium shrink-0">
+        <button data-tab="tab-tracks" type="button" class="tab-btn py-2 rounded bg-slate-800 text-amber-400 shadow-sm transition">Tracks</button>
+        <button data-tab="tab-boom" type="button" class="tab-btn py-2 rounded text-slate-400 hover:text-slate-200 transition">Boom/Tool</button>
+        <button data-tab="tab-hydraulics" type="button" class="tab-btn py-2 rounded text-slate-400 hover:text-slate-200 transition">Pose/Slew</button>
+        <button data-tab="tab-controls" type="button" class="tab-btn py-2 rounded text-slate-400 hover:text-slate-200 transition">ISO/Site</button>
+        <button data-tab="tab-finish" type="button" class="tab-btn py-2 rounded text-slate-400 hover:text-slate-200 transition">Materials</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+        <!-- TAB 1: CATERPILLAR TRACK UNDERCARRIAGE & CAB -->
+        <div id="tab-tracks" class="tab-content space-y-5">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Steel Track Undercarriage & Dozer</h2>
+            <div class="space-y-4 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Crawler Track Length (Z)</label>
+                  <span id="val-trackLength" class="font-mono-tech text-amber-400">4.30 m</span>
+                </div>
+                <input id="param-trackLength" type="range" min="2.80" max="5.80" step="0.10" value="4.30">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Track Gauge Width (X)</label>
+                  <span id="val-trackGauge" class="font-mono-tech text-amber-400">2.65 m</span>
+                </div>
+                <input id="param-trackGauge" type="range" min="1.80" max="3.80" step="0.05" value="2.65">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Grouser Shoe Width</label>
+                  <span id="val-shoeWidth" class="font-mono-tech text-amber-400">0.62 m</span>
+                </div>
+                <input id="param-shoeWidth" type="range" min="0.40" max="0.90" step="0.02" value="0.62">
+              </div>
+
+              <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <div>
+                  <span class="text-xs font-medium text-slate-200 block">Front Backfill Dozer Blade</span>
+                  <span class="text-[11px] text-slate-400">Stabilizer & trench-grading blade</span>
+                </div>
+                <input id="param-showDozerBlade" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded cursor-pointer">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Dozer Blade Lift %</label>
+                  <span id="val-dozerLiftPct" class="font-mono-tech text-amber-400">35%</span>
+                </div>
+                <input id="param-dozerLiftPct" type="range" min="0" max="100" step="2" value="35">
+              </div>
+
+              <div class="pt-2 border-t border-slate-800">
+                <label class="block text-xs text-emerald-300 font-medium mb-1.5">.VRM 1.70m Operator Reference</label>
+                <select id="param-vrmPose" class="w-full bg-slate-950 border border-emerald-700/60 rounded-lg px-2.5 py-1.5 text-xs text-emerald-200">
+                  <option value="seated">Seated in Cab at Dual Joysticks</option>
+                  <option value="standing">Standing Spotter Beside Tracks</option>
+                  <option value="hidden">Hidden</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: MONOBOOM, DIPPER STICK & WORK TOOL -->
+        <div id="tab-boom" class="tab-content hidden space-y-5">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Boom, Dipper Stick & Bucket</h2>
+            <div class="space-y-4 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
+              <div>
+                <label class="block text-xs text-slate-300 font-medium mb-1.5">Front Working Attachment</label>
+                <select id="param-attachmentType" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                  <option value="toothed-bucket">Heavy-Duty Rock Digging Bucket</option>
+                  <option value="wide-ditching">Wide Smooth Grading / Ditch Bucket</option>
+                  <option value="hydraulic-thumb">Bucket + Opposing Demolition Thumb</option>
+                  <option value="breaker-hammer">Hydraulic Rock-Breaker Impact Hammer</option>
+                </select>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Gooseneck Main Boom Length</label>
+                  <span id="val-boomLength" class="font-mono-tech text-amber-400">4.60 m</span>
+                </div>
+                <input id="param-boomLength" type="range" min="3.00" max="6.40" step="0.10" value="4.60">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Dipper Stick (Arm) Length</label>
+                  <span id="val-stickLength" class="font-mono-tech text-amber-400">2.65 m</span>
+                </div>
+                <input id="param-stickLength" type="range" min="1.70" max="3.80" step="0.05" value="2.65">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Bucket Width</label>
+                  <span id="val-bucketWidth" class="font-mono-tech text-amber-400">1.20 m</span>
+                </div>
+                <input id="param-bucketWidth" type="range" min="0.65" max="2.10" step="0.05" value="1.20">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Forged Ripper Teeth</label>
+                  <span id="val-toothCount" class="font-mono-tech text-amber-400">5 teeth</span>
+                </div>
+                <input id="param-toothCount" type="range" min="3" max="7" step="1" value="5">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: LIVE 4-AXIS SLEW & HYDRAULIC JOINT SLIDERS -->
+        <div id="tab-hydraulics" class="tab-content hidden space-y-5">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Live 4-Axis Hydraulic Kinematics</h2>
+            <div class="space-y-4 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">360° House Slew Bearing</label>
+                  <span id="val-slewDeg" class="font-mono-tech text-amber-400">0°</span>
+                </div>
+                <input id="param-slewDeg" type="range" min="-180" max="180" step="1" value="0">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Main Boom Elevation</label>
+                  <span id="val-boomDeg" class="font-mono-tech text-amber-400">22°</span>
+                </div>
+                <input id="param-boomDeg" type="range" min="-28" max="62" step="1" value="22">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Dipper Stick Crowd / Reach</label>
+                  <span id="val-stickDeg" class="font-mono-tech text-amber-400">-68°</span>
+                </div>
+                <input id="param-stickDeg" type="range" min="-125" max="-22" step="1" value="-68">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Bucket Curl / Dump</label>
+                  <span id="val-bucketDeg" class="font-mono-tech text-amber-400">-25°</span>
+                </div>
+                <input id="param-bucketDeg" type="range" min="-105" max="58" step="1" value="-25">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: ISO vs SAE JOYSTICK PATTERN & DEFORMABLE DIG SITE -->
+        <div id="tab-controls" class="tab-content hidden space-y-5">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">ISO 10968 / SAE Pattern & Dig Site</h2>
+            <div class="space-y-4 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
+              <div>
+                <label class="block text-xs text-amber-300 font-medium mb-1.5">Joystick Control Pattern</label>
+                <select id="param-controlPattern" class="w-full bg-slate-950 border border-amber-600/50 rounded-lg px-2.5 py-1.5 text-xs text-slate-100">
+                  <option value="ISO">ISO Pattern (Left: Stick+Swing • Right: Boom+Bucket)</option>
+                  <option value="SAE">SAE / Backhoe (Left: Boom+Swing • Right: Stick+Bucket)</option>
+                </select>
+              </div>
+
+              <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <div>
+                  <span class="text-xs font-medium text-amber-300 block">Boom & Cab LED Floodlights</span>
+                  <span class="text-[11px] text-slate-400">High-output night-shift worklights</span>
+                </div>
+                <input id="param-lightsOn" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded cursor-pointer">
+              </div>
+
+              <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <div>
+                  <span class="text-xs font-medium text-slate-200 block">Diesel & Hydraulic Pump Audio</span>
+                  <span class="text-[11px] text-slate-400">Load-sensitive pump whine + diesel</span>
+                </div>
+                <input id="param-engineSound" type="checkbox" class="w-4 h-4 accent-amber-500 rounded cursor-pointer">
+              </div>
+
+              <div class="pt-2 border-t border-slate-800 grid grid-cols-2 gap-2">
+                <button id="btnCenterExcavator" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">Center Rig</button>
+                <button id="btnResetTerrain" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition">Reset Dig Pit</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: MATERIALS, FLEET LIVERY & 3-CHANNEL PBR -->
+        <div id="tab-finish" class="tab-content hidden space-y-5">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Fleet Livery & 3-Channel PBR</h2>
+            <div class="space-y-4 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800/80">
+              <div>
+                <label class="block text-xs text-slate-300 font-medium mb-1.5">Excavator Fleet Paint Livery</label>
+                <select id="param-fleetLivery" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200">
+                  <option value="cat-yellow">Heavy Earthmover Yellow & Graphite</option>
+                  <option value="kobelco-teal">Utility Teal-Blue & Dark Slate</option>
+                  <option value="hitachi-orange">Demolition Safety Orange & Iron</option>
+                  <option value="quarry-white">Mining Arctic White & Crimson</option>
+                  <option value="elysium-obsidian">ELYSIUM Carbon Obsidian & Orichalcum</option>
+                </select>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">Rock Scars & Quarry Wear</label>
+                  <span id="val-crackDensity" class="font-mono-tech text-amber-400">38%</span>
+                </div>
+                <input id="param-crackDensity" type="range" min="0" max="100" step="2" value="38">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1.5">
+                  <label class="text-slate-300 font-medium">PBR Bump / Normal Relief</label>
+                  <span id="val-bumpScale" class="font-mono-tech text-amber-400">0.04</span>
+                </div>
+                <input id="param-bumpScale" type="range" min="0.00" max="0.10" step="0.01" value="0.04">
+              </div>
+
+              <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-300">Show 3D Dimension Callouts</span>
+                <input id="param-showDimensions" type="checkbox" checked class="w-4 h-4 accent-amber-500 rounded cursor-pointer">
+              </div>
+
+              <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-300">Wireframe Mesh Inspection</span>
+                <input id="param-wireframe" type="checkbox" class="w-4 h-4 accent-amber-500 rounded cursor-pointer">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- LIVE DIGGING & TELEMETRY READOUT -->
+        <div class="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800/90 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Excavation & Mesh Telemetry</span>
+            <span id="stat-patternBadge" class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">ISO PATTERN</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs pt-1">
+            <div class="bg-slate-950/70 p-2 rounded-lg border border-slate-800/70">
+              <span class="text-[10px] text-slate-400 block">Bucket Payload</span>
+              <span id="stat-bucketFill" class="font-mono-tech text-emerald-400 font-semibold">0% soil</span>
+            </div>
+            <div class="bg-slate-950/70 p-2 rounded-lg border border-slate-800/70">
+              <span class="text-[10px] text-slate-400 block">Excavated Earth</span>
+              <span id="stat-excavatedM3" class="font-mono-tech text-amber-300 font-semibold">0.0 m³</span>
+            </div>
+            <div class="bg-slate-950/70 p-2 rounded-lg border border-slate-800/70">
+              <span class="text-[10px] text-slate-400 block">Active 3D Meshes</span>
+              <span id="stat-meshCount" class="font-mono-tech text-amber-300 font-semibold">0</span>
+            </div>
+            <div class="bg-slate-950/70 p-2 rounded-lg border border-slate-800/70">
+              <span class="text-[10px] text-slate-400 block">Triangles</span>
+              <span id="stat-triCount" class="font-mono-tech text-sky-300 font-semibold">0</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- MAIN 3D VIEWPORT -->
+    <main class="flex-1 relative bg-[#0b0a09] overflow-hidden">
+      <div id="viewport-mount" class="w-full h-full"></div>
+
+      <!-- 3D FLOATING DIMENSION CALLOUTS -->
+      <div id="dimensions-overlay" style="opacity:0" class="absolute inset-0 pointer-events-none overflow-hidden">
+        <div id="label-reach" class="dimension-badge absolute px-2 py-0.5 rounded bg-slate-950/85 border border-amber-500/40 text-[11px] font-mono-tech text-amber-300 shadow-lg">Reach: 7.25 m</div>
+        <div id="label-gauge" class="dimension-badge absolute px-2 py-0.5 rounded bg-slate-950/85 border border-emerald-500/40 text-[11px] font-mono-tech text-emerald-300 shadow-lg">Gauge: 2.65 m</div>
+        <div id="label-tip" class="dimension-badge absolute px-2 py-0.5 rounded bg-slate-950/85 border border-cyan-500/40 text-[11px] font-mono-tech text-cyan-300 shadow-lg">Teeth Y: 0.45 m</div>
+      </div>
+
+      <!-- TOP-LEFT 3D COCKPIT GRAB & KEYBOARD LEGEND -->
+      <div class="hidden xl:flex absolute top-3 left-3 glass-panel px-3 py-2 rounded-xl items-center gap-2.5 text-[11px] text-slate-300 pointer-events-none">
+        <span><strong class="text-amber-400 font-mono-tech">3D Grab</strong> Drag L/R Joysticks & Track Levers in Cab!</span>
+        <span class="text-slate-600">•</span>
+        <span><strong class="text-amber-300 font-mono-tech">IJKL</strong> L-Stick (<span id="hud-left-label">Stick + Swing</span>)</span>
+        <span class="text-slate-600">•</span>
+        <span><strong class="text-cyan-300 font-mono-tech">Arrows</strong> R-Stick (<span id="hud-right-label">Boom + Bucket</span>)</span>
+      </div>
+
+      <!-- ON-SCREEN DUAL ISO/SAE JOYSTICKS + TRACK DRIVE + AUTO-DIG -->
+      <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
+        <!-- Left: Camera Views & Auto-Dig -->
+        <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+          <div class="glass-panel px-2.5 py-1.5 rounded-xl flex items-center gap-1 shadow-xl">
+            <span class="text-[11px] text-slate-400 px-1 hidden sm:inline">Cam:</span>
+            <button data-cam="orbit" type="button" class="cam-btn px-2 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 transition">Site 3/4</button>
+            <button data-cam="chase" type="button" class="cam-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition">Track Chase</button>
+            <button data-cam="cab" type="button" class="cam-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition">Cab POV</button>
+            <button data-cam="bucket" type="button" class="cam-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition">Bucket Close</button>
+            <span class="w-px h-4 bg-slate-700 mx-0.5"></span>
+            <button id="btnToggleHudPads" type="button" class="px-2 py-1 rounded-lg text-[11px] font-mono-tech text-slate-300 hover:bg-slate-800/70 border border-slate-700/80 transition" title="Show or Hide 2D Overlay Joystick Pads (Clean .VRM Cab Mode)">2D Pads: OFF</button>
+          </div>
+          <button id="btnAutoDig" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-xl transition">⛏️ Auto-Dig Cycle: OFF</button>
+        </div>
+
+        <!-- Right: Collapsible 2D Backup Pads (Hidden by default so 3D Cab Joysticks & .VRM Hands take center stage!) -->
+        <div id="hud-touch-pads" class="hidden items-center gap-2 pointer-events-auto">
+          <!-- Track Travel -->
+          <div class="glass-panel p-1.5 rounded-xl flex flex-col items-center gap-1 shadow-xl">
+            <span class="text-[9px] font-mono-tech uppercase text-emerald-300">Tracks (WASD)</span>
+            <div class="grid grid-cols-3 gap-1 w-24">
+              <div></div>
+              <button data-hold="trkFwd" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-emerald-300">▲</button>
+              <div></div>
+              <button data-hold="trkLeft" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-slate-200">↺</button>
+              <button data-hold="trkRev" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-rose-300">▼</button>
+              <button data-hold="trkRight" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-slate-200">↻</button>
+            </div>
+          </div>
+
+          <!-- Left Cab Joystick (IJKL) -->
+          <div class="glass-panel p-1.5 rounded-xl flex flex-col items-center gap-1 shadow-xl">
+            <span id="pad-left-title" class="text-[9px] font-mono-tech uppercase text-amber-300">L-Stick (Stick/Swing)</span>
+            <div class="grid grid-cols-3 gap-1 w-28">
+              <div></div>
+              <button data-hold="joyLFwd" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-amber-300">▲ I</button>
+              <div></div>
+              <button data-hold="joyLLeft" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-slate-200">◀ J</button>
+              <button data-hold="joyLBack" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-amber-300">▼ K</button>
+              <button data-hold="joyLRight" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-slate-200">L ▶</button>
+            </div>
+          </div>
+
+          <!-- Right Cab Joystick (Arrows) -->
+          <div class="glass-panel p-1.5 rounded-xl flex flex-col items-center gap-1 shadow-xl">
+            <span id="pad-right-title" class="text-[9px] font-mono-tech uppercase text-cyan-300">R-Stick (Boom/Bucket)</span>
+            <div class="grid grid-cols-3 gap-1 w-28">
+              <div></div>
+              <button data-hold="joyRFwd" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-cyan-300">Dn ↑</button>
+              <div></div>
+              <button data-hold="joyRLeft" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-emerald-300">Curl ←</button>
+              <button data-hold="joyRBack" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-cyan-300">Up ↓</button>
+              <button data-hold="joyRRight" type="button" class="joy-btn h-6 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono-tech text-rose-300">Dump →</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TOAST NOTIFICATION -->
+      <div id="toast-notification" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-4 right-4 glass-panel px-3.5 py-2 rounded-xl border border-amber-500/40 shadow-2xl flex items-center gap-2 z-30">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+        <span id="toast-text" class="text-xs font-medium text-slate-100">Ready</span>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+    import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+
+    // =========================================================================
+    // 1. PARAMETRIC EXCAVATOR STATE & FLEET PRESETS
+    // =========================================================================
+    const state = {
+      version: '7.0',
+      trackLength: 4.30,
+      trackGauge: 2.65,
+      shoeWidth: 0.62,
+      showDozerBlade: false,
+      dozerLiftPct: 35,
+      vrmPose: 'seated',
+      attachmentType: 'toothed-bucket',
+      boomLength: 4.60,
+      stickLength: 2.65,
+      bucketWidth: 1.20,
+      toothCount: 5,
+      slewDeg: 0,
+      boomDeg: 36,
+      stickDeg: -76,
+      bucketDeg: -42,
+      controlPattern: 'ISO',
+      lightsOn: true,
+      showHudPads: false,
+      engineSound: false,
+      fleetLivery: 'cat-yellow',
+      crackDensity: 38,
+      bumpScale: 0.04,
+      showDimensions: true,
+      wireframe: false
+    };
+
+    const PRESETS = {
+      earthmover: {
+        trackLength: 4.30,
+        trackGauge: 2.65,
+        shoeWidth: 0.62,
+        showDozerBlade: false,
+        dozerLiftPct: 35,
+        attachmentType: 'toothed-bucket',
+        boomLength: 4.60,
+        stickLength: 2.65,
+        bucketWidth: 1.20,
+        toothCount: 5,
+        slewDeg: 0,
+        boomDeg: 36,
+        stickDeg: -76,
+        bucketDeg: -42,
+        fleetLivery: 'cat-yellow'
+      },
+      mini: {
+        trackLength: 2.95,
+        trackGauge: 1.90,
+        shoeWidth: 0.44,
+        showDozerBlade: true,
+        dozerLiftPct: 12,
+        attachmentType: 'wide-ditching',
+        boomLength: 3.20,
+        stickLength: 1.85,
+        bucketWidth: 1.35,
+        toothCount: 4,
+        slewDeg: 14,
+        boomDeg: 18,
+        stickDeg: -62,
+        bucketDeg: -18,
+        fleetLivery: 'kobelco-teal'
+      },
+      demolition: {
+        trackLength: 4.85,
+        trackGauge: 2.95,
+        shoeWidth: 0.68,
+        showDozerBlade: false,
+        dozerLiftPct: 50,
+        attachmentType: 'hydraulic-thumb',
+        boomLength: 5.50,
+        stickLength: 3.25,
+        bucketWidth: 1.15,
+        toothCount: 5,
+        slewDeg: -18,
+        boomDeg: 38,
+        stickDeg: -52,
+        bucketDeg: -12,
+        fleetLivery: 'hitachi-orange'
+      },
+      quarry: {
+        trackLength: 5.60,
+        trackGauge: 3.55,
+        shoeWidth: 0.84,
+        showDozerBlade: false,
+        dozerLiftPct: 50,
+        attachmentType: 'toothed-bucket',
+        boomLength: 6.10,
+        stickLength: 3.40,
+        bucketWidth: 1.85,
+        toothCount: 7,
+        slewDeg: 0,
+        boomDeg: 26,
+        stickDeg: -72,
+        bucketDeg: -30,
+        fleetLivery: 'quarry-white'
+      },
+      elysium: {
+        trackLength: 4.70,
+        trackGauge: 3.05,
+        shoeWidth: 0.72,
+        showDozerBlade: true,
+        dozerLiftPct: 40,
+        attachmentType: 'hydraulic-thumb',
+        boomLength: 5.10,
+        stickLength: 2.95,
+        bucketWidth: 1.40,
+        toothCount: 6,
+        slewDeg: 12,
+        boomDeg: 28,
+        stickDeg: -64,
+        bucketDeg: -22,
+        fleetLivery: 'elysium-obsidian'
+      }
+    };
+
+    const LIVERIES = {
+      'cat-yellow': { main: 0xeab308, trim: 0x1e242b, dark: 0x15181e, glow: 0xfef08a },
+      'kobelco-teal': { main: 0x0d9488, trim: 0x1e293b, dark: 0x131720, glow: 0xfef08a },
+      'hitachi-orange': { main: 0xea580c, trim: 0x1f242d, dark: 0x14171d, glow: 0xfde047 },
+      'quarry-white': { main: 0xe2e8f0, trim: 0xb91c1c, dark: 0x1e242b, glow: 0xfef08a },
+      'elysium-obsidian': { main: 0x141824, trim: 0xf59e0b, dark: 0x0b0e15, glow: 0x38bdf8 }
+    };
+
+    const sim = {
+      x: 0,
+      z: -2.2,
+      heading: 0,
+      trackPhaseL: 0,
+      trackPhaseR: 0,
+      bucketSoilFill: 0,   // 0.0 .. 1.0
+      excavatedVolume: 0,  // m^3 cumulative
+      autoDig: false,
+      autoPhase: 0,
+      camMode: 'orbit'
+    };
+
+    const held = {
+      trkFwd: false, trkRev: false, trkLeft: false, trkRight: false,
+      joyLFwd: false, joyLBack: false, joyLLeft: false, joyLRight: false,
+      joyRFwd: false, joyRBack: false, joyRLeft: false, joyRRight: false
+    };
+
+    // =========================================================================
+    // 2. THREE.JS r160 SCENE, COMPOSER & DEFORMABLE EXCAVATION TERRAIN PIT
+    // =========================================================================
+    const mount = document.getElementById('viewport-mount');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b0a09);
+    scene.fog = new THREE.FogExp2(0x0b0a09, 0.016);
+
+    const initW = Math.max(1, mount.clientWidth || 960);
+    const initH = Math.max(1, mount.clientHeight || 640);
+
+    const camera = new THREE.PerspectiveCamera(45, initW / initH, 0.1, 220);
+    camera.position.set(7.8, 3.65, 5.4);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(initW, initH);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.96;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    mount.appendChild(renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+    const composer = new EffectComposer(renderer);
+    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    composer.setSize(initW, initH);
+    composer.addPass(new RenderPass(scene, camera));
+    const unrealBloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.18, 0.28, 0.94);
+    composer.addPass(unrealBloomPass);
+    composer.addPass(new OutputPass());
+
+    let bloomEnabled = true;
+    const btnToggleBloom = document.getElementById('btnToggleBloom');
+    btnToggleBloom.addEventListener('click', () => {
+      bloomEnabled = !bloomEnabled;
+      unrealBloomPass.enabled = bloomEnabled;
+      btnToggleBloom.textContent = bloomEnabled ? '✨ Bloom: ON' : '✨ Bloom: OFF';
+      btnToggleBloom.className = bloomEnabled
+        ? 'px-2 py-1.5 rounded-lg text-[11px] font-medium bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 font-mono-tech border border-cyan-500/40 transition'
+        : 'px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-400 font-mono-tech border border-slate-700 transition';
+    });
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 1.8, 1.2);
+    controls.minDistance = 2.0;
+    controls.maxDistance = 42;
+    controls.maxPolarAngle = Math.PI * 0.492;
+
+    scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x261e18, 0.68));
+    const sunLight = new THREE.DirectionalLight(0xfff4dc, 2.35);
+    sunLight.position.set(11, 17, 10);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 0.5;
+    sunLight.shadow.camera.far = 55;
+    const sB = 16;
+    sunLight.shadow.camera.left = -sB; sunLight.shadow.camera.right = sB;
+    sunLight.shadow.camera.top = sB; sunLight.shadow.camera.bottom = -sB;
+    sunLight.shadow.bias = -0.0004;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.82);
+    rimLight.position.set(-10, 6, -9);
+    scene.add(rimLight);
+
+    // LIVE DEFORMABLE EXCAVATION TERRAIN PATCH (outside assetRoot so exported GLB/OBJ is pure Excavator!)
+    const siteEnvGroup = new THREE.Group();
+    scene.add(siteEnvGroup);
+
+    const baseSurround = new THREE.Mesh(
+      new THREE.CircleGeometry(42, 64),
+      new THREE.MeshStandardMaterial({ color: 0x161412, roughness: 0.95, metalness: 0.02 })
+    );
+    baseSurround.rotation.x = -Math.PI / 2;
+    baseSurround.position.y = -0.02;
+    baseSurround.receiveShadow = true;
+    siteEnvGroup.add(baseSurround);
+
+    const gridHelper = new THREE.GridHelper(60, 60, 0x3b332b, 0x221d19);
+    gridHelper.position.y = -0.01;
+    gridHelper.material.opacity = 0.34;
+    gridHelper.material.transparent = true;
+    siteEnvGroup.add(gridHelper);
+
+    // High-density deformable dirt workpad in front of excavator (22m x 22m, 44x44 vertices)
+    const TERRAIN_SIZE = 22;
+    const TERRAIN_SEGS = 44;
+    const terrainGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEGS, TERRAIN_SEGS);
+    terrainGeo.rotateX(-Math.PI / 2);
+
+    function resetDigTerrain() {
+      const pos = terrainGeo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        // Create an inviting pre-heaped earth bank ahead (around Z = +4.2m) ready to dig!
+        const dBank = Math.hypot(vx - 0.0, vz - 4.4);
+        const mound = Math.max(0, 0.72 * Math.exp(-(dBank * dBank) / 5.5));
+        pos.setY(i, mound);
+      }
+      pos.needsUpdate = true;
+      terrainGeo.computeVertexNormals();
+      sim.excavatedVolume = 0;
+      sim.bucketSoilFill = 0;
+      document.getElementById('stat-excavatedM3').textContent = '0.0 m³';
+      document.getElementById('stat-bucketFill').textContent = '0% soil';
+    }
+
+    const terrainMat = new THREE.MeshStandardMaterial({
+      color: 0x573f28,
+      roughness: 0.96,
+      metalness: 0.02
+    });
+    const digTerrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    digTerrainMesh.receiveShadow = true;
+    digTerrainMesh.castShadow = true;
+    siteEnvGroup.add(digTerrainMesh);
+    resetDigTerrain();
+
+    // Falling Dumped Dirt Clod Particles
+    const CLOD_COUNT = 26;
+    const clodPos = new Float32Array(CLOD_COUNT * 3);
+    const clodVelY = new Float32Array(CLOD_COUNT);
+    for (let i = 0; i < CLOD_COUNT; i++) clodPos[i * 3 + 1] = -20;
+    const clodGeo = new THREE.BufferGeometry();
+    clodGeo.setAttribute('position', new THREE.BufferAttribute(clodPos, 3));
+    const clodMat = new THREE.PointsMaterial({ color: 0x7c5836, size: 0.24 });
+    const fallingClods = new THREE.Points(clodGeo, clodMat);
+    siteEnvGroup.add(fallingClods);
+    let nextClodIdx = 0;
+
+    function spawnSoilClod(wx, wy, wz) {
+      const p = fallingClods.geometry.attributes.position;
+      p.setXYZ(
+        nextClodIdx,
+        wx + (Math.random() - 0.5) * 0.55,
+        wy,
+        wz + (Math.random() - 0.5) * 0.55
+      );
+      clodVelY[nextClodIdx] = -0.5;
+      p.needsUpdate = true;
+      nextClodIdx = (nextClodIdx + 1) % CLOD_COUNT;
+    }
+
+    // Deform terrain heightfield around world (wx, wz) by deltaY (+mound or -trench)
+    function deformSoilAt(wx, wz, radius, deltaY) {
+      const pos = terrainGeo.attributes.position;
+      let changed = false;
+      for (let i = 0; i < pos.count; i++) {
+        const dx = pos.getX(i) - wx;
+        const dz = pos.getZ(i) - wz;
+        const d = Math.hypot(dx, dz);
+        if (d < radius) {
+          const w = Math.cos((d / radius) * Math.PI * 0.5);
+          const curY = pos.getY(i);
+          const nextY = THREE.MathUtils.clamp(curY + deltaY * w, -1.45, 2.20);
+          if (Math.abs(nextY - curY) > 0.001) {
+            pos.setY(i, nextY);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        pos.needsUpdate = true;
+        terrainGeo.computeVertexNormals();
+      }
+      return changed;
+    }
+
+    function sampleSoilHeight(wx, wz) {
+      if (Math.abs(wx) > TERRAIN_SIZE * 0.5 || Math.abs(wz) > TERRAIN_SIZE * 0.5) return 0;
+      const u = ((wx / TERRAIN_SIZE) + 0.5) * TERRAIN_SEGS;
+      const v = ((wz / TERRAIN_SIZE) + 0.5) * TERRAIN_SEGS;
+      const ix = Math.max(0, Math.min(TERRAIN_SEGS, Math.round(u)));
+      const iz = Math.max(0, Math.min(TERRAIN_SEGS, Math.round(v)));
+      const idx = iz * (TERRAIN_SEGS + 1) + ix;
+      return terrainGeo.attributes.position.getY(idx);
+    }
+
+    // =========================================================================
+    // 3. 3-CHANNEL PROCEDURAL PBR SYNTHESIZER (CLEAN INDUSTRIAL STEEL COATING)
+    // =========================================================================
+    let currentPBR = { bumpCanvas: null, normalCanvas: null, roughCanvas: null, bumpTex: null, normalTex: null, roughnessTex: null };
+
+    function seededRand(seed) {
+      let s = seed % 2147483647;
+      if (s <= 0) s += 2147483646;
+      return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    }
+
+    function generatePBRMaps(crackDensity = 38) {
+      const size = 256;
+      const rand = seededRand(9241 + Math.round(crackDensity * 17));
+
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size; bumpCanvas.height = size;
+      const bCtx = bumpCanvas.getContext('2d');
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, size, size);
+
+      // Subtle shot-peened steel micro-speckle (NO horizontal plank lines!)
+      for (let i = 0; i < 480; i++) {
+        const x = rand() * size;
+        const y = rand() * size;
+        const v = 123 + Math.round((rand() - 0.5) * 14);
+        bCtx.fillStyle = `rgb(${v},${v},${v})`;
+        bCtx.fillRect(x, y, 2 + rand() * 3, 2);
+      }
+
+      // Subtle quarry rock wear scratches scaled by crackDensity
+      const gougeCount = Math.round((crackDensity / 100) * 28);
+      bCtx.strokeStyle = 'rgba(56,56,56,0.42)';
+      for (let i = 0; i < gougeCount; i++) {
+        let cx = rand() * size, cy = rand() * size;
+        bCtx.lineWidth = 0.7 + rand() * 1.0;
+        bCtx.beginPath();
+        bCtx.moveTo(cx, cy);
+        for (let k = 0; k < 2; k++) {
+          cx += (rand() - 0.5) * 18;
+          cy += (rand() - 0.5) * 14;
+          bCtx.lineTo(cx, cy);
+        }
+        bCtx.stroke();
+      }
+
+      const bData = bCtx.getImageData(0, 0, size, size).data;
+      const normalCanvas = document.createElement('canvas');
+      normalCanvas.width = size; normalCanvas.height = size;
+      const nCtx = normalCanvas.getContext('2d');
+      const nImg = nCtx.createImageData(size, size);
+
+      const roughCanvas = document.createElement('canvas');
+      roughCanvas.width = size; roughCanvas.height = size;
+      const rCtx = roughCanvas.getContext('2d');
+      const rImg = rCtx.createImageData(size, size);
+
+      const hAt = (x, y) => bData[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255;
+      const strength = 0.85;
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const tl = hAt(x - 1, y - 1), t = hAt(x, y - 1), tr = hAt(x + 1, y - 1);
+          const l = hAt(x - 1, y), c = hAt(x, y), r = hAt(x + 1, y);
+          const bl = hAt(x - 1, y + 1), b = hAt(x, y + 1), br = hAt(x + 1, y + 1);
+          const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+          const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+          let nx = -dx * strength, ny = -dy * strength, nz = 1.0;
+          const inv = 1 / Math.hypot(nx, ny, nz);
+          nx *= inv; ny *= inv; nz *= inv;
+          const idx = (y * size + x) * 4;
+          nImg.data[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+          nImg.data[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+          nImg.data[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+          nImg.data[idx + 3] = 255;
+
+          const rv = Math.max(58, Math.min(224, Math.round((1.0 - c * 0.52) * 218)));
+          rImg.data[idx] = rv; rImg.data[idx + 1] = rv; rImg.data[idx + 2] = rv; rImg.data[idx + 3] = 255;
+        }
+      }
+      nCtx.putImageData(nImg, 0, 0);
+      rCtx.putImageData(rImg, 0, 0);
+
+      if (currentPBR.bumpTex) currentPBR.bumpTex.dispose();
+      if (currentPBR.normalTex) currentPBR.normalTex.dispose();
+      if (currentPBR.roughnessTex) currentPBR.roughnessTex.dispose();
+
+      const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+      const normalTex = new THREE.CanvasTexture(normalCanvas);
+      const roughnessTex = new THREE.CanvasTexture(roughCanvas);
+      [bumpTex, normalTex, roughnessTex].forEach((t) => {
+        t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3); t.needsUpdate = true;
+      });
+      currentPBR = { bumpCanvas, normalCanvas, roughCanvas, bumpTex, normalTex, roughnessTex };
+      return currentPBR;
+    }
+
+    // =========================================================================
+    // 4. PRECISION CAD EXTRUSIONS, GOOSENECK MONOBOOM & 4-BAR LINKAGE SOLVER
+    // =========================================================================
+    const excavatorMover = new THREE.Group();
+    excavatorMover.position.set(sim.x, 0, sim.z);
+    scene.add(excavatorMover);
+
+    const assetRoot = new THREE.Group();
+    assetRoot.name = 'HydraulicExcavatorAssetRoot';
+    excavatorMover.add(assetRoot);
+
+    const vrmScaleGroup = new THREE.Group();
+    vrmScaleGroup.name = 'VRMOperatorReference';
+    excavatorMover.add(vrmScaleGroup);
+
+    let rig = {
+      housePivot: null,
+      vrmHouseMount: null,
+      joyLeftPivot: null,
+      joyRightPivot: null,
+      joyLeftGripNode: null,
+      joyRightGripNode: null,
+      travelLeftLever: null,
+      travelRightLever: null,
+      vrmArms: null,
+      grabbables: [],
+      joyDeflection: { lx: 0, ly: 0, rx: 0, ry: 0, trkL: 0, trkR: 0 },
+      boomPivot: null,
+      stickPivot: null,
+      bucketPivot: null,
+      fourBar: null,
+      bucketTeethNode: null,
+      bucketSoilMesh: null,
+      dozerPivot: null,
+      beaconRotator: null,
+      leftSprocket: null,
+      rightSprocket: null,
+      cylinders: [],
+      leftGrousers: [],
+      rightGrousers: []
+    };
+
+    function disposeGroup(group) {
+      group.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) m.dispose();
+        }
+      });
+      group.clear();
+    }
+
+    // Extrude a 2D Shape authored in (u = Z forward, v = Y up) centered on X = 0
+    function extrudeSideProfileYZ(shape, widthX, bevel = 0.014, curveSegs = 22) {
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: widthX,
+        bevelEnabled: bevel > 0,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: 2,
+        curveSegments: curveSegs
+      });
+      geo.translate(0, 0, -widthX * 0.5);
+      geo.rotateY(-Math.PI / 2);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Pure Local-Space Quaternion Pin-to-Pin Hydraulic Cylinder (zero overhang, zero world-drift!)
+    const _PLUS_Y = new THREE.Vector3(0, 1, 0);
+    const _wA = new THREE.Vector3();
+    const _wB = new THREE.Vector3();
+    const _cDelta = new THREE.Vector3();
+    const _cDirBA = new THREE.Vector3();
+
+    function createHydraulicCylinderPair(barrelR, mats, mountParent) {
+      const barrelPivot = new THREE.Group();
+      const baseClevis = new THREE.Mesh(
+        new THREE.CylinderGeometry(barrelR * 1.32, barrelR * 1.32, barrelR * 2.9, 14),
+        mats.dark
+      );
+      baseClevis.rotation.z = Math.PI / 2;
+      barrelPivot.add(baseClevis);
+
+      const barrelMesh = new THREE.Mesh(new THREE.CylinderGeometry(barrelR, barrelR, 1.0, 16), mats.dark);
+      barrelMesh.castShadow = true;
+      barrelPivot.add(barrelMesh);
+
+      const glandCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(barrelR * 1.18, barrelR * 1.18, barrelR * 1.1, 16),
+        mats.trim
+      );
+      barrelPivot.add(glandCap);
+
+      const rodPivot = new THREE.Group();
+      const rodEye = new THREE.Mesh(
+        new THREE.CylinderGeometry(barrelR * 1.22, barrelR * 1.22, barrelR * 2.6, 14),
+        mats.dark
+      );
+      rodEye.rotation.z = Math.PI / 2;
+      rodPivot.add(rodEye);
+
+      const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(barrelR * 0.62, barrelR * 0.62, 1.0, 16), mats.chrome);
+      rodMesh.castShadow = true;
+      rodPivot.add(rodMesh);
+
+      mountParent.add(barrelPivot, rodPivot);
+      return { barrelPivot, barrelMesh, glandCap, rodPivot, rodMesh, mountParent };
+    }
+
+    function solveCylinder(link) {
+      link.pinA.getWorldPosition(_wA);
+      link.pinB.getWorldPosition(_wB);
+      const localA = link.mountParent.worldToLocal(_wA.clone());
+      const localB = link.mountParent.worldToLocal(_wB.clone());
+
+      _cDelta.subVectors(localB, localA);
+      const dist = Math.max(0.18, _cDelta.length());
+      const dirAB = _cDelta.multiplyScalar(1 / dist);
+
+      link.barrelPivot.position.copy(localA);
+      link.barrelPivot.quaternion.setFromUnitVectors(_PLUS_Y, dirAB);
+      const bLen = dist * 0.56;
+      link.barrelMesh.scale.set(1, bLen, 1);
+      link.barrelMesh.position.set(0, bLen * 0.5, 0);
+      link.glandCap.position.set(0, bLen, 0);
+
+      _cDirBA.copy(dirAB).negate();
+      link.rodPivot.position.copy(localB);
+      link.rodPivot.quaternion.setFromUnitVectors(_PLUS_Y, _cDirBA);
+      const rLen = dist * 0.58;
+      link.rodMesh.scale.set(1, rLen, 1);
+      link.rodMesh.position.set(0, rLen * 0.5, 0);
+    }
+
+    // Oval Caterpillar Track Loop Transform (smooth carrier crest + front idler + ground run + rear drive sprocket)
+    function setGrouserStadiumTransform(padMesh, uNorm, halfStraightZ, sprocketR, centerY) {
+      const u = ((uNorm % 1) + 1) % 1;
+      const straightLen = halfStraightZ * 2;
+      const arcLen = Math.PI * sprocketR;
+      const totalPerim = straightLen * 2 + arcLen * 2;
+      const s = u * totalPerim;
+
+      if (s < straightLen) {
+        const frac = s / straightLen;
+        // Subtle elevated arch over the 2 upper carrier rollers (matching image_acf03d.jpg!)
+        const carrierArch = Math.sin(frac * Math.PI) * 0.035;
+        padMesh.position.y = centerY + sprocketR + carrierArch;
+        padMesh.position.z = -halfStraightZ + s;
+        padMesh.rotation.x = 0;
+      } else if (s < straightLen + arcLen) {
+        const ang = ((s - straightLen) / arcLen) * Math.PI;
+        padMesh.position.y = centerY + Math.cos(ang) * sprocketR;
+        padMesh.position.z = halfStraightZ + Math.sin(ang) * sprocketR;
+        padMesh.rotation.x = ang;
+      } else if (s < straightLen * 2 + arcLen) {
+        const d = s - (straightLen + arcLen);
+        padMesh.position.y = centerY - sprocketR;
+        padMesh.position.z = halfStraightZ - d;
+        padMesh.rotation.x = Math.PI;
+      } else {
+        const ang = Math.PI + ((s - (straightLen * 2 + arcLen)) / arcLen) * Math.PI;
+        padMesh.position.y = centerY + Math.cos(ang) * sprocketR;
+        padMesh.position.z = -halfStraightZ + Math.sin(ang) * sprocketR;
+        padMesh.rotation.x = ang;
+      }
+    }
+
+    // Build Curved Volute J-Profile Trenching Bucket / Ditching / Thumb / Breaker (matching image_acf03d.jpg!)
+    function buildWorkAttachment(type, widthW, teethCount, mats) {
+      const group = new THREE.Group();
+
+      if (type === 'breaker-hammer') {
+        const housingShape = new THREE.Shape();
+        housingShape.moveTo(-0.18, 0.14);
+        housingShape.lineTo(0.24, 0.14);
+        housingShape.lineTo(0.32, -1.08);
+        housingShape.lineTo(-0.08, -1.14);
+        housingShape.closePath();
+        const housing = new THREE.Mesh(extrudeSideProfileYZ(housingShape, 0.42, 0.015, 10), mats.trim);
+        housing.castShadow = true;
+        group.add(housing);
+
+        const chisel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.032, 0.86, 14), mats.chrome);
+        chisel.position.set(0, -1.48, 0.18);
+        chisel.rotation.x = 0.12;
+        group.add(chisel);
+
+        const tipNode = new THREE.Object3D();
+        tipNode.position.set(0, -1.88, 0.24);
+        group.add(tipNode);
+        rig.bucketTeethNode = tipNode;
+        rig.bucketSoilMesh = null;
+        return group;
+      }
+
+      // True Excavator Volute J-Curve Bucket Shell (ExtrudeGeometry in (u = Z_local, v = Y_local)!)
+      // When stick hangs vertically (+90° X-rot): +Z_local = DOWN (-Y_world), -Y_local = TOWARD CAB (-Z_world), +Y_local = AWAY (+Z_world)!
+      // Thus: Top Beam runs from (0.04, +0.16) to (-0.02, -0.36); Heel sweeps down to (+0.66, -0.28); Cutting Lip rises to (+0.34, -0.96) with teeth pointing up/inward!
+      const shellShape = new THREE.Shape();
+      shellShape.moveTo(-0.02, -0.36);                         // Top inner lip near mouth
+      shellShape.lineTo(0.04, 0.16);                           // Top beam behind stick pivot
+      shellShape.quadraticCurveTo(0.38, 0.22, 0.62, -0.08);    // Rounded outer heel shroud
+      shellShape.quadraticCurveTo(0.74, -0.46, 0.36, -0.98);   // Deep curved bottom belly up to cutting lip!
+      shellShape.lineTo(0.31, -0.95);                          // Hardened cutting edge bevel
+      shellShape.quadraticCurveTo(0.65, -0.46, 0.54, -0.10);   // Smooth inner scoop floor
+      shellShape.quadraticCurveTo(0.33, 0.13, 0.09, 0.09);     // Inner heel wall
+      shellShape.lineTo(0.04, -0.34);
+      shellShape.closePath();
+
+      const shellMesh = new THREE.Mesh(extrudeSideProfileYZ(shellShape, widthW - 0.05, 0.008, 32), mats.dark);
+      shellMesh.castShadow = true;
+      shellMesh.receiveShadow = true;
+      group.add(shellMesh);
+
+      // Enclosed Side Cheek Cutters (matching image_acf03d.jpg open-upward scoop profile!)
+      const cheekShape = new THREE.Shape();
+      cheekShape.moveTo(-0.02, -0.36);
+      cheekShape.lineTo(0.04, 0.16);
+      cheekShape.quadraticCurveTo(0.38, 0.22, 0.62, -0.08);
+      cheekShape.quadraticCurveTo(0.73, -0.46, 0.35, -0.96);
+      cheekShape.quadraticCurveTo(0.18, -0.64, -0.02, -0.36);
+      cheekShape.closePath();
+      const cheekGeo = extrudeSideProfileYZ(cheekShape, 0.030, 0.005, 20);
+
+      for (const side of [-1, 1]) {
+        const cheek = new THREE.Mesh(cheekGeo, mats.trim);
+        cheek.position.x = side * (widthW * 0.5 - 0.015);
+        cheek.castShadow = true;
+        group.add(cheek);
+      }
+
+      // Twin Top Saddle Gusset Ears (connect Bucket Top Beam cleanly to Stick Pivot (0,0) & 4-Bar Ear (-0.08, +0.26)!)
+      const earShape = new THREE.Shape();
+      earShape.moveTo(0.05, -0.24);
+      earShape.lineTo(0.06, 0.16);
+      earShape.quadraticCurveTo(-0.04, 0.34, -0.16, 0.28);
+      earShape.lineTo(-0.14, 0.02);
+      earShape.lineTo(-0.04, -0.18);
+      earShape.closePath();
+      const earGeo = extrudeSideProfileYZ(earShape, 0.038, 0.004, 14);
+      for (const side of [-1, 1]) {
+        const ear = new THREE.Mesh(earGeo, mats.dark);
+        ear.position.x = side * 0.18;
+        ear.castShadow = true;
+        group.add(ear);
+      }
+
+      const pMain = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.44, 12), mats.chrome);
+      pMain.rotation.z = Math.PI / 2;
+      group.add(pMain);
+      const pPower = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.44, 12), mats.chrome);
+      pPower.rotation.z = Math.PI / 2;
+      pPower.position.set(0, 0.26, -0.08);
+      group.add(pPower);
+
+      // Forged Bolt-On Excavator Rock Teeth pointing upward & inward along the scoop lip (image_acf03d.jpg!)
+      if (type !== 'wide-ditching') {
+        const nTeeth = Math.max(3, Math.round(teethCount));
+        for (let i = 0; i < nTeeth; i++) {
+          const u = nTeeth === 1 ? 0 : (i / (nTeeth - 1)) * 2 - 1;
+          const shank = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.12, 0.046), mats.trim);
+          shank.position.set(u * (widthW * 0.42), -0.97, 0.33);
+          shank.rotation.x = -0.62;
+          group.add(shank);
+
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.16, 4), mats.main);
+          tip.rotation.x = Math.PI - 0.62;
+          tip.rotation.y = Math.PI * 0.25;
+          tip.position.set(u * (widthW * 0.42), -1.07, 0.25);
+          tip.castShadow = true;
+          group.add(tip);
+        }
+      }
+
+      if (type === 'hydraulic-thumb') {
+        const thumbGroup = new THREE.Group();
+        thumbGroup.position.set(0, -0.22, -0.06);
+        thumbGroup.rotation.x = -0.58;
+        for (let t = -1; t <= 1; t++) {
+          const tine = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.68, 0.085), mats.main);
+          tine.position.set(t * (widthW * 0.28), -0.32, 0.08);
+          tine.castShadow = true;
+          thumbGroup.add(tine);
+        }
+        group.add(thumbGroup);
+      }
+
+      const soilMesh = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), mats.soil);
+      soilMesh.position.set(0, -0.44, 0.34);
+      soilMesh.scale.set(0.001, 0.001, 0.001);
+      group.add(soilMesh);
+      rig.bucketSoilMesh = soilMesh;
+
+      const tipNode = new THREE.Object3D();
+      tipNode.position.set(0, -1.08, 0.26);
+      group.add(tipNode);
+      rig.bucketTeethNode = tipNode;
+
+      return group;
+    }
+
+    // 2-Segment Articulated .VRM Arm + Hand Grip Solver in House-Local Frame
+    function createExcavatorVrmArm(shoulderLocalPos, vrmMat) {
+      const root = new THREE.Group();
+      root.position.copy(shoulderLocalPos);
+
+      const upperPivot = new THREE.Group();
+      const upperMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.040, 0.19, 6, 10), vrmMat);
+      upperMesh.rotation.x = Math.PI / 2;
+      upperMesh.position.z = 0.125;
+      upperPivot.add(upperMesh);
+      root.add(upperPivot);
+
+      const elbowPivot = new THREE.Group();
+      const foreMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.19, 6, 10), vrmMat);
+      foreMesh.rotation.x = Math.PI / 2;
+      foreMesh.position.z = 0.125;
+      elbowPivot.add(foreMesh);
+
+      const handMesh = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 10), vrmMat);
+      handMesh.position.z = 0.25;
+      elbowPivot.add(handMesh);
+      root.add(elbowPivot);
+
+      return { root, upperPivot, elbowPivot, l1: 0.25, l2: 0.25 };
+    }
+
+    function solveExcavatorVrmArmIK(arm, gripNode, housePivot, bendOutX) {
+      if (!arm || !gripNode || !housePivot) return;
+      const targetWorld = gripNode.getWorldPosition(new THREE.Vector3());
+      const targetHouse = housePivot.worldToLocal(targetWorld.clone());
+      const shHouse = arm.root.position.clone();
+      const localTarget = targetHouse.sub(shHouse);
+
+      const d = Math.min(arm.l1 + arm.l2 - 0.008, Math.max(0.08, localTarget.length()));
+      const dir = localTarget.clone().normalize();
+      const cosA = THREE.MathUtils.clamp((arm.l1 * arm.l1 + d * d - arm.l2 * arm.l2) / (2 * arm.l1 * d), -1, 1);
+      const angA = Math.acos(cosA);
+
+      const sideHint = new THREE.Vector3(bendOutX, -0.75, -0.35).normalize();
+      const bendAxis = sideHint.sub(dir.clone().multiplyScalar(sideHint.dot(dir))).normalize();
+      const elbowLocal = dir.clone().multiplyScalar(Math.cos(angA) * arm.l1)
+        .add(bendAxis.multiplyScalar(Math.sin(angA) * arm.l1));
+
+      const elbowHouse = shHouse.clone().add(elbowLocal);
+      const elbowWorld = housePivot.localToWorld(elbowHouse.clone());
+
+      arm.upperPivot.position.set(0, 0, 0);
+      arm.upperPivot.lookAt(elbowWorld);
+      arm.elbowPivot.position.copy(elbowLocal);
+      arm.elbowPivot.lookAt(targetWorld);
+    }
+
+    // =========================================================================
+    // 5. MASTER EXCAVATOR ASSEMBLY (`buildExcavatorScene` — v7.0 PRECISION CAD)
+    // =========================================================================
+    function buildExcavatorScene() {
+      disposeGroup(assetRoot);
+      disposeGroup(vrmScaleGroup);
+
+      rig.cylinders = [];
+      rig.leftGrousers = [];
+      rig.rightGrousers = [];
+      rig.dozerPivot = null;
+      rig.beaconRotator = null;
+      rig.joyLeftPivot = null;
+      rig.joyRightPivot = null;
+      rig.joyLeftGripNode = null;
+      rig.joyRightGripNode = null;
+      rig.travelLeftLever = null;
+      rig.travelRightLever = null;
+      rig.fourBar = null;
+      rig.leftSprocket = null;
+      rig.rightSprocket = null;
+      rig.vrmArms = null;
+      rig.grabbables = [];
+
+      const pbr = generatePBRMaps(state.crackDensity);
+      const liv = LIVERIES[state.fleetLivery] || LIVERIES['cat-yellow'];
+
+      const mats = {
+        main: new THREE.MeshStandardMaterial({
+          color: liv.main, roughness: 0.34, metalness: 0.24,
+          normalMap: pbr.normalTex, normalScale: new THREE.Vector2(0.08, 0.08),
+          roughnessMap: pbr.roughnessTex,
+          wireframe: state.wireframe
+        }),
+        trim: new THREE.MeshStandardMaterial({
+          color: liv.trim, roughness: 0.46, metalness: 0.48,
+          bumpMap: pbr.bumpTex, bumpScale: state.bumpScale * 0.4,
+          roughnessMap: pbr.roughnessTex,
+          wireframe: state.wireframe
+        }),
+        dark: new THREE.MeshStandardMaterial({
+          color: liv.dark, roughness: 0.62, metalness: 0.56,
+          bumpMap: pbr.bumpTex, bumpScale: state.bumpScale * 0.5,
+          roughnessMap: pbr.roughnessTex,
+          wireframe: state.wireframe
+        }),
+        chrome: new THREE.MeshStandardMaterial({
+          color: 0xdce5f0, roughness: 0.18, metalness: 0.90, wireframe: state.wireframe
+        }),
+        glass: new THREE.MeshPhysicalMaterial({
+          color: 0xbfe0ff, roughness: 0.06, metalness: 0.06,
+          transmission: 0.72, transparent: true, opacity: 0.24, wireframe: state.wireframe
+        }),
+        worklight: new THREE.MeshStandardMaterial({
+          color: liv.glow,
+          emissive: new THREE.Color(liv.glow),
+          emissiveIntensity: state.lightsOn ? 3.2 : 0.05,
+          roughness: 0.2, wireframe: state.wireframe
+        }),
+        beacon: new THREE.MeshStandardMaterial({
+          color: 0xf59e0b,
+          emissive: new THREE.Color(0xf59e0b),
+          emissiveIntensity: state.lightsOn ? 3.3 : 0.05,
+          roughness: 0.2, wireframe: state.wireframe
+        }),
+        soil: new THREE.MeshStandardMaterial({
+          color: 0x573f28, roughness: 0.96, metalness: 0.02, wireframe: state.wireframe
+        })
+      };
+
+      const sprocketR = 0.41;
+      const trackCenterY = sprocketR + 0.05;
+      const halfStraightZ = Math.max(0.90, (state.trackLength - sprocketR * 2) * 0.5);
+      const halfGaugeX = state.trackGauge * 0.5;
+
+      // 1. SCULPTED CATERPILLAR TRACK UNDERCARRIAGE (7 Bottom Rollers + 2 Top Carrier Rollers + Toothed Sprocket!)
+      const carbody = new THREE.Mesh(
+        new THREE.BoxGeometry(state.trackGauge - state.shoeWidth * 0.45, 0.34, state.trackLength * 0.44),
+        mats.dark
+      );
+      carbody.position.set(0, trackCenterY + 0.12, 0);
+      carbody.castShadow = true;
+      assetRoot.add(carbody);
+
+      const slewBearing = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.90, 0.22, 32), mats.dark);
+      slewBearing.position.set(0, trackCenterY + 0.38, 0);
+      assetRoot.add(slewBearing);
+
+      // Sculpted Channeled Track Side-Frame Profile
+      const tfShape = new THREE.Shape();
+      tfShape.moveTo(-halfStraightZ * 0.96, trackCenterY - sprocketR * 0.55);
+      tfShape.lineTo(halfStraightZ * 0.98, trackCenterY - sprocketR * 0.55);
+      tfShape.lineTo(halfStraightZ * 1.02, trackCenterY + sprocketR * 0.28);
+      tfShape.lineTo(halfStraightZ * 0.85, trackCenterY + sprocketR * 0.52);
+      tfShape.lineTo(-halfStraightZ * 0.85, trackCenterY + sprocketR * 0.52);
+      tfShape.lineTo(-halfStraightZ * 0.98, trackCenterY + sprocketR * 0.25);
+      tfShape.closePath();
+      const trackFrameGeo = extrudeSideProfileYZ(tfShape, state.shoeWidth * 0.56, 0.012, 8);
+
+      const grouserCount = 40;
+      const padPitchZ = ((halfStraightZ * 4 + Math.PI * 2 * sprocketR) / grouserCount) * 0.92;
+      const shoeSharedGeo = new THREE.BoxGeometry(state.shoeWidth, 0.048, padPitchZ);
+
+      for (const side of [-1, 1]) {
+        const tx = side * halfGaugeX;
+        const trackFrame = new THREE.Mesh(trackFrameGeo, mats.dark);
+        trackFrame.position.x = tx;
+        trackFrame.castShadow = true;
+        assetRoot.add(trackFrame);
+
+        // Recessed Side Track-Tensioner Spring Box & Step Cleats (matching image_acf03d.jpg!)
+        const recoilBox = new THREE.Mesh(
+          new THREE.BoxGeometry(state.shoeWidth * 0.66, sprocketR * 0.58, halfStraightZ * 0.92),
+          mats.trim
+        );
+        recoilBox.position.set(tx, trackCenterY + 0.02, 0.12);
+        assetRoot.add(recoilBox);
+
+        // Smooth Front Idler Wheel (+Z)
+        const idler = new THREE.Mesh(
+          new THREE.CylinderGeometry(sprocketR * 0.88, sprocketR * 0.88, state.shoeWidth * 0.54, 24),
+          mats.trim
+        );
+        idler.rotation.z = Math.PI / 2;
+        idler.position.set(tx, trackCenterY, halfStraightZ);
+        assetRoot.add(idler);
+
+        // Toothed Rear Planetary Drive Sprocket (-Z) with 12 Sculpted Teeth (matching image_acf03d.jpg!)
+        const sprocketGroup = new THREE.Group();
+        sprocketGroup.position.set(tx, trackCenterY, -halfStraightZ);
+        const spDisc = new THREE.Mesh(
+          new THREE.CylinderGeometry(sprocketR * 0.78, sprocketR * 0.78, state.shoeWidth * 0.50, 20),
+          mats.trim
+        );
+        spDisc.rotation.z = Math.PI / 2;
+        sprocketGroup.add(spDisc);
+        const spHub = new THREE.Mesh(
+          new THREE.CylinderGeometry(sprocketR * 0.46, sprocketR * 0.50, state.shoeWidth * 0.72, 16),
+          mats.dark
+        );
+        spHub.rotation.z = Math.PI / 2;
+        sprocketGroup.add(spHub);
+        for (let t = 0; t < 12; t++) {
+          const ta = (t / 12) * Math.PI * 2;
+          const tooth = new THREE.Mesh(new THREE.BoxGeometry(state.shoeWidth * 0.42, 0.085, 0.065), mats.trim);
+          tooth.position.set(0, Math.cos(ta) * (sprocketR * 0.83), Math.sin(ta) * (sprocketR * 0.83));
+          tooth.rotation.x = ta;
+          sprocketGroup.add(tooth);
+        }
+        assetRoot.add(sprocketGroup);
+        if (side > 0) rig.leftSprocket = sprocketGroup;
+        else rig.rightSprocket = sprocketGroup;
+
+        // 7 Bottom Track Rollers + 2 Upper Carrier Rollers (matching image_acf03d.jpg!)
+        for (let r = 0; r < 7; r++) {
+          const rz = THREE.MathUtils.lerp(-halfStraightZ * 0.78, halfStraightZ * 0.78, r / 6);
+          const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, state.shoeWidth * 0.76, 12), mats.trim);
+          roller.rotation.z = Math.PI / 2;
+          roller.position.set(tx, trackCenterY - sprocketR * 0.74, rz);
+          assetRoot.add(roller);
+        }
+        for (const cz of [-halfStraightZ * 0.36, halfStraightZ * 0.36]) {
+          const carrier = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, state.shoeWidth * 0.68, 12), mats.trim);
+          carrier.rotation.z = Math.PI / 2;
+          carrier.position.set(tx, trackCenterY + sprocketR * 0.78, cz);
+          assetRoot.add(carrier);
+        }
+
+        // 40 Closely-Pitched Triple-Grouser Steel Track Shoes around Loop
+        for (let g = 0; g < grouserCount; g++) {
+          const pad = new THREE.Mesh(shoeSharedGeo, mats.dark);
+          pad.position.x = tx;
+          pad.castShadow = true;
+          pad.receiveShadow = true;
+          setGrouserStadiumTransform(pad, g / grouserCount, halfStraightZ, sprocketR, trackCenterY);
+          assetRoot.add(pad);
+          if (side < 0) rig.rightGrousers.push({ mesh: pad, baseU: g / grouserCount, halfStraightZ, sprocketR, trackCenterY });
+          else rig.leftGrousers.push({ mesh: pad, baseU: g / grouserCount, halfStraightZ, sprocketR, trackCenterY });
+        }
+      }
+
+      // Optional Front Backfill Dozer Blade (Curved Moldboard — clean matte/satin finish, zero white bloom!)
+      if (state.showDozerBlade) {
+        const dozerPivot = new THREE.Group();
+        dozerPivot.position.set(0, trackCenterY - 0.08, halfStraightZ * 0.72);
+        assetRoot.add(dozerPivot);
+        rig.dozerPivot = dozerPivot;
+
+        for (const side of [-1, 1]) {
+          const pushArm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.13, 1.18), mats.dark);
+          pushArm.position.set(side * (halfGaugeX * 0.52), -0.06, 0.58);
+          dozerPivot.add(pushArm);
+        }
+        const bladeW = state.trackGauge + state.shoeWidth * 0.92;
+        const dShape = new THREE.Shape();
+        dShape.moveTo(1.14, 0.24);
+        dShape.quadraticCurveTo(1.06, 0.0, 1.22, -0.22);
+        dShape.lineTo(1.16, -0.24);
+        dShape.quadraticCurveTo(0.98, 0.0, 1.08, 0.25);
+        dShape.closePath();
+        const dozerMold = new THREE.Mesh(extrudeSideProfileYZ(dShape, bladeW, 0.008, 14), mats.trim);
+        dozerMold.castShadow = true;
+        dozerPivot.add(dozerMold);
+      }
+
+      // 2. 360° ROTATING UPPER HOUSE (SLOPED ROPS CAB + LOUVERED ENGINE BAY + ROUNDED COUNTERWEIGHT!)
+      const houseY = trackCenterY + 0.49;
+      const housePivot = new THREE.Group();
+      housePivot.position.set(0, houseY, 0);
+      assetRoot.add(housePivot);
+      rig.housePivot = housePivot;
+
+      const upperW = Math.max(2.30, state.trackGauge * 0.88);
+
+      // Stepped Heavy Slew Deck Sill Skirt (matching image_acf03d.jpg!)
+      const deckPlate = new THREE.Mesh(new THREE.BoxGeometry(upperW, 0.20, 3.22), mats.dark);
+      deckPlate.position.set(0, 0.10, -0.34);
+      deckPlate.castShadow = true;
+      housePivot.add(deckPlate);
+
+      // Rounded Heavy Cast Rear Counterweight (ExtrudeGeometry curved rear profile + cooling vents!)
+      const cwShape = new THREE.Shape();
+      cwShape.moveTo(-1.26, 0.18);
+      cwShape.lineTo(-1.92, 0.20);
+      cwShape.quadraticCurveTo(-2.12, 0.68, -1.94, 1.18);
+      cwShape.quadraticCurveTo(-1.86, 1.28, -1.32, 1.26);
+      cwShape.lineTo(-1.26, 0.18);
+      const counterweight = new THREE.Mesh(extrudeSideProfileYZ(cwShape, upperW * 0.98, 0.035, 16), mats.main);
+      counterweight.castShadow = true;
+      counterweight.receiveShadow = true;
+      housePivot.add(counterweight);
+
+      const cwBumperTrim = new THREE.Mesh(new THREE.BoxGeometry(upperW * 1.00, 0.16, 0.12), mats.dark);
+      cwBumperTrim.position.set(0, 0.34, -2.00);
+      housePivot.add(cwBumperTrim);
+
+      // Sculpted Engine Bay & Side Louvered Service Doors (matching image_acf03d.jpg!)
+      const engShape = new THREE.Shape();
+      engShape.moveTo(-1.32, 0.20);
+      engShape.lineTo(0.24, 0.20);
+      engShape.lineTo(0.18, 1.08);
+      engShape.lineTo(-0.46, 1.12);
+      engShape.lineTo(-0.54, 1.24);
+      engShape.lineTo(-1.32, 1.24);
+      engShape.closePath();
+      const engineHood = new THREE.Mesh(extrudeSideProfileYZ(engShape, upperW * 0.94, 0.025, 12), mats.main);
+      engineHood.castShadow = true;
+      engineHood.receiveShadow = true;
+      housePivot.add(engineHood);
+
+      // Side Engine Cooling Louver Grilles (vertical slots |||| + rear horizontal grilles ==== matching image_acf03d.jpg!)
+      for (const side of [-1, 1]) {
+        const sx = side * (upperW * 0.485);
+        for (let v = 0; v < 4; v++) {
+          const vSlot = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.24, 0.032), mats.dark);
+          vSlot.position.set(sx, 0.88, -0.32 - v * 0.11);
+          housePivot.add(vSlot);
+        }
+        for (let h = 0; h < 6; h++) {
+          const hSlot = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.028, 0.30), mats.dark);
+          hSlot.position.set(sx, 0.42 + h * 0.11, -1.52);
+          housePivot.add(hSlot);
+        }
+      }
+
+      // Top Engine Air Pre-Cleaner Dome & Curved Rear Exhaust Stack (matching image_acf03d.jpg!)
+      const airCleaner = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.16, 16), mats.dark);
+      airCleaner.position.set(-upperW * 0.18, 1.22, -0.22);
+      housePivot.add(airCleaner);
+
+      const exCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-upperW * 0.22, 1.18, -1.18),
+        new THREE.Vector3(-upperW * 0.22, 1.54, -1.20),
+        new THREE.Vector3(-upperW * 0.22, 1.68, -1.32)
+      ]);
+      const exPipe = new THREE.Mesh(new THREE.TubeGeometry(exCurve, 12, 0.048, 10, false), mats.dark);
+      exPipe.castShadow = true;
+      housePivot.add(exPipe);
+
+      // Forward-Raked Panoramic ROPS Operator Cab on Left Side (+X) matching image_acf03d.jpg!
+      const cabX = upperW * 0.27;
+      const cabZ = 0.56;
+      const cabW = 0.96;
+      const cabH = 1.60;
+
+      const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(cabW, 0.10, 1.48), mats.dark);
+      cabFloor.position.set(cabX, 0.24, cabZ);
+      housePivot.add(cabFloor);
+
+      // Sloped ROPS Cab Side-Wall Frames (raked front A-pillar + diagonal rear window sill!)
+      function addHouseStrut(p1, p2, r, mat) {
+        const d = p1.distanceTo(p2);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(r * 2, d, r * 2), mat);
+        m.position.copy(p1).add(p2).multiplyScalar(0.5);
+        m.quaternion.setFromUnitVectors(_PLUS_Y, p2.clone().sub(p1).normalize());
+        m.castShadow = true;
+        housePivot.add(m);
+      }
+
+      for (const sgn of [-1, 1]) {
+        const px = cabX + sgn * (cabW * 0.47);
+        const fBot = new THREE.Vector3(px, 0.26, cabZ + 0.72);
+        const fMid = new THREE.Vector3(px, 0.72, cabZ + 0.70);
+        const fTop = new THREE.Vector3(px, 0.24 + cabH, cabZ + 0.48); // Forward-raked excavator windshield!
+        const mBot = new THREE.Vector3(px, 0.26, cabZ + 0.02);
+        const mTop = new THREE.Vector3(px, 0.24 + cabH, cabZ + 0.0);
+        const rBot = new THREE.Vector3(px, 0.26, cabZ - 0.68);
+        const rTop = new THREE.Vector3(px, 0.24 + cabH, cabZ - 0.60);
+
+        addHouseStrut(fBot, fMid, 0.028, mats.dark);
+        addHouseStrut(fMid, fTop, 0.028, mats.dark);
+        addHouseStrut(mBot, mTop, 0.026, mats.dark);
+        addHouseStrut(rBot, rTop, 0.032, mats.main);
+        addHouseStrut(fTop, rTop, 0.030, mats.main);
+
+        // Lower Cab Steel Door Kick-Skirt + Diagonal Rear Quarter Sill (image_acf03d.jpg!)
+        const kickSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.36, 1.38), mats.main);
+        kickSkirt.position.set(px, 0.42, cabZ + 0.01);
+        housePivot.add(kickSkirt);
+      }
+
+      // Clear Panoramic Front & Side Cab Glass
+      const frontPane = new THREE.Mesh(new THREE.PlaneGeometry(cabW - 0.08, cabH * 0.72), mats.glass);
+      frontPane.position.set(cabX, 0.24 + cabH * 0.62, cabZ + 0.59);
+      frontPane.rotation.x = -0.19;
+      housePivot.add(frontPane);
+
+      for (const sgn of [-1, 1]) {
+        const sPane = new THREE.Mesh(new THREE.PlaneGeometry(1.18, cabH * 0.70), mats.glass);
+        sPane.position.set(cabX + sgn * (cabW * 0.46), 0.24 + cabH * 0.62, cabZ - 0.04);
+        sPane.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2;
+        housePivot.add(sPane);
+      }
+
+      const cabRoofShape = new THREE.Shape();
+      cabRoofShape.moveTo(cabZ - 0.64, 0.24 + cabH - 0.01);
+      cabRoofShape.lineTo(cabZ + 0.54, 0.24 + cabH - 0.01);
+      cabRoofShape.quadraticCurveTo(cabZ + 0.58, 0.24 + cabH + 0.08, cabZ + 0.46, 0.24 + cabH + 0.10);
+      cabRoofShape.lineTo(cabZ - 0.58, 0.24 + cabH + 0.10);
+      cabRoofShape.closePath();
+      const cabRoof = new THREE.Mesh(extrudeSideProfileYZ(cabRoofShape, cabW + 0.04, 0.016, 12), mats.main);
+      cabRoof.position.x = cabX;
+      cabRoof.castShadow = true;
+      housePivot.add(cabRoof);
+
+      // Cab Seat + Articulated Grabbable Left & Right ISO/SAE Pilot Joysticks + Dual Floor Track Levers
+      const opSeat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.44), mats.dark);
+      opSeat.position.set(cabX, 0.47, cabZ - 0.10);
+      housePivot.add(opSeat);
+
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.52, 0.09), mats.dark);
+      seatBack.position.set(cabX, 0.83, cabZ - 0.28);
+      seatBack.rotation.x = -0.12;
+      housePivot.add(seatBack);
+
+      for (const jSide of [-1, 1]) {
+        const isLeftHand = jSide > 0;
+        const pod = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.33, 0.40), mats.dark);
+        pod.position.set(cabX + jSide * 0.28, 0.53, cabZ + 0.06);
+        housePivot.add(pod);
+
+        const joyPivot = new THREE.Group();
+        joyPivot.position.set(cabX + jSide * 0.28, 0.71, cabZ + 0.16);
+
+        joyPivot.add(new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.052, 12), mats.trim));
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.17, 10), mats.chrome);
+        stem.position.y = 0.085;
+        joyPivot.add(stem);
+
+        const grip = new THREE.Mesh(new THREE.CapsuleGeometry(0.030, 0.080, 6, 12), isLeftHand ? mats.main : mats.trim);
+        grip.position.set(0, 0.185, 0.01);
+        grip.rotation.x = 0.22;
+        const ctrlTag = isLeftHand ? 'leftJoystick' : 'rightJoystick';
+        grip.userData.grabControl = ctrlTag;
+        stem.userData.grabControl = ctrlTag;
+        joyPivot.add(grip);
+        rig.grabbables.push(grip, stem);
+
+        const handAnchor = new THREE.Object3D();
+        handAnchor.position.set(0, 0.185, 0.01);
+        joyPivot.add(handAnchor);
+
+        housePivot.add(joyPivot);
+        if (isLeftHand) {
+          rig.joyLeftPivot = joyPivot;
+          rig.joyLeftGripNode = handAnchor;
+        } else {
+          rig.joyRightPivot = joyPivot;
+          rig.joyRightGripNode = handAnchor;
+        }
+      }
+
+      for (const tSide of [-1, 1]) {
+        const isLeftTrack = tSide > 0;
+        const tPivot = new THREE.Group();
+        tPivot.position.set(cabX + tSide * 0.09, 0.30, cabZ + 0.46);
+        const tRod = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.44, 8), mats.chrome);
+        tRod.position.y = 0.22;
+        tRod.rotation.x = -0.16;
+        const tHandle = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.026, 0.030), mats.main);
+        tHandle.position.set(0, 0.44, -0.07);
+        const tTag = isLeftTrack ? 'leftTrackLever' : 'rightTrackLever';
+        tHandle.userData.grabControl = tTag;
+        tRod.userData.grabControl = tTag;
+        tPivot.add(tRod, tHandle);
+        rig.grabbables.push(tHandle, tRod);
+        housePivot.add(tPivot);
+        if (isLeftTrack) rig.travelLeftLever = tPivot;
+        else rig.travelRightLever = tPivot;
+      }
+
+      for (const side of [-1, 1]) {
+        const wl = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.065, 0.05), mats.worklight);
+        wl.position.set(cabX + side * 0.30, 0.24 + cabH + 0.05, cabZ + 0.54);
+        housePivot.add(wl);
+      }
+      const beacon = new THREE.Group();
+      beacon.position.set(cabX - 0.30, 0.24 + cabH + 0.16, cabZ - 0.46);
+      beacon.add(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.12, 12), mats.beacon));
+      housePivot.add(beacon);
+      rig.beaconRotator = beacon;
+
+      // 3. ONE-PIECE CURVED GOOSENECK MONOBOOM + TAPERED STICK + 4-BAR DOGBONE LINKAGE (image_acf03d.jpg!)
+      const boomFootX = -0.16;
+      const boomFootY = 0.62;
+      const boomFootZ = 0.58;
+
+      const boomPivot = new THREE.Group();
+      boomPivot.position.set(boomFootX, boomFootY, boomFootZ);
+      housePivot.add(boomPivot);
+      rig.boomPivot = boomPivot;
+
+      const bLen = state.boomLength;
+      // Gooseneck Arch Geometry in boomPivot (z, y): steep lower rise -> broad curved bend -> sleek tapered fore-boom!
+      const archZ = bLen * 0.36;
+      const archY = bLen * 0.36;
+      const tipZ = bLen * 0.94;
+      const tipY = bLen * 0.32;
+
+      const boomShape = new THREE.Shape();
+      boomShape.moveTo(-0.18, -0.14);
+      boomShape.quadraticCurveTo(-0.24, 0.06, -0.06, 0.20);                        // Rounded foot boss
+      boomShape.quadraticCurveTo(archZ * 0.68, archY + 0.28, archZ, archY + 0.30); // Sweeping top gooseneck arch!
+      boomShape.quadraticCurveTo((archZ + tipZ) * 0.5, archY + 0.24, tipZ, tipY + 0.15); // Tapered upper fore-boom
+      boomShape.quadraticCurveTo(tipZ + 0.16, tipY, tipZ, tipY - 0.15);            // Rounded boom-nose pin boss
+      boomShape.quadraticCurveTo((archZ + tipZ) * 0.52, archY - 0.18, archZ + 0.06, archY - 0.28); // Underside arch
+      boomShape.quadraticCurveTo(archZ * 0.55, archY * 0.32 - 0.20, 0.10, -0.16);  // Underside throat
+      boomShape.closePath();
+
+      const monoBoomMesh = new THREE.Mesh(extrudeSideProfileYZ(boomShape, 0.38, 0.018, 26), mats.main);
+      monoBoomMesh.castShadow = true;
+      monoBoomMesh.receiveShadow = true;
+      boomPivot.add(monoBoomMesh);
+
+      // Welded Side Reinforcement Baffle Plates + Hydraulic Steel Hard-Lines along Boom!
+      const pipeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.21, 0.14, 0.18),
+        new THREE.Vector3(0.21, archY + 0.24, archZ),
+        new THREE.Vector3(0.21, tipY + 0.12, tipZ - 0.28)
+      ]);
+      for (const side of [-1, 1]) {
+        const hLine = new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 18, 0.016, 8, false), mats.dark);
+        hLine.position.x = side > 0 ? 0 : -0.42;
+        boomPivot.add(hLine);
+
+        const bLight = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, 0.08), mats.worklight);
+        bLight.position.set(side * 0.24, archY - 0.04, archZ * 0.88);
+        boomPivot.add(bLight);
+
+        // Underside Clevis Ears for Twin Boom Lift Cylinders
+        const liftEar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.22), mats.main);
+        liftEar.position.set(side * 0.22, archY - 0.28, archZ - 0.02);
+        boomPivot.add(liftEar);
+
+        // Top Saddle Ears for Stick Crowd Cylinder!
+        const topEar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.20, 0.24), mats.main);
+        topEar.position.set(side * 0.12, archY + 0.34, archZ - 0.04);
+        boomPivot.add(topEar);
+      }
+
+      // Cross-Pins at Boom Foot, Gooseneck Clevis, Top Saddle & Boom Nose
+      for (const [py, pz, w] of [[0, 0, 0.52], [archY - 0.32, archZ - 0.02, 0.56], [archY + 0.38, archZ - 0.04, 0.34], [tipY, tipZ, 0.48]]) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, w, 14), mats.chrome);
+        pin.rotation.z = Math.PI / 2;
+        pin.position.set(0, py, pz);
+        boomPivot.add(pin);
+      }
+
+      // Twin Main Boom Lift Cylinders (House Front Lug -> Gooseneck Underside Clevis Ear!)
+      for (const side of [-1, 1]) {
+        const pinHouse = new THREE.Object3D();
+        pinHouse.position.set(boomFootX + side * 0.24, 0.28, boomFootZ + 0.38);
+        housePivot.add(pinHouse);
+
+        const pinKnee = new THREE.Object3D();
+        pinKnee.position.set(side * 0.22, archY - 0.32, archZ - 0.02);
+        boomPivot.add(pinKnee);
+
+        const cyl = createHydraulicCylinderPair(0.076, mats, housePivot);
+        rig.cylinders.push({ ...cyl, pinA: pinHouse, pinB: pinKnee });
+      }
+
+      // 4. TAPERED DIPPER STICK (ARM) WITH INTEGRATED TOP HORN & 4-BAR BUCKET LINKAGE!
+      const stickPivot = new THREE.Group();
+      stickPivot.position.set(0, tipY, tipZ);
+      boomPivot.add(stickPivot);
+      rig.stickPivot = stickPivot;
+
+      const sLen = state.stickLength;
+      // Stick Profile in stickPivot (z, y):
+      //   (0, 0) = Boom Nose Pivot
+      //   (z = -0.44, y = +0.16) = Integrated Upper Hydraulic Horn Pin (connected by solid steel!)
+      //   (z = +0.26, y = +0.26) = Bucket Cylinder Base Saddle Ear!
+      //   (z = sLen, y = 0)      = Bucket Main Nose Pin!
+      const stickShape = new THREE.Shape();
+      stickShape.moveTo(-0.48, 0.08);
+      stickShape.quadraticCurveTo(-0.52, 0.22, -0.38, 0.24);     // Solid steel upper horn boss around (-0.42, +0.16)!
+      stickShape.lineTo(0.28, 0.28);                             // Integrated bucket-cylinder base saddle!
+      stickShape.lineTo(sLen, 0.11);                             // Sleek taper down to bucket nose pin
+      stickShape.quadraticCurveTo(sLen + 0.12, 0, sLen, -0.11);  // Rounded nose boss around (sLen, 0)
+      stickShape.lineTo(0.10, -0.19);                            // Deep lower belly near boom nose
+      stickShape.quadraticCurveTo(-0.18, -0.18, -0.48, 0.08);
+      stickShape.closePath();
+
+      const stickMesh = new THREE.Mesh(extrudeSideProfileYZ(stickShape, 0.28, 0.014, 18), mats.main);
+      stickMesh.castShadow = true;
+      stickMesh.receiveShadow = true;
+      stickPivot.add(stickMesh);
+
+      for (const [py, pz] of [[0.16, -0.42], [0.26, 0.24], [0.09, sLen - 0.42]]) {
+        const sPin = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.36, 12), mats.chrome);
+        sPin.rotation.z = Math.PI / 2;
+        sPin.position.set(0, py, pz);
+        stickPivot.add(sPin);
+      }
+
+      // Stick Crowd Cylinder (Gooseneck Top Saddle Ear -> Stick Integrated Horn Pin!)
+      const pinBoomTop = new THREE.Object3D();
+      pinBoomTop.position.set(0, archY + 0.38, archZ - 0.04);
+      boomPivot.add(pinBoomTop);
+
+      const pinStickHorn = new THREE.Object3D();
+      pinStickHorn.position.set(0, 0.16, -0.42);
+      stickPivot.add(pinStickHorn);
+
+      const stickCyl = createHydraulicCylinderPair(0.078, mats, housePivot);
+      rig.cylinders.push({ ...stickCyl, pinA: pinBoomTop, pinB: pinStickHorn });
+
+      // Bucket Pivot at Stick Nose (z = sLen, y = 0)
+      const bucketPivot = new THREE.Group();
+      bucketPivot.position.set(0, 0, sLen);
+      stickPivot.add(bucketPivot);
+      rig.bucketPivot = bucketPivot;
+
+      bucketPivot.add(buildWorkAttachment(state.attachmentType, state.bucketWidth, state.toothCount, mats));
+
+      // REAL 4-BAR EXCAVATOR BUCKET DOGBONE LINKAGE (Guide Straps + Power Dogbone + Knee Pin!)
+      const guideLen = 0.46;
+      const dogboneLen = 0.44;
+      const guideBaseY = 0.09;
+      const guideBaseZ = sLen - 0.42;
+
+      const guideLinkPivot = new THREE.Group();
+      guideLinkPivot.position.set(0, guideBaseY, guideBaseZ);
+      for (const side of [-1, 1]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.032, guideLen + 0.08, 0.085), mats.trim);
+        strap.position.set(side * 0.165, guideLen * 0.5, 0);
+        strap.castShadow = true;
+        guideLinkPivot.add(strap);
+      }
+      stickPivot.add(guideLinkPivot);
+
+      const dogbonePivot = new THREE.Group();
+      const hLink = new THREE.Mesh(new THREE.BoxGeometry(0.14, dogboneLen + 0.08, 0.095), mats.main);
+      hLink.position.set(0, dogboneLen * 0.5, 0);
+      hLink.castShadow = true;
+      dogbonePivot.add(hLink);
+      const kneePinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.40, 12), mats.chrome);
+      kneePinMesh.rotation.z = Math.PI / 2;
+      dogbonePivot.add(kneePinMesh);
+      stickPivot.add(dogbonePivot);
+
+      const pinBucketKnee = new THREE.Object3D();
+      stickPivot.add(pinBucketKnee);
+
+      rig.fourBar = {
+        sLen,
+        guideBaseY,
+        guideBaseZ,
+        guideLen,
+        dogboneLen,
+        earLocalY: 0.26,
+        earLocalZ: -0.08,
+        guideLinkPivot,
+        dogbonePivot,
+        pinBucketKnee
+      };
+
+      // Bucket Curl Cylinder (Stick Upper Saddle Ear -> 4-Bar Knee Pin!)
+      const pinStickBaseTop = new THREE.Object3D();
+      pinStickBaseTop.position.set(0, 0.26, 0.24);
+      stickPivot.add(pinStickBaseTop);
+
+      const bucketCyl = createHydraulicCylinderPair(0.068, mats, housePivot);
+      rig.cylinders.push({ ...bucketCyl, pinA: pinStickBaseTop, pinB: pinBucketKnee });
+
+      const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.025), mats.trim);
+      plaque.position.set(0, 0.74, -2.02);
+      housePivot.add(plaque);
+
+      // .VRM 1.70m Operator Reference
+      if (state.vrmPose !== 'hidden') {
+        const vrmMat = new THREE.MeshStandardMaterial({
+          color: 0x10b981, roughness: 0.35, metalness: 0.22, transparent: true, opacity: 0.62
+        });
+        if (state.vrmPose === 'seated') {
+          const vrmCab = new THREE.Group();
+          vrmCab.position.set(0, houseY, 0);
+          vrmScaleGroup.add(vrmCab);
+          rig.vrmHouseMount = vrmCab;
+
+          const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.132, 0.40, 6, 12), vrmMat);
+          torso.position.set(cabX, 0.90, cabZ - 0.08);
+          vrmCab.add(torso);
+
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 12), vrmMat);
+          head.position.set(cabX, 1.33, cabZ - 0.05);
+          vrmCab.add(head);
+
+          for (const side of [-1, 1]) {
+            const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.28, 6, 10), vrmMat);
+            thigh.rotation.x = Math.PI / 2 + 0.12;
+            thigh.position.set(cabX + side * 0.10, 0.67, cabZ + 0.10);
+            vrmCab.add(thigh);
+          }
+
+          const leftArm = createExcavatorVrmArm(new THREE.Vector3(cabX + 0.18, 1.06, cabZ - 0.05), vrmMat);
+          const rightArm = createExcavatorVrmArm(new THREE.Vector3(cabX - 0.18, 1.06, cabZ - 0.05), vrmMat);
+          vrmCab.add(leftArm.root, rightArm.root);
+          rig.vrmArms = { leftArm, rightArm, head };
+        } else {
+          rig.vrmHouseMount = null;
+          const spotX = halfGaugeX + 1.05;
+          const legs = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.62, 6, 12), vrmMat);
+          legs.position.set(spotX, 0.42, 0);
+          vrmScaleGroup.add(legs);
+          const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.42, 6, 12), vrmMat);
+          torso.position.set(spotX, 1.08, 0);
+          vrmScaleGroup.add(torso);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), vrmMat);
+          head.position.set(spotX, 1.585, 0);
+          vrmScaleGroup.add(head);
+        }
+      } else {
+        rig.vrmHouseMount = null;
+      }
+
+      applyExcavatorPose();
+      updateStaticTelemetry();
+    }
+
+    function applyExcavatorPose() {
+      const slewRad = THREE.MathUtils.degToRad(state.slewDeg);
+      if (rig.housePivot) rig.housePivot.rotation.y = slewRad;
+      if (rig.vrmHouseMount) rig.vrmHouseMount.rotation.y = slewRad;
+
+      if (rig.boomPivot) {
+        rig.boomPivot.rotation.x = -THREE.MathUtils.degToRad(state.boomDeg - 20);
+      }
+      if (rig.stickPivot) {
+        rig.stickPivot.rotation.x = -THREE.MathUtils.degToRad(state.stickDeg);
+      }
+      const bucketRotX = -THREE.MathUtils.degToRad(state.bucketDeg);
+      if (rig.bucketPivot) {
+        rig.bucketPivot.rotation.x = bucketRotX;
+      }
+
+      // Solve Exact 2-Circle 4-Bar Excavator Dogbone Linkage in stickPivot (y, z) plane!
+      if (rig.fourBar) {
+        const fb = rig.fourBar;
+        const cB = Math.cos(bucketRotX), sB = Math.sin(bucketRotX);
+        const earY = fb.earLocalY * cB - fb.earLocalZ * sB;
+        const earZ = fb.sLen + fb.earLocalY * sB + fb.earLocalZ * cB;
+
+        const dy = earY - fb.guideBaseY;
+        const dz = earZ - fb.guideBaseZ;
+        const dRaw = Math.hypot(dy, dz) || 0.001;
+        const d = THREE.MathUtils.clamp(dRaw, Math.abs(fb.guideLen - fb.dogboneLen) + 0.02, fb.guideLen + fb.dogboneLen - 0.015);
+        const a = (fb.guideLen * fb.guideLen - fb.dogboneLen * fb.dogboneLen + d * d) / (2 * d);
+        const h = Math.sqrt(Math.max(0, fb.guideLen * fb.guideLen - a * a));
+
+        const ym = fb.guideBaseY + (a / dRaw) * dy;
+        const zm = fb.guideBaseZ + (a / dRaw) * dz;
+        // Outward (+Y) knee position on back of dipper stick
+        const sgnOut = dz >= 0 ? 1 : -1;
+        const kneeY = ym + sgnOut * h * (dz / dRaw);
+        const kneeZ = zm - sgnOut * h * (dy / dRaw);
+
+        fb.pinBucketKnee.position.set(0, kneeY, kneeZ);
+
+        const dirGuide = new THREE.Vector3(0, kneeY - fb.guideBaseY, kneeZ - fb.guideBaseZ).normalize();
+        fb.guideLinkPivot.quaternion.setFromUnitVectors(_PLUS_Y, dirGuide);
+
+        fb.dogbonePivot.position.set(0, kneeY, kneeZ);
+        const dirDog = new THREE.Vector3(0, earY - kneeY, earZ - kneeZ).normalize();
+        fb.dogbonePivot.quaternion.setFromUnitVectors(_PLUS_Y, dirDog);
+      }
+
+      if (rig.dozerPivot) {
+        rig.dozerPivot.rotation.x = THREE.MathUtils.lerp(0.16, -0.28, state.dozerLiftPct / 100);
+      }
+
+      if (rig.bucketSoilMesh) {
+        const s = Math.max(0.001, sim.bucketSoilFill);
+        rig.bucketSoilMesh.scale.set(
+          (state.bucketWidth / 1.2) * (0.45 + s * 0.55),
+          0.35 + s * 0.68,
+          0.45 + s * 0.55
+        );
+      }
+
+      if (rig.joyLeftPivot) {
+        rig.joyLeftPivot.rotation.x = rig.joyDeflection.ly * 0.38;
+        rig.joyLeftPivot.rotation.z = -rig.joyDeflection.lx * 0.38;
+      }
+      if (rig.joyRightPivot) {
+        rig.joyRightPivot.rotation.x = rig.joyDeflection.ry * 0.38;
+        rig.joyRightPivot.rotation.z = -rig.joyDeflection.rx * 0.38;
+      }
+      if (rig.travelLeftLever) rig.travelLeftLever.rotation.x = rig.joyDeflection.trkL * 0.32;
+      if (rig.travelRightLever) rig.travelRightLever.rotation.x = rig.joyDeflection.trkR * 0.32;
+
+      excavatorMover.updateMatrixWorld(true);
+      vrmScaleGroup.updateMatrixWorld(true);
+      for (const cyl of rig.cylinders) solveCylinder(cyl);
+
+      if (rig.vrmArms && rig.vrmHouseMount && rig.housePivot) {
+        solveExcavatorVrmArmIK(rig.vrmArms.leftArm, rig.joyLeftGripNode, rig.vrmHouseMount, 0.55);
+        solveExcavatorVrmArmIK(rig.vrmArms.rightArm, rig.joyRightGripNode, rig.vrmHouseMount, -0.55);
+        if (rig.vrmArms.head) {
+          rig.vrmArms.head.rotation.x = THREE.MathUtils.clamp(-THREE.MathUtils.degToRad(state.boomDeg - 22) * 0.25, -0.25, 0.35);
+          rig.vrmArms.head.rotation.y = -rig.joyDeflection.lx * 0.25;
+        }
+      }
+
+      document.getElementById('label-reach').textContent = `Reach: ${(state.boomLength + state.stickLength).toFixed(2)} m`;
+      document.getElementById('label-gauge').textContent = `Gauge: ${state.trackGauge.toFixed(2)} m`;
+    }
+
+    function updateStaticTelemetry() {
+      let meshes = 0, tris = 0;
+      assetRoot.traverse((o) => {
+        if (o.isMesh && o.geometry) {
+          meshes++;
+          const idx = o.geometry.index;
+          const pos = o.geometry.attributes.position;
+          tris += idx ? Math.round(idx.count / 3) : (pos ? Math.round(pos.count / 3) : 0);
+        }
+      });
+      document.getElementById('stat-meshCount').textContent = meshes.toLocaleString();
+      document.getElementById('stat-triCount').textContent = tris.toLocaleString();
+    }
+
+    function updateLabelsOverlay() {
+      const overlay = document.getElementById('dimensions-overlay');
+      if (!state.showDimensions) {
+        overlay.style.opacity = '0';
+        return;
+      }
+      overlay.style.opacity = '1';
+
+      const tipWorld = rig.bucketTeethNode
+        ? rig.bucketTeethNode.getWorldPosition(new THREE.Vector3())
+        : new THREE.Vector3(0, 1, 4);
+      document.getElementById('label-tip').textContent = `Teeth Y: ${tipWorld.y.toFixed(2)} m`;
+
+      const pts = [
+        { id: 'label-reach', world: new THREE.Vector3(sim.x, 3.3, sim.z + 2.5) },
+        { id: 'label-gauge', world: new THREE.Vector3(sim.x, 0.45, sim.z - state.trackLength * 0.55) },
+        { id: 'label-tip', world: tipWorld.clone().add(new THREE.Vector3(0, 0.45, 0)) }
+      ];
+      const rect = mount.getBoundingClientRect();
+      for (const item of pts) {
+        const v = item.world.project(camera);
+        const el = document.getElementById(item.id);
+        if (!el) continue;
+        if (v.z > 1) el.style.opacity = '0';
+        else {
+          el.style.opacity = '1';
+          el.style.left = `${(v.x * 0.5 + 0.5) * rect.width}px`;
+          el.style.top = `${(-(v.y * 0.5) + 0.5) * rect.height}px`;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. ISO / SAE JOYSTICK MAPPING, AUDIO, UI WIRING & EXPORTERS
+    // =========================================================================
+    let audioCtx = null;
+    let pumpOsc = null;
+    let pumpGain = null;
+
+    function syncHydraulicAudio(loadLevel) {
+      try {
+        if (!state.engineSound) {
+          if (pumpGain && audioCtx) pumpGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+          return;
+        }
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) {
+          audioCtx = new Ctx();
+          pumpOsc = audioCtx.createOscillator();
+          pumpOsc.type = 'sawtooth';
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = 240;
+          pumpGain = audioCtx.createGain();
+          pumpGain.gain.value = 0.03;
+          pumpOsc.connect(filter);
+          filter.connect(pumpGain);
+          pumpGain.connect(audioCtx.destination);
+          pumpOsc.start();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        pumpOsc.frequency.setTargetAtTime(42 + loadLevel * 38, audioCtx.currentTime, 0.08);
+        pumpGain.gain.setTargetAtTime(0.035 + loadLevel * 0.02, audioCtx.currentTime, 0.08);
+      } catch (_e) {
+        // Ignore audio restrictions cleanly
+      }
+    }
+
+    const SLIDER_SPECS = [
+      ['trackLength', ' m', 2],
+      ['trackGauge', ' m', 2],
+      ['shoeWidth', ' m', 2],
+      ['dozerLiftPct', '%', 0],
+      ['boomLength', ' m', 2],
+      ['stickLength', ' m', 2],
+      ['bucketWidth', ' m', 2],
+      ['toothCount', ' teeth', 0],
+      ['slewDeg', '°', 0],
+      ['boomDeg', '°', 0],
+      ['stickDeg', '°', 0],
+      ['bucketDeg', '°', 0],
+      ['crackDensity', '%', 0],
+      ['bumpScale', '', 2]
+    ];
+
+    const POSE_SLIDERS = new Set(['dozerLiftPct', 'slewDeg', 'boomDeg', 'stickDeg', 'bucketDeg']);
+
+    function syncPatternLabels() {
+      const isISO = state.controlPattern === 'ISO';
+      document.getElementById('stat-patternBadge').textContent = `${state.controlPattern} PATTERN`;
+      document.getElementById('hud-left-label').textContent = isISO ? 'Stick + Swing' : 'Boom + Swing';
+      document.getElementById('hud-right-label').textContent = isISO ? 'Boom + Bucket' : 'Stick + Bucket';
+      document.getElementById('pad-left-title').textContent = isISO ? 'L-Stick (Stick/Swing)' : 'L-Stick (Boom/Swing)';
+      document.getElementById('pad-right-title').textContent = isISO ? 'R-Stick (Boom/Bucket)' : 'R-Stick (Stick/Bucket)';
+    }
+
+    function syncUI() {
+      for (const [k, unit, dec] of SLIDER_SPECS) {
+        const input = document.getElementById(`param-${k}`);
+        const label = document.getElementById(`val-${k}`);
+        if (input) input.value = state[k];
+        if (label) label.textContent = Number(state[k]).toFixed(dec) + unit;
+      }
+      ['vrmPose', 'attachmentType', 'controlPattern', 'fleetLivery'].forEach((k) => {
+        const el = document.getElementById(`param-${k}`);
+        if (el) el.value = state[k];
+      });
+      ['showDozerBlade', 'lightsOn', 'engineSound', 'showDimensions', 'wireframe'].forEach((k) => {
+        const el = document.getElementById(`param-${k}`);
+        if (el) el.checked = Boolean(state[k]);
+      });
+      syncPatternLabels();
+    }
+
+    for (const [k] of SLIDER_SPECS) {
+      document.getElementById(`param-${k}`).addEventListener('input', (e) => {
+        sim.autoDig = false;
+        updateAutoDigBtn();
+        state[k] = parseFloat(e.target.value);
+        syncUI();
+        if (POSE_SLIDERS.has(k)) applyExcavatorPose();
+        else buildExcavatorScene();
+      });
+    }
+
+    ['vrmPose', 'attachmentType', 'controlPattern', 'fleetLivery'].forEach((k) => {
+      document.getElementById(`param-${k}`).addEventListener('change', (e) => {
+        state[k] = e.target.value;
+        syncUI();
+        if (k !== 'controlPattern') buildExcavatorScene();
+        else showToast(`Switched Cab Joysticks to ${state.controlPattern} Pattern`);
+      });
+    });
+
+    ['showDozerBlade', 'lightsOn', 'engineSound', 'showDimensions', 'wireframe'].forEach((k) => {
+      document.getElementById(`param-${k}`).addEventListener('change', (e) => {
+        state[k] = e.target.checked;
+        if (k === 'engineSound') syncHydraulicAudio(0);
+        else buildExcavatorScene();
+      });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          b.className = 'tab-btn py-2 rounded text-slate-400 hover:text-slate-200 transition';
+        });
+        btn.className = 'tab-btn py-2 rounded bg-slate-800 text-amber-400 shadow-sm transition';
+        document.querySelectorAll('.tab-content').forEach((p) => {
+          p.classList.toggle('hidden', p.id !== btn.dataset.tab);
+        });
+      });
+    });
+
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.preset;
+        const p = PRESETS[key];
+        if (!p) return;
+        Object.assign(state, p);
+        syncUI();
+        buildExcavatorScene();
+        document.querySelectorAll('.preset-btn').forEach((b) => {
+          const active = b.dataset.preset === key;
+          if (b.parentElement.classList.contains('xl:hidden')) {
+            b.className = active
+              ? 'preset-btn px-1 py-1 rounded text-[10px] text-center truncate font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40'
+              : 'preset-btn px-1 py-1 rounded text-[10px] text-center truncate font-medium text-slate-300 bg-slate-900 border border-slate-800';
+          } else {
+            b.className = active
+              ? 'preset-btn px-2 py-1 rounded text-[11px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/40 transition'
+              : 'preset-btn px-2 py-1 rounded text-[11px] font-medium text-slate-300 hover:bg-slate-800 border border-transparent transition';
+          }
+        });
+        showToast(`Loaded ${btn.textContent.trim()} Excavator`);
+      });
+    });
+
+    document.getElementById('btnRandomize').addEventListener('click', () => {
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      state.attachmentType = pick(['toothed-bucket', 'wide-ditching', 'hydraulic-thumb', 'breaker-hammer']);
+      state.fleetLivery = pick(['cat-yellow', 'kobelco-teal', 'hitachi-orange', 'quarry-white', 'elysium-obsidian']);
+      state.boomLength = Number((3.4 + Math.random() * 2.5).toFixed(2));
+      state.stickLength = Number((1.9 + Math.random() * 1.5).toFixed(2));
+      state.showDozerBlade = Math.random() < 0.6;
+      syncUI();
+      buildExcavatorScene();
+      showToast('Randomized Hydraulic Excavator Spec!');
+    });
+
+    // Keyboard & On-Screen Dual Joystick Bindings
+    const KEY_HOLD = {
+      KeyW: 'trkFwd', KeyS: 'trkRev', KeyA: 'trkLeft', KeyD: 'trkRight',
+      KeyI: 'joyLFwd', KeyK: 'joyLBack', KeyJ: 'joyLLeft', KeyL: 'joyLRight',
+      ArrowUp: 'joyRFwd', ArrowDown: 'joyRBack', ArrowLeft: 'joyRLeft', ArrowRight: 'joyRRight'
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      const act = KEY_HOLD[e.code];
+      if (act) {
+        e.preventDefault();
+        held[act] = true;
+        sim.autoDig = false;
+        updateAutoDigBtn();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const act = KEY_HOLD[e.code];
+      if (act) held[act] = false;
+    });
+
+    document.querySelectorAll('[data-hold]').forEach((btn) => {
+      const key = btn.dataset.hold;
+      const down = (ev) => {
+        ev.preventDefault();
+        held[key] = true;
+        btn.classList.add('active');
+        sim.autoDig = false;
+        updateAutoDigBtn();
+      };
+      const up = () => {
+        held[key] = false;
+        btn.classList.remove('active');
+      };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointerleave', up);
+      btn.addEventListener('pointercancel', up);
+    });
+
+    function updateAutoDigBtn() {
+      const btn = document.getElementById('btnAutoDig');
+      btn.textContent = sim.autoDig ? '⛏️ Auto-Dig Cycle: ON' : '⛏️ Auto-Dig Cycle: OFF';
+      btn.className = sim.autoDig
+        ? 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-400 text-slate-950 shadow-xl transition'
+        : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-xl transition';
+    }
+
+    document.getElementById('btnAutoDig').addEventListener('click', () => {
+      sim.autoDig = !sim.autoDig;
+      sim.autoPhase = 0;
+      if (sim.autoDig && state.attachmentType === 'breaker-hammer') {
+        state.attachmentType = 'toothed-bucket';
+        syncUI();
+        buildExcavatorScene();
+      }
+      updateAutoDigBtn();
+      showToast(sim.autoDig ? '⛏️ Started Automated Trench-Dig & Spoil-Dump Cycle!' : 'Manual Dual-Joystick Control Active');
+    });
+
+    document.getElementById('btnCenterExcavator').addEventListener('click', () => {
+      sim.x = 0; sim.z = -2.2; sim.heading = 0;
+      state.slewDeg = 0; state.boomDeg = 22; state.stickDeg = -68; state.bucketDeg = -25;
+      excavatorMover.position.set(sim.x, 0, sim.z);
+      excavatorMover.rotation.y = 0;
+      syncUI();
+      applyExcavatorPose();
+      showToast('Centered Excavator in Front of Dig Bank');
+    });
+
+    document.getElementById('btnResetTerrain').addEventListener('click', () => {
+      resetDigTerrain();
+      applyExcavatorPose();
+      showToast('Restored Fresh Earth Bank for Digging!');
+    });
+
+
+    // Toggle Clean .VRM Cab Mode vs Optional 2D Backup Pads
+    const btnToggleHudPads = document.getElementById('btnToggleHudPads');
+    const hudTouchPads = document.getElementById('hud-touch-pads');
+    btnToggleHudPads.addEventListener('click', () => {
+      state.showHudPads = !state.showHudPads;
+      hudTouchPads.className = state.showHudPads ? 'flex items-center gap-2 pointer-events-auto' : 'hidden items-center gap-2 pointer-events-auto';
+      btnToggleHudPads.textContent = state.showHudPads ? '2D Pads: ON' : '2D Pads: OFF';
+      btnToggleHudPads.className = state.showHudPads
+        ? 'px-2 py-1 rounded-lg text-[11px] font-mono-tech bg-amber-500/20 text-amber-300 border border-amber-500/40 transition'
+        : 'px-2 py-1 rounded-lg text-[11px] font-mono-tech text-slate-300 hover:bg-slate-800/70 border border-slate-700/80 transition';
+    });
+
+    // Direct 3D Raycast Grab & Drag on Cab Left/Right Pilot Joysticks & Track Levers!
+    const grabRaycaster = new THREE.Raycaster();
+    const grabPointer = new THREE.Vector2();
+    let active3DStick = null; // { type, startX, startY, dxNorm, dyNorm }
+
+    function updateGrabPointer(e) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      grabPointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      grabPointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (rig.grabbables.length === 0) return;
+      updateGrabPointer(e);
+      grabRaycaster.setFromCamera(grabPointer, camera);
+      const hits = grabRaycaster.intersectObjects(rig.grabbables, true);
+      if (hits.length > 0) {
+        let obj = hits[0].object;
+        while (obj && !obj.userData.grabControl) obj = obj.parent;
+        if (obj && obj.userData.grabControl) {
+          e.stopPropagation();
+          controls.enabled = false;
+          sim.autoDig = false;
+          updateAutoDigBtn();
+          active3DStick = {
+            type: obj.userData.grabControl,
+            startX: e.clientX,
+            startY: e.clientY,
+            nx: 0,
+            ny: 0
+          };
+          renderer.domElement.style.cursor = 'grabbing';
+          const isISO = state.controlPattern === 'ISO';
+          const msgMap = {
+            leftJoystick: `🕹️ Grabbed Left 3D Joystick (${isISO ? 'Stick + Swing' : 'Boom + Swing'})!`,
+            rightJoystick: `🕹️ Grabbed Right 3D Joystick (${isISO ? 'Boom + Bucket' : 'Stick + Bucket'})!`,
+            leftTrackLever: '⛓️ Grabbed Left Track Travel Lever — Push Up/Down!',
+            rightTrackLever: '⛓️ Grabbed Right Track Travel Lever — Push Up/Down!'
+          };
+          showToast(msgMap[active3DStick.type] || 'Grabbed 3D Cab Control');
+        }
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!active3DStick) {
+        if (rig.grabbables.length > 0) {
+          const rect = renderer.domElement.getBoundingClientRect();
+          if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+            updateGrabPointer(e);
+            grabRaycaster.setFromCamera(grabPointer, camera);
+            renderer.domElement.style.cursor = grabRaycaster.intersectObjects(rig.grabbables, true).length > 0 ? 'grab' : '';
+          }
+        }
+        return;
+      }
+      // Normalize pointer drag (-1 .. +1 within 65px deflection radius)
+      active3DStick.nx = THREE.MathUtils.clamp((e.clientX - active3DStick.startX) / 65, -1, 1);
+      active3DStick.ny = THREE.MathUtils.clamp(-(e.clientY - active3DStick.startY) / 65, -1, 1); // +1 = pushed forward (screen up)
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (active3DStick) {
+        active3DStick = null;
+        rig.joyDeflection.lx = 0; rig.joyDeflection.ly = 0;
+        rig.joyDeflection.rx = 0; rig.joyDeflection.ry = 0;
+        rig.joyDeflection.trkL = 0; rig.joyDeflection.trkR = 0;
+        applyExcavatorPose();
+        controls.enabled = true;
+        renderer.domElement.style.cursor = '';
+      }
+    });
+
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sim.camMode = btn.dataset.cam;
+        if (sim.camMode === 'orbit') {
+          camera.position.set(sim.x + 7.6, 4.4, sim.z + 9.2);
+          controls.target.set(sim.x, 1.8, sim.z + 3.2);
+        }
+        document.querySelectorAll('.cam-btn').forEach((b) => {
+          b.className = b === btn
+            ? 'cam-btn px-2 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 transition'
+            : 'cam-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800/70 transition';
+        });
+      });
+    });
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast-notification');
+      document.getElementById('toast-text').textContent = msg;
+      toast.style.opacity = '1';
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => { toast.style.opacity = '0'; }, 2800);
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadCanvasPNG(canvas, filename) {
+      const bin = atob(canvas.toDataURL('image/png').split(',')[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      downloadBlob(new Blob([arr], { type: 'image/png' }), filename);
+    }
+
+    document.getElementById('btnExportPBR').addEventListener('click', () => {
+      if (!currentPBR.bumpCanvas) generatePBRMaps(state.crackDensity);
+      const slug = `excavatorcad_${state.fleetLivery}`;
+      downloadCanvasPNG(currentPBR.bumpCanvas, `${slug}_bump_cracks.png`);
+      downloadCanvasPNG(currentPBR.normalCanvas, `${slug}_normal_rgb.png`);
+      downloadCanvasPNG(currentPBR.roughCanvas, `${slug}_roughness_cavity.png`);
+      showToast('Exported 3-Channel PBR Maps (.PNGs)!');
+    });
+
+    document.getElementById('btnExportJSON').addEventListener('click', () => {
+      downloadBlob(
+        new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }),
+        `excavatorcad-recipe-${state.fleetLivery}-v7_0.json`
+      );
+      showToast('Exported Parametric Excavator Recipe (.JSON)');
+    });
+
+    document.getElementById('btnExportGLB').addEventListener('click', () => {
+      new GLTFExporter().parse(
+        assetRoot,
+        (res) => {
+          downloadBlob(new Blob([res], { type: 'application/octet-stream' }), `parametric-excavator-${state.fleetLivery}-v7_0.glb`);
+          showToast('Exported Game-Ready 3D Hydraulic Excavator (.GLB)!');
+        },
+        (err) => console.error(err),
+        { binary: true }
+      );
+    });
+
+    document.getElementById('btnExportOBJ').addEventListener('click', () => {
+      downloadBlob(
+        new Blob([new OBJExporter().parse(assetRoot)], { type: 'text/plain' }),
+        `parametric-excavator-${state.fleetLivery}-v7_0.obj`
+      );
+      showToast('Exported Wavefront 3D Excavator (.OBJ)');
+    });
+
+    // =========================================================================
+    // 7. 60 FPS TRACK CRAWL, ISO/SAE DIGGING KINEMATICS & SOIL EXCAVATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.08);
+
+      let poseDirty = false;
+      let activeHydraulicLoad = 0;
+
+      // 1. Differential Steel Caterpillar Track Travel & Pivot Steering (Keyboard + 3D Cab Track Levers!)
+      let trkL = (held.trkFwd ? 1 : 0) - (held.trkRev ? 1 : 0) - (held.trkLeft ? 0.8 : 0) + (held.trkRight ? 0.8 : 0);
+      let trkR = (held.trkFwd ? 1 : 0) - (held.trkRev ? 1 : 0) + (held.trkLeft ? 0.8 : 0) - (held.trkRight ? 0.8 : 0);
+      if (active3DStick && active3DStick.type === 'leftTrackLever') { trkL = active3DStick.ny; poseDirty = true; }
+      if (active3DStick && active3DStick.type === 'rightTrackLever') { trkR = active3DStick.ny; poseDirty = true; }
+      trkL = THREE.MathUtils.clamp(trkL, -1, 1);
+      trkR = THREE.MathUtils.clamp(trkR, -1, 1);
+      if (rig.joyDeflection.trkL !== trkL || rig.joyDeflection.trkR !== trkR) {
+        rig.joyDeflection.trkL = trkL;
+        rig.joyDeflection.trkR = trkR;
+        poseDirty = true;
+      }
+
+      const linSpeed = (trkL + trkR) * 1.2;
+      const turnSpeed = (trkR - trkL) * 0.55;
+
+      if (linSpeed !== 0 || turnSpeed !== 0) {
+        activeHydraulicLoad = 0.7;
+        sim.heading += turnSpeed * dt;
+        sim.x = THREE.MathUtils.clamp(sim.x + Math.sin(sim.heading) * linSpeed * dt, -9.5, 9.5);
+        sim.z = THREE.MathUtils.clamp(sim.z + Math.cos(sim.heading) * linSpeed * dt, -9.5, 9.5);
+        excavatorMover.position.set(sim.x, 0, sim.z);
+        excavatorMover.rotation.y = sim.heading;
+
+        // Advance Left & Right Grouser Chains independently!
+        const vL = linSpeed - turnSpeed * (state.trackGauge * 0.5);
+        const vR = linSpeed + turnSpeed * (state.trackGauge * 0.5);
+        sim.trackPhaseL += (vL * dt) / (state.trackLength * 2.2);
+        sim.trackPhaseR += (vR * dt) / (state.trackLength * 2.2);
+        if (rig.leftSprocket) rig.leftSprocket.rotation.x += (vL * dt) / 0.41;
+        if (rig.rightSprocket) rig.rightSprocket.rotation.x += (vR * dt) / 0.41;
+
+        for (const item of rig.leftGrousers) {
+          setGrouserStadiumTransform(item.mesh, item.baseU + sim.trackPhaseL, item.halfStraightZ, item.sprocketR, item.trackCenterY);
+        }
+        for (const item of rig.rightGrousers) {
+          setGrouserStadiumTransform(item.mesh, item.baseU + sim.trackPhaseR, item.halfStraightZ, item.sprocketR, item.trackCenterY);
+        }
+      }
+
+      // 2. Automated 4-Stage Trench-Dig & Spoil-Pile Dump Cycle OR Manual ISO/SAE Joysticks
+      let curlingIn = false;
+      let dumpingOut = false;
+
+      if (sim.autoDig) {
+        activeHydraulicLoad = 0.9;
+        sim.autoPhase = (sim.autoPhase + dt * 0.22) % 1.0;
+        const p = sim.autoPhase;
+        if (p < 0.25) {
+          const k = p / 0.25;
+          state.slewDeg = THREE.MathUtils.lerp(state.slewDeg, 0, dt * 4.5);
+          state.boomDeg = THREE.MathUtils.lerp(28, -22, k);
+          state.stickDeg = THREE.MathUtils.lerp(-55, -36, k);
+          state.bucketDeg = THREE.MathUtils.lerp(25, -18, k);
+          rig.joyDeflection = { lx: -0.2, ly: 0.85, rx: -0.3, ry: 0.85, trkL: 0, trkR: 0 };
+        } else if (p < 0.52) {
+          const k = (p - 0.25) / 0.27;
+          state.boomDeg = THREE.MathUtils.lerp(-22, -4, k);
+          state.stickDeg = THREE.MathUtils.lerp(-36, -98, k);
+          state.bucketDeg = THREE.MathUtils.lerp(-18, -92, k);
+          rig.joyDeflection = { lx: 0, ly: -0.95, rx: -0.95, ry: -0.45, trkL: 0, trkR: 0 };
+          curlingIn = true;
+        } else if (p < 0.78) {
+          const k = (p - 0.52) / 0.26;
+          state.boomDeg = THREE.MathUtils.lerp(4, 36, k);
+          state.slewDeg = THREE.MathUtils.lerp(0, 58, k);
+          state.stickDeg = THREE.MathUtils.lerp(-98, -54, k);
+          rig.joyDeflection = { lx: -0.85, ly: 0.55, rx: 0, ry: -0.90, trkL: 0, trkR: 0 };
+        } else {
+          const k = (p - 0.78) / 0.22;
+          state.bucketDeg = THREE.MathUtils.lerp(-92, 48, Math.min(1, k * 1.5));
+          rig.joyDeflection = { lx: 0, ly: 0, rx: 0.95, ry: 0, trkL: 0, trkR: 0 };
+          dumpingOut = true;
+        }
+        syncUI();
+        poseDirty = true;
+      } else {
+        // Unified Analog + Digital ISO 10968 / SAE J1177 Dual-Joystick Controller (3D Cab Grab + Keyboard + 2D Pads!)
+        const isISO = state.controlPattern === 'ISO';
+        let lx = (held.joyLRight ? 1 : 0) - (held.joyLLeft ? 1 : 0);
+        let ly = (held.joyLFwd ? 1 : 0) - (held.joyLBack ? 1 : 0);
+        let rx = (held.joyRRight ? 1 : 0) - (held.joyRLeft ? 1 : 0);
+        let ry = (held.joyRFwd ? 1 : 0) - (held.joyRBack ? 1 : 0);
+
+        if (active3DStick && active3DStick.type === 'leftJoystick') {
+          lx = active3DStick.nx;
+          ly = active3DStick.ny;
+        } else if (active3DStick && active3DStick.type === 'rightJoystick') {
+          rx = active3DStick.nx;
+          ry = active3DStick.ny;
+        }
+
+        if (rig.joyDeflection.lx !== lx || rig.joyDeflection.ly !== ly || rig.joyDeflection.rx !== rx || rig.joyDeflection.ry !== ry) {
+          rig.joyDeflection.lx = lx;
+          rig.joyDeflection.ly = ly;
+          rig.joyDeflection.rx = rx;
+          rig.joyDeflection.ry = ry;
+          poseDirty = true;
+        }
+
+        if (Math.abs(lx) > 0.02) {
+          state.slewDeg = ((state.slewDeg - lx * 52 * dt + 540) % 360) - 180;
+          poseDirty = true; activeHydraulicLoad = 0.8;
+        }
+        if (Math.abs(rx) > 0.02) {
+          state.bucketDeg = THREE.MathUtils.clamp(state.bucketDeg + rx * 72 * dt, -105, 58);
+          if (rx < 0) curlingIn = true;
+          else dumpingOut = true;
+          poseDirty = true; activeHydraulicLoad = 0.85;
+        }
+
+        const stickAxis = isISO ? ly : ry; // +1 = Stick Out, -1 = Stick Crowd In
+        const boomAxis = isISO ? ry : ly;  // +1 = Boom Down, -1 = Boom Up
+        if (Math.abs(stickAxis) > 0.02) {
+          state.stickDeg = THREE.MathUtils.clamp(state.stickDeg + stickAxis * 48 * dt, -125, -22);
+          if (stickAxis < 0) curlingIn = true;
+          poseDirty = true; activeHydraulicLoad = 0.9;
+        }
+        if (Math.abs(boomAxis) > 0.02) {
+          state.boomDeg = THREE.MathUtils.clamp(state.boomDeg - boomAxis * 42 * dt, -28, 62);
+          poseDirty = true; activeHydraulicLoad = 0.9;
+        }
+
+        if (poseDirty) syncUI();
+      }
+
+      if (poseDirty) applyExcavatorPose();
+
+      // 3. LIVE SOIL EXCAVATION & SPOIL-PILE DUMPING PHYSICS
+      if (rig.bucketTeethNode && state.attachmentType !== 'breaker-hammer') {
+        const tipWorld = rig.bucketTeethNode.getWorldPosition(new THREE.Vector3());
+        const groundH = sampleSoilHeight(tipWorld.x, tipWorld.z);
+
+        // Digging: when teeth penetrate soil & operator crowds stick or curls bucket
+        if (tipWorld.y <= groundH + 0.28 && (curlingIn || poseDirty) && sim.bucketSoilFill < 1.0) {
+          const dug = deformSoilAt(tipWorld.x, tipWorld.z, Math.max(0.85, state.bucketWidth * 0.78), -dt * 0.95);
+          if (dug) {
+            sim.bucketSoilFill = Math.min(1.0, sim.bucketSoilFill + dt * 1.15);
+            sim.excavatedVolume += dt * 0.65;
+            applyExcavatorPose();
+            document.getElementById('stat-bucketFill').textContent = `${Math.round(sim.bucketSoilFill * 100)}% soil`;
+            document.getElementById('stat-excavatedM3').textContent = `${sim.excavatedVolume.toFixed(1)} m³`;
+          }
+        }
+
+        // Dumping: when bucket opens (> 10°) while carrying soil
+        if ((dumpingOut || state.bucketDeg > 12) && sim.bucketSoilFill > 0.02) {
+          const release = Math.min(sim.bucketSoilFill, dt * 1.6);
+          sim.bucketSoilFill -= release;
+          deformSoilAt(tipWorld.x, tipWorld.z, 1.15, release * 0.42);
+          spawnSoilClod(tipWorld.x, Math.max(0.25, tipWorld.y), tipWorld.z);
+          applyExcavatorPose();
+          document.getElementById('stat-bucketFill').textContent = `${Math.round(sim.bucketSoilFill * 100)}% soil`;
+        }
+      }
+
+      // Integrate falling soil clod particles
+      const cAttr = fallingClods.geometry.attributes.position;
+      for (let i = 0; i < CLOD_COUNT; i++) {
+        let cy = cAttr.getY(i);
+        if (cy > -5) {
+          clodVelY[i] -= 9.8 * dt;
+          cy += clodVelY[i] * dt;
+          if (cy <= 0.02) cy = -20;
+          cAttr.setY(i, cy);
+        }
+      }
+      cAttr.needsUpdate = true;
+
+      if (rig.beaconRotator && state.lightsOn) {
+        rig.beaconRotator.rotation.y += dt * 9.5;
+      }
+
+      // 4. Camera Follow Modes
+      if (sim.camMode === 'chase') {
+        const off = new THREE.Vector3(5.8, 3.8, -5.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), sim.heading);
+        camera.position.lerp(new THREE.Vector3(sim.x + off.x, off.y, sim.z + off.z), dt * 5);
+        controls.target.lerp(new THREE.Vector3(sim.x, 1.6, sim.z + 2.4), dt * 6);
+        controls.update();
+      } else if (sim.camMode === 'cab' && rig.housePivot) {
+        const cabX = Math.max(2.25, state.trackGauge * 0.88) * 0.27;
+        const cabEye = new THREE.Vector3(cabX, 1.48, 0.34).applyMatrix4(rig.housePivot.matrixWorld);
+        const cabLook = new THREE.Vector3(cabX - 0.14, 0.72, 2.35).applyMatrix4(rig.housePivot.matrixWorld);
+        camera.position.copy(cabEye);
+        camera.lookAt(cabLook);
+      } else if (sim.camMode === 'bucket' && rig.bucketTeethNode) {
+        const bPos = rig.bucketTeethNode.getWorldPosition(new THREE.Vector3());
+        camera.position.lerp(new THREE.Vector3(bPos.x + 2.6, Math.max(1.2, bPos.y + 1.5), bPos.z + 2.6), dt * 5);
+        controls.target.lerp(bPos, dt * 8);
+        controls.update();
+      } else {
+        controls.update();
+      }
+
+      if (state.engineSound) syncHydraulicAudio(activeHydraulicLoad);
+      updateLabelsOverlay();
+      if (bloomEnabled) composer.render();
+      else renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      const rw = Math.max(1, mount.clientWidth);
+      const rh = Math.max(1, mount.clientHeight);
+      camera.aspect = rw / rh;
+      camera.updateProjectionMatrix();
+      renderer.setSize(rw, rh);
+      composer.setSize(rw, rh);
+    });
+
+    window.__STUDIO_E2E__ = {
+      studioCode: 'EXCAVATORCAD',
+      version: '7.0',
+      scene,
+      camera,
+      controls,
+      rig,
+      renderer,
+      composer,
+      unrealBloomPass,
+      assetRoot,
+      sim,
+      state,
+      held,
+      getBloomEnabled: () => bloomEnabled
+    };
+
+    syncUI();
+    buildExcavatorScene();
+    animate();
+  </script>
+</body>
+</html>

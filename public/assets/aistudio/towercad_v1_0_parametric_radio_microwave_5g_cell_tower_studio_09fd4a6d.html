@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TOWERCAD v1.0 — Parametric Radio, Microwave &amp; 5G Cell Tower Studio</title>
+  <style>
+    :root {
+      --bg: #070b13;
+      --panel: rgba(10, 16, 28, 0.92);
+      --panel-2: rgba(17, 26, 44, 0.88);
+      --border: rgba(148, 163, 184, 0.20);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --faa: #f97316;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+    #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+    header.topbar {
+      height: 52px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 0 14px;
+      background: rgba(8, 13, 23, 0.96);
+      border-bottom: 1px solid var(--border);
+      z-index: 20;
+    }
+    header.topbar svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand-badge {
+      width: 30px; height: 30px; border-radius: 8px;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, rgba(249,115,22,0.25), rgba(56,189,248,0.24));
+      border: 1px solid rgba(249,115,22,0.55);
+      color: var(--faa);
+    }
+    .brand-title { font-size: 13.5px; font-weight: 800; letter-spacing: 0.05em; white-space: nowrap; }
+    .ver-pill {
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16); color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.42); white-space: nowrap;
+    }
+    .brand-sub {
+      font-size: 11px; color: var(--muted); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; max-width: 260px;
+    }
+    .preset-strip {
+      display: flex; align-items: center; gap: 5px;
+      background: rgba(15, 23, 42, 0.88);
+      padding: 3px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .preset-pill {
+      border: none; background: transparent; color: var(--muted);
+      font-size: 11px; font-weight: 700; padding: 5px 10px;
+      border-radius: 6px; cursor: pointer; white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .preset-pill:hover { color: #e2e8f0; }
+    .preset-pill.active {
+      background: rgba(249, 115, 22, 0.22); color: #ffedd5;
+      box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.58);
+    }
+    .top-actions { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+    .act-btn {
+      border: 1px solid var(--border); background: rgba(18, 27, 44, 0.92);
+      color: var(--text); font-size: 11px; font-weight: 600;
+      padding: 5px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .act-btn:hover { border-color: rgba(125, 211, 252, 0.55); background: rgba(30, 41, 59, 0.95); }
+    .act-btn.primary {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      color: #090d16; font-weight: 800; border-color: rgba(251, 146, 60, 0.78);
+    }
+    .act-btn.primary:hover { filter: brightness(1.08); }
+    .act-btn.rf-btn {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 185, 129, 0.16);
+      color: #a7f3d0;
+    }
+    .workspace { flex: 1; min-height: 0; display: flex; position: relative; }
+    aside.sidebar {
+      width: 344px; flex-shrink: 0; background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; z-index: 15;
+    }
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 4px; padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8, 13, 24, 0.72);
+    }
+    .tab-btn {
+      border: 1px solid transparent; background: rgba(20, 30, 48, 0.75);
+      color: var(--muted); font-size: 10.5px; font-weight: 700;
+      padding: 5px 4px; border-radius: 6px; cursor: pointer; text-align: center;
+      transition: all 0.13s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.20);
+      border-color: rgba(56, 189, 248, 0.58);
+      color: #e0f2fe;
+    }
+    .controls-scroll {
+      flex: 1; overflow-y: auto; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .controls-scroll::-webkit-scrollbar { width: 5px; }
+    .controls-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.26); border-radius: 4px; }
+    .ctrl-card {
+      background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 10px;
+    }
+    .ctrl-sec-title {
+      font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
+      text-transform: uppercase; color: #7dd3fc; margin-bottom: 7px;
+    }
+    .ctrl-item { margin-bottom: 7px; }
+    .ctrl-item:last-child { margin-bottom: 0; }
+    .ctrl-label-row {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; margin-bottom: 3px;
+    }
+    .ctrl-label { color: #dbeafe; font-weight: 500; }
+    .ctrl-val {
+      color: #38bdf8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; font-weight: 700;
+    }
+    input[type="range"] {
+      width: 100%; height: 5px; appearance: none;
+      background: rgba(148, 163, 184, 0.24); border-radius: 999px; outline: none; cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      appearance: none; width: 13px; height: 13px; border-radius: 50%;
+      background: var(--accent); border: 2px solid #0b1120; cursor: pointer;
+    }
+    select.ctrl-select {
+      width: 100%; padding: 5px 7px; border-radius: 6px;
+      background: rgba(9, 14, 24, 0.92); color: var(--text);
+      border: 1px solid var(--border); font-size: 11px; outline: none; cursor: pointer;
+    }
+    .chk-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 3px 0; font-size: 11px; color: #e2e8f0; cursor: pointer;
+    }
+    .chk-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: #38bdf8; cursor: pointer; }
+    .telemetry-box {
+      padding: 9px 12px; border-top: 1px solid var(--border);
+      background: rgba(7, 11, 20, 0.96);
+    }
+    .tel-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px; font-size: 10px; font-weight: 800;
+      letter-spacing: 0.07em; color: var(--muted);
+    }
+    .backend-badge {
+      font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 4px;
+      background: rgba(52, 211, 153, 0.16); color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.42);
+    }
+    .backend-badge.fallback {
+      background: rgba(56, 189, 248, 0.15); color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+    .tel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+    .tel-cell {
+      background: rgba(17, 25, 40, 0.86); border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 6px; padding: 5px 7px;
+    }
+    .tel-k { font-size: 9.5px; color: var(--muted); }
+    .tel-v {
+      font-size: 11.5px; font-weight: 800; color: #f8fafc;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 1px;
+    }
+    main.viewport {
+      flex: 1; min-width: 0; position: relative; overflow: hidden;
+      background: radial-gradient(circle at 50% 36%, #16233a 0%, #070b13 80%);
+    }
+    #canvasHost { width: 100%; height: 100%; position: relative; }
+    #canvasHost canvas { display: block; width: 100%; height: 100%; outline: none; }
+    .hud-top-right {
+      position: absolute; top: 10px; right: 12px;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+      pointer-events: none; z-index: 12;
+    }
+    .spec-pill {
+      background: rgba(8, 13, 24, 0.88);
+      border: 1px solid rgba(249, 115, 22, 0.45);
+      border-radius: 8px; padding: 6px 11px;
+      font-size: 11px; color: #e2e8f0; backdrop-filter: blur(8px);
+      max-width: 420px;
+    }
+    .spec-pill strong { color: #fdba74; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .hint-pill {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.40);
+      border-radius: 999px; padding: 3px 10px;
+      font-size: 10px; font-weight: 600; color: #a7f3d0;
+      backdrop-filter: blur(6px);
+    }
+    .cam-bar {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 5px;
+      padding: 5px 8px; border-radius: 10px;
+      background: rgba(8, 13, 24, 0.90); border: 1px solid var(--border);
+      backdrop-filter: blur(8px); z-index: 12;
+    }
+    .cam-btn {
+      border: 1px solid transparent; background: rgba(25, 36, 56, 0.78);
+      color: #cbd5e1; font-size: 11px; font-weight: 600;
+      padding: 4px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    }
+    .cam-btn:hover, .cam-btn.active {
+      background: rgba(249, 115, 22, 0.22); border-color: rgba(249, 115, 22, 0.55); color: #ffedd5;
+    }
+    #toast {
+      position: fixed; bottom: 58px; right: 16px;
+      background: rgba(10, 17, 30, 0.96); border: 1px solid rgba(249, 115, 22, 0.55);
+      color: #ffedd5; padding: 8px 13px; border-radius: 8px;
+      font-size: 11.5px; font-weight: 600; opacity: 0; transform: translateY(8px);
+      pointer-events: none; transition: all 0.2s ease; z-index: 50;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 960px) { .brand-sub { display: none; } }
+    @media (max-width: 820px) {
+      .workspace { flex-direction: column-reverse; }
+      aside.sidebar { width: 100%; height: 45%; border-right: none; border-top: 1px solid var(--border); }
+      .preset-strip { display: none; }
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2v5" />
+            <path d="M8 7l-4 15M16 7l4 15" />
+            <path d="M6.5 13h11M5 18h14" />
+            <path d="M7.5 4.5a6.5 6.5 0 0 1 9 0" />
+          </svg>
+        </div>
+        <span class="brand-title">TOWERCAD</span>
+        <span class="ver-pill">v1.0 • r187</span>
+        <span class="brand-sub">Parametric Lattice, Monopole, Guyed Mast &amp; 5G MIMO RF Studio</span>
+      </div>
+      <div class="preset-strip">
+        <button type="button" class="preset-pill active" data-preset="lattice3">3-Leg Lattice</button>
+        <button type="button" class="preset-pill" data-preset="faaBroadcast">FAA 4-Leg Broadcast</button>
+        <button type="button" class="preset-pill" data-preset="monopole5g">5G Monopole</button>
+        <button type="button" class="preset-pill" data-preset="guyedMast">Guyed AM/FM Mast</button>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="act-btn rf-btn" id="btnCarrierPing">📡 RF Ping</button>
+        <button type="button" class="act-btn" id="btnRandomize">Randomize</button>
+        <button type="button" class="act-btn" id="btnExportPBR">PBR .PNG</button>
+        <button type="button" class="act-btn" id="btnExportJSON">.JSON</button>
+        <button type="button" class="act-btn" id="btnExportOBJ">.OBJ</button>
+        <button type="button" class="act-btn primary" id="btnExportGLB">Export .GLB</button>
+      </div>
+    </header>
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="tab-bar">
+          <button type="button" class="tab-btn active" data-tab="structure">Truss/Mast</button>
+          <button type="button" class="tab-btn" data-tab="rf">5G &amp; Dish</button>
+          <button type="button" class="tab-btn" data-tab="lobes">RF/FAA</button>
+          <button type="button" class="tab-btn" data-tab="compound">Compound</button>
+        </div>
+        <div class="controls-scroll" id="controlsContainer"></div>
+        <div class="telemetry-box">
+          <div class="tel-head">
+            <span>RF &amp; STRUCTURAL TELEMETRY</span>
+            <span class="backend-badge" id="backendBadge">Init r187</span>
+          </div>
+          <div class="tel-grid">
+            <div class="tel-cell">
+              <div class="tel-k">Tip Height / FAA</div>
+              <div class="tel-v" id="telHeight">0.0 m AGL</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Cell Footprint</div>
+              <div class="tel-v" id="telRadius">R = 0 m</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Steel Members / Tris</div>
+              <div class="tel-v" id="telTris">0</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Frame Rate</div>
+              <div class="tel-v" id="telFps">60 FPS</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+      <main class="viewport">
+        <div id="canvasHost"></div>
+        <div class="hud-top-right">
+          <div class="spec-pill" id="hudSpecText"><strong>TOWERCAD</strong> • Ready</div>
+          <div class="hint-pill">Click 5G Panels to Toggle RF Lobes • Click Microwave Dish to Aim • Click Top Beacon</div>
+        </div>
+        <div class="cam-bar">
+          <button type="button" class="cam-btn" data-cam="hero">Full Tower 3/4</button>
+          <button type="button" class="cam-btn" data-cam="sectors">5G Sector Head</button>
+          <button type="button" class="cam-btn" data-cam="microwave">Microwave Dish</button>
+          <button type="button" class="cam-btn" data-cam="compound">BTS Compound</button>
+          <button type="button" class="cam-btn" data-cam="wire">Wireframe</button>
+          <button type="button" class="cam-btn" data-cam="turntable">Turntable</button>
+        </div>
+      </main>
+    </div>
+  </div>
+  <div id="toast">Ready</div>
+
+  <script type="module">
+    import * as THREE from 'three/webgpu';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+    import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+
+    const PLUS_Y = new THREE.Vector3(0, 1, 0);
+
+    function hashU32(a, b) {
+      let h = Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b | 0) + 0x165667b1, 0x85ebca77);
+      h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+      h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+      return (h ^ (h >>> 16)) >>> 0;
+    }
+    const hash01 = (id, seed) => hashU32(id, seed) / 4294967296;
+
+    function roundedRectShape(w, h, r) {
+      const rr = Math.min(r, w * 0.48, h * 0.48);
+      const s = new THREE.Shape();
+      const x0 = -w * 0.5, y0 = -h * 0.5;
+      s.moveTo(x0 + rr, y0);
+      s.lineTo(x0 + w - rr, y0);
+      s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + rr);
+      s.lineTo(x0 + w, y0 + h - rr);
+      s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - rr, y0 + h);
+      s.lineTo(x0 + rr, y0 + h);
+      s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - rr);
+      s.lineTo(x0, y0 + rr);
+      s.quadraticCurveTo(x0, y0, x0 + rr, y0);
+      return s;
+    }
+
+    function makeRoundedBox(w, h, d, r = 0.03, segs = 5) {
+      const iw = Math.max(0.01, w - r * 2), ih = Math.max(0.01, h - r * 2), id = Math.max(0.01, d - r * 2);
+      const geo = new THREE.ExtrudeGeometry(roundedRectShape(iw, ih, Math.min(r, iw * 0.35, ih * 0.35)), {
+        depth: id, bevelEnabled: r > 0.002, bevelThickness: r, bevelSize: r, bevelSegments: 2, curveSegments: segs
+      });
+      geo.translate(0, 0, -id * 0.5);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Matrix4 helper for InstancedMesh cylinder strut between 3D points pA and pB
+    const _strutQuat = new THREE.Quaternion();
+    const _strutPos = new THREE.Vector3();
+    const _strutScale = new THREE.Vector3();
+    const _strutDir = new THREE.Vector3();
+    function makeStrutMatrix(pA, pB, radius) {
+      _strutDir.subVectors(pB, pA);
+      const len = Math.max(0.005, _strutDir.length());
+      _strutPos.copy(pA).addScaledVector(_strutDir, 0.5);
+      _strutDir.multiplyScalar(1 / len);
+      _strutQuat.setFromUnitVectors(PLUS_Y, _strutDir);
+      _strutScale.set(radius, len, radius);
+      return new THREE.Matrix4().compose(_strutPos, _strutQuat, _strutScale);
+    }
+
+    function tagInteractive(obj, action) {
+      obj.userData.twAction = action;
+      obj.traverse((c) => { if (c.isMesh) c.userData.twAction = action; });
+      return obj;
+    }
+
+    // Procedural Hot-Dip Galvanized Zinc Spangle & Concrete Sobel PBR
+    let galvBundle = null;
+    function getGalvanizedPBR() {
+      if (galvBundle) return galvBundle;
+      const size = 256;
+      const albC = document.createElement('canvas');
+      const nrmC = document.createElement('canvas');
+      albC.width = albC.height = nrmC.width = nrmC.height = size;
+      const ctx = albC.getContext('2d'), nCtx = nrmC.getContext('2d');
+      const img = ctx.createImageData(size, size), nImg = nCtx.createImageData(size, size);
+      const h = new Float32Array(size * size);
+
+      // Voronoi-like zinc crystal spangle cells
+      const pts = [];
+      for (let i = 0; i < 48; i++) {
+        pts.push([hash01(i, 11) * size, hash01(i, 29) * size, 0.80 + hash01(i, 47) * 0.24]);
+      }
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          let bestD = 1e9, bestV = 0.9;
+          for (let i = 0; i < pts.length; i++) {
+            let dx = Math.abs(x - pts[i][0]); if (dx > size * 0.5) dx = size - dx;
+            let dy = Math.abs(y - pts[i][1]); if (dy > size * 0.5) dy = size - dy;
+            const d = dx * dx + dy * dy;
+            if (d < bestD) { bestD = d; bestV = pts[i][2]; }
+          }
+          const fine = (hash01(x * 17 + y * 257, 83) - 0.5) * 0.06;
+          const v = Math.max(0.7, Math.min(1.08, bestV + fine));
+          h[y * size + x] = v;
+          const idx = (y * size + x) * 4;
+          img.data[idx] = Math.min(255, Math.floor(204 * v));
+          img.data[idx + 1] = Math.min(255, Math.floor(212 * v));
+          img.data[idx + 2] = Math.min(255, Math.floor(222 * v));
+          img.data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+
+      const s = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const dx = (s(x + 1, y) - s(x - 1, y)) * 1.4;
+          const dy = (s(x, y + 1) - s(x, y - 1)) * 1.4;
+          const inv = 1 / Math.hypot(dx, dy, 1);
+          const idx = (y * size + x) * 4;
+          nImg.data[idx] = Math.floor((-dx * inv * 0.5 + 0.5) * 255);
+          nImg.data[idx + 1] = Math.floor((-dy * inv * 0.5 + 0.5) * 255);
+          nImg.data[idx + 2] = Math.floor((inv * 0.5 + 0.5) * 255);
+          nImg.data[idx + 3] = 255;
+        }
+      }
+      nCtx.putImageData(nImg, 0, 0);
+
+      const map = new THREE.CanvasTexture(albC);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.colorSpace = THREE.SRGBColorSpace;
+      const normalMap = new THREE.CanvasTexture(nrmC);
+      normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+      galvBundle = { albedoCanvas: albC, normalCanvas: nrmC, map, normalMap };
+      return galvBundle;
+    }
+
+    // Soft Feathered Radial Gradient for 3D RF Sector Radiation Lobes
+    let rfLobeTex = null;
+    function getRfLobeTexture() {
+      if (rfLobeTex) return rfLobeTex;
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 256;
+      const ctx = c.getContext('2d');
+      // y=0 -> Cone apex at panel antenna; y=256 -> wide far end
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0.0, 'rgba(255,255,255,0.68)');
+      g.addColorStop(0.32, 'rgba(255,255,255,0.24)');
+      g.addColorStop(0.75, 'rgba(255,255,255,0.05)');
+      g.addColorStop(0.94, 'rgba(255,255,255,0.0)');
+      g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 256);
+      rfLobeTex = new THREE.CanvasTexture(c);
+      return rfLobeTex;
+    }
+
+    // Synthesized Web Audio Microwave Carrier Lock Telemetry Ping
+    let audioCtx = null;
+    function playCarrierTelemetryPing() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [880, 1320, 1760].forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+          g.gain.setValueAtTime(0.11, now + idx * 0.085);
+          g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.085 + 0.14);
+          osc.connect(g).connect(audioCtx.destination);
+          osc.start(now + idx * 0.085);
+          osc.stop(now + idx * 0.085 + 0.15);
+        });
+      } catch (_) {}
+    }
+
+    // Sculpted 1.70m .VRM High-Vis Tower Rigging Technician
+    function buildTowerClimberVrm(pos, yaw = 0) {
+      const g = new THREE.Group();
+      g.position.copy(pos);
+      g.rotation.y = yaw;
+      const matVest = new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.45, emissive: 0x4d7c0f, emissiveIntensity: 0.25 });
+      const matSuit = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+      const matHelmet = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.28 });
+      const matHarness = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
+
+      for (const sgn of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.70, 6, 10), matSuit);
+        leg.position.set(sgn * 0.095, 0.44, 0);
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.46, 6, 10), matVest);
+        arm.position.set(sgn * 0.22, 1.14, 0.05);
+        arm.rotation.set(-0.28, 0, -sgn * 0.08);
+        g.add(leg, arm);
+      }
+      const torso = new THREE.Mesh(makeRoundedBox(0.34, 0.48, 0.20, 0.05), matVest);
+      torso.position.y = 1.14;
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 12), matHarness);
+      belt.position.y = 0.94;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.108, 14, 12), new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 }));
+      head.position.y = 1.54;
+      const hardhat = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), matHelmet);
+      hardhat.position.y = 1.56;
+      const crown = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.16, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }));
+      crown.rotation.x = -Math.PI / 2;
+      crown.position.y = 1.70;
+      g.add(torso, belt, head, hardhat, crown);
+      return g;
+    }
+
+    // ========================================================================
+    // PARAMETRIC PRESETS & CONTROLS
+    // ========================================================================
+    const PRESETS = {
+      lattice3: {
+        label: '3-Leg Lattice',
+        towerType: 'lattice3',
+        heightM: 42,
+        baseSpreadM: 5.4,
+        topSpreadM: 1.55,
+        trussPattern: 'xBrace',
+        paintScheme: 'galvanized',
+        sectorTiers: 2,
+        sectorsPerTier: 3,
+        downtiltDeg: 5,
+        azimuthOffsetDeg: 0,
+        microwaveDishes: 2,
+        dishAzimuthDeg: 35,
+        topSpireM: 4.5,
+        showRfLobes: true,
+        beaconMode: 'faaRedNight',
+        compoundShelter: true,
+        vrmClimber: 'platform',
+        skyMood: 'duskOps'
+      },
+      faaBroadcast: {
+        label: 'FAA 4-Leg Broadcast',
+        towerType: 'lattice4',
+        heightM: 54,
+        baseSpreadM: 6.8,
+        topSpreadM: 1.85,
+        trussPattern: 'kBrace',
+        paintScheme: 'faaBands',
+        sectorTiers: 2,
+        sectorsPerTier: 4,
+        downtiltDeg: 4,
+        azimuthOffsetDeg: 15,
+        microwaveDishes: 3,
+        dishAzimuthDeg: -40,
+        topSpireM: 9.5,
+        showRfLobes: false,
+        beaconMode: 'whiteStrobe',
+        compoundShelter: true,
+        vrmClimber: 'platform',
+        skyMood: 'clearDay'
+      },
+      monopole5g: {
+        label: '5G Monopole',
+        towerType: 'monopole',
+        heightM: 32,
+        baseSpreadM: 1.45,
+        topSpreadM: 0.72,
+        trussPattern: 'xBrace',
+        paintScheme: 'slateStealth',
+        sectorTiers: 3,
+        sectorsPerTier: 3,
+        downtiltDeg: 7,
+        azimuthOffsetDeg: 0,
+        microwaveDishes: 1,
+        dishAzimuthDeg: 60,
+        topSpireM: 2.2,
+        showRfLobes: true,
+        beaconMode: 'faaRedNight',
+        compoundShelter: true,
+        vrmClimber: 'ground',
+        skyMood: 'goldenSunset'
+      },
+      guyedMast: {
+        label: 'Guyed AM/FM Mast',
+        towerType: 'guyed3',
+        heightM: 64,
+        baseSpreadM: 1.35,
+        topSpreadM: 1.35,
+        trussPattern: 'warren',
+        paintScheme: 'faaBands',
+        sectorTiers: 1,
+        sectorsPerTier: 3,
+        downtiltDeg: 3,
+        azimuthOffsetDeg: 0,
+        microwaveDishes: 2,
+        dishAzimuthDeg: 20,
+        topSpireM: 11.0,
+        showRfLobes: false,
+        beaconMode: 'faaRedNight',
+        compoundShelter: true,
+        vrmClimber: 'ladder',
+        skyMood: 'nightBeacon'
+      }
+    };
+
+    const state = {
+      activeTab: 'structure',
+      activePreset: 'lattice3',
+      wireframe: false,
+      turntable: false,
+      params: { ...PRESETS.lattice3 }
+    };
+
+    const TAB_CONTROLS = {
+      structure: [
+        { section: 'Tower Structural Topology', items: [
+          { key: 'towerType', label: 'Structural Mast Class', type: 'select', options: [
+            ['lattice3', '3-Leg Self-Supporting Triangular Lattice'],
+            ['lattice4', '4-Leg Heavy Square Broadcast Lattice'],
+            ['monopole', 'Tapered Polygonal 5G Steel Monopole'],
+            ['guyed3', 'Guyed Constant-Section Tall Broadcast Mast']
+          ]},
+          { key: 'heightM', label: 'Structural Steel Height', type: 'range', min: 20, max: 72, step: 2, unit: ' m' },
+          { key: 'baseSpreadM', label: 'Base Face Spread / Diameter', type: 'range', min: 1.0, max: 8.5, step: 0.1, unit: ' m' },
+          { key: 'topSpreadM', label: 'Top Neck Spread / Diameter', type: 'range', min: 0.65, max: 3.0, step: 0.05, unit: ' m' },
+          { key: 'trussPattern', label: 'Diagonal Bracing Web', type: 'select', options: [
+            ['xBrace', 'Double-Diagonal X-Bracing'],
+            ['kBrace', 'Chevron / K-Frame Heavy Portal'],
+            ['warren', 'Alternating Single-Diagonal Warren']
+          ]},
+          { key: 'paintScheme', label: 'Surface Coating / FAA Marking', type: 'select', options: [
+            ['galvanized', 'Hot-Dip Galvanized Zinc Steel'],
+            ['faaBands', 'FAA 7-Band Aviation Orange & White'],
+            ['slateStealth', 'Urban Stealth Matte Slate Grey']
+          ]}
+        ]}
+      ],
+      rf: [
+        { section: '5G Massive MIMO & 4G Sector Arrays', items: [
+          { key: 'sectorTiers', label: 'Carrier Elevation Tiers', type: 'range', min: 1, max: 4, step: 1, unit: ' tiers' },
+          { key: 'sectorsPerTier', label: 'Azimuth Sectors (3=120°, 4=90°)', type: 'range', min: 3, max: 4, step: 1, unit: ' sec' },
+          { key: 'downtiltDeg', label: 'Mechanical Antenna Downtilt', type: 'range', min: 0, max: 12, step: 1, unit: '°' },
+          { key: 'azimuthOffsetDeg', label: 'Array Azimuth Heading', type: 'range', min: -60, max: 60, step: 5, unit: '°' }
+        ]},
+        { section: 'Microwave Backhaul & Broadcast Spire', items: [
+          { key: 'microwaveDishes', label: 'Parabolic Radome Backhaul Drums', type: 'range', min: 0, max: 4, step: 1, unit: ' dishes' },
+          { key: 'dishAzimuthDeg', label: 'Primary Dish Link Bearing (Click Dish)', type: 'range', min: -180, max: 180, step: 10, unit: '°' },
+          { key: 'topSpireM', label: 'Lightning / VHF-FM Broadcast Mast', type: 'range', min: 1.5, max: 14.0, step: 0.5, unit: ' m' }
+        ]}
+      ],
+      lobes: [
+        { section: '3D RF Radiation Lobes & FAA Beacons', items: [
+          { key: 'showRfLobes', label: '3D Volumetric 5G Sector Lobes (Click Panel)', type: 'checkbox' },
+          { key: 'beaconMode', label: 'FAA L-864 Obstruction Strobe', type: 'select', options: [
+            ['faaRedNight', 'Flashing Aviation Red L-864 + Mid L-810'],
+            ['whiteStrobe', 'High-Intensity Daylight Xenon Strobe'],
+            ['steadyRed', 'Steady-Burn Obstruction Red'],
+            ['off', 'Beacon Unlit']
+          ]},
+          { key: 'skyMood', label: 'Atmospheric Sky & Operations Time', type: 'select', options: [
+            ['duskOps', 'Twilight RF Engineering Dusk'],
+            ['clearDay', 'High-Contrast Daylight Inspection'],
+            ['goldenSunset', 'Warm Horizon Sunset'],
+            ['nightBeacon', 'Night Aviation Strobe Watch']
+          ]}
+        ]}
+      ],
+      compound: [
+        { section: 'BTS Shelter, Ice-Bridge & Rigging Crew', items: [
+          { key: 'compoundShelter', label: 'BTS Equipment Shelter + Ice-Bridge + Gen', type: 'checkbox' },
+          { key: 'vrmClimber', label: '.VRM 1.70m Tower Technician', type: 'select', options: [
+            ['platform', 'On Top Sector Work Platform'],
+            ['ladder', 'Climbing Waveguide Safety Ladder'],
+            ['ground', 'At BTS Shelter Compound'],
+            ['off', 'Hidden (Clean Asset Only)']
+          ]}
+        ]}
+      ]
+    };
+
+    const elToast = document.getElementById('toast');
+    let toastTimer = 0;
+    function showToast(msg) {
+      elToast.textContent = msg;
+      elToast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => elToast.classList.remove('show'), 2500);
+    }
+
+    let studioReady = false;
+    renderSidebarUI();
+
+    async function probeWebGPUSupport() {
+      if (typeof navigator === 'undefined' || !navigator.gpu || typeof navigator.gpu.requestAdapter !== 'function') {
+        return false;
+      }
+      try {
+        const adapter = await Promise.race([
+          navigator.gpu.requestAdapter(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1200))
+        ]);
+        if (!adapter) return false;
+        const dev = await Promise.race([
+          adapter.requestDevice(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1200))
+        ]);
+        if (!dev) return false;
+        dev.destroy();
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    const host = document.getElementById('canvasHost');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x09111f);
+    scene.fog = new THREE.FogExp2(0x09111f, 0.0045);
+
+    const camera = new THREE.PerspectiveCamera(45, Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight), 0.2, 1000);
+    camera.position.set(34, 28, 42);
+
+    const webgpuAvailable = await probeWebGPUSupport();
+    const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: !webgpuAvailable });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(Math.max(320, host.clientWidth), Math.max(240, host.clientHeight));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    host.appendChild(renderer.domElement);
+
+    await renderer.init();
+
+    const hasWebGPU = Boolean(renderer.backend && renderer.backend.isWebGPUBackend);
+    const elBackend = document.getElementById('backendBadge');
+    if (hasWebGPU) {
+      elBackend.textContent = 'WebGPU r187';
+      elBackend.classList.remove('fallback');
+    } else {
+      elBackend.textContent = 'WebGL2 r187';
+      elBackend.classList.add('fallback');
+    }
+
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    } catch (_) {}
+
+    const sunLight = new THREE.DirectionalLight(0xfff4e6, 2.45);
+    sunLight.position.set(36, 56, 30);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 160;
+    sunLight.shadow.camera.left = -30;
+    sunLight.shadow.camera.right = 30;
+    sunLight.shadow.camera.top = 75;
+    sunLight.shadow.camera.bottom = -8;
+    sunLight.shadow.bias = -0.0006;
+
+    const hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 0.78);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.88);
+    rimLight.position.set(-30, 24, -26);
+    scene.add(sunLight, hemiLight, rimLight);
+
+    const cadGrid = new THREE.GridHelper(90, 45, 0x334155, 0x152033);
+    cadGrid.position.y = 0.01;
+    scene.add(cadGrid);
+
+    const assetRoot = new THREE.Group();
+    assetRoot.name = 'Radio_Cell_Tower_Asset';
+    const contextRoot = new THREE.Group();
+    contextRoot.name = 'RF_And_Studio_Context';
+    scene.add(assetRoot, contextRoot);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 22, 0);
+
+    function applySkyMood(mood) {
+      const cfgs = {
+        duskOps: { bg: 0x0b1526, fog: 0x0d192d, dens: 0.0042, sun: 0xffd7ab, sunInt: 2.25, sunPos: [38, 34, 28], sky: 0x7dd3fc, gnd: 0x172033, hemi: 0.74, exp: 1.05 },
+        clearDay: { bg: 0x162d4a, fog: 0x1d3b5e, dens: 0.0028, sun: 0xffffff, sunInt: 2.85, sunPos: [36, 62, 30], sky: 0xbae6fd, gnd: 0x1e293b, hemi: 0.95, exp: 1.08 },
+        goldenSunset: { bg: 0x1e1424, fog: 0x2a1a2e, dens: 0.0048, sun: 0xff9e54, sunInt: 3.10, sunPos: [48, 18, 22], sky: 0xfde68a, gnd: 0x1f1625, hemi: 0.68, exp: 1.08 },
+        nightBeacon: { bg: 0x040711, fog: 0x060b18, dens: 0.0055, sun: 0x60a5fa, sunInt: 0.55, sunPos: [-30, 44, -22], sky: 0x1e3a8a, gnd: 0x050811, hemi: 0.38, exp: 0.98 }
+      };
+      const c = cfgs[mood] || cfgs.duskOps;
+      scene.background.setHex(c.bg);
+      scene.fog.color.setHex(c.fog);
+      scene.fog.density = c.dens;
+      sunLight.color.setHex(c.sun); sunLight.intensity = c.sunInt;
+      sunLight.position.set(...c.sunPos);
+      hemiLight.color.setHex(c.sky); hemiLight.groundColor.setHex(c.gnd); hemiLight.intensity = c.hemi;
+      renderer.toneMappingExposure = c.exp;
+    }
+
+    function disposeGroup(grp) {
+      while (grp.children.length > 0) {
+        const ch = grp.children[0];
+        grp.remove(ch);
+        ch.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      }
+    }
+
+    let beaconMeshes = [];
+    let topTipHeightM = 46;
+    let topSectorY = 38;
+    let microwaveFocusY = 30;
+    let memberCount = 0;
+    let totalTriangles = 0;
+
+    // ========================================================================
+    // MASTER RADIO / CELL TOWER CAD BUILDER
+    // ========================================================================
+    function rebuildTower() {
+      if (!studioReady) return;
+      disposeGroup(assetRoot);
+      disposeGroup(contextRoot);
+      beaconMeshes = [];
+      memberCount = 0;
+
+      const p = state.params;
+      applySkyMood(p.skyMood);
+      const galv = getGalvanizedPBR();
+      galv.map.repeat.set(2, 6);
+      galv.normalMap.repeat.set(2, 6);
+
+      const matGalv = new THREE.MeshStandardMaterial({
+        color: p.paintScheme === 'slateStealth' ? 0x475569 : 0xdbe2ea,
+        roughness: p.paintScheme === 'slateStealth' ? 0.52 : 0.30,
+        metalness: p.paintScheme === 'slateStealth' ? 0.45 : 0.82,
+        map: galv.map, normalMap: galv.normalMap
+      });
+      const matFaaOrange = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.38, metalness: 0.25 });
+      const matFaaWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.38, metalness: 0.20 });
+      const matConcrete = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.86 });
+      const matDark = new THREE.MeshStandardMaterial({ color: 0x18202c, roughness: 0.45, metalness: 0.65 });
+      const matRadome = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.26, metalness: 0.08 });
+      const matCoax = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.68 });
+      const matCopper = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.25, metalness: 0.90 });
+
+      const H = p.heightM;
+      const isMonopole = p.towerType === 'monopole';
+      const isGuyed = p.towerType === 'guyed3';
+      const nLegs = p.towerType === 'lattice4' ? 4 : 3;
+
+      // Radius from tower centerline to leg/shell at elevation y in [0, H]
+      const baseR = isGuyed
+        ? Math.min(1.15, p.baseSpreadM * 0.52)
+        : (isMonopole ? Math.min(1.1, p.baseSpreadM * 0.5) : p.baseSpreadM * 0.58);
+      const topR = isGuyed
+        ? baseR
+        : (isMonopole ? Math.min(baseR * 0.82, p.topSpreadM * 0.5) : Math.min(baseR * 0.85, p.topSpreadM * 0.58));
+      const radiusAtY = (y) => {
+        const t = Math.max(0, Math.min(1, y / H));
+        // Subtle structural curve on self-supporting lattice towers (Eiffel/TIA-222-H batter)
+        const ease = (!isMonopole && !isGuyed) ? Math.pow(t, 0.86) : t;
+        return THREE.MathUtils.lerp(baseR, topR, ease);
+      };
+
+      // Pick FAA 7-band alternating Aviation Orange & White or Galvanized by elevation y
+      const isFaa = p.paintScheme === 'faaBands';
+      const bandIndexAtY = (y) => Math.min(6, Math.floor((y / Math.max(1, H)) * 7));
+      // FAA AC 70/7460-1M: odd-numbered 7 bands start & end with Aviation Orange!
+      const isOrangeBand = (y) => (bandIndexAtY(y) % 2) === 0;
+
+      // 1. TOWER PRIMARY STRUCTURE (LATTICE / GUYED MAST / MONOPOLE)
+      const galvStruts = [];
+      const orangeStruts = [];
+      const whiteStruts = [];
+      const pushStrut = (pA, pB, rad) => {
+        memberCount++;
+        const midY = (pA.y + pB.y) * 0.5;
+        const m = makeStrutMatrix(pA, pB, rad);
+        if (!isFaa) galvStruts.push(m);
+        else if (isOrangeBand(midY)) orangeStruts.push(m);
+        else whiteStruts.push(m);
+      };
+
+      if (isMonopole) {
+        // Tapered 16-sided polygonal slip-joint steel monopole sections + anchor bolt base flange!
+        const nSec = 7;
+        const secH = H / nSec;
+        for (let s = 0; s < nSec; s++) {
+          const y0 = s * secH, y1 = (s + 1) * secH;
+          const r0 = radiusAtY(y0), r1 = radiusAtY(y1);
+          const matSec = !isFaa ? matGalv : (s % 2 === 0 ? matFaaOrange : matFaaWhite);
+          const poleSec = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, secH + 0.08, 16), matSec);
+          poleSec.position.y = 0.45 + (y0 + y1) * 0.5;
+          assetRoot.add(poleSec);
+          memberCount++;
+          // Slip-joint / flange collar ring
+          if (s > 0) {
+            const collar = new THREE.Mesh(new THREE.CylinderGeometry(r0 + 0.045, r0 + 0.055, 0.16, 16), matDark);
+            collar.position.y = 0.45 + y0;
+            assetRoot.add(collar);
+          }
+        }
+        // Concrete caisson pier + heavy steel baseplate + 16 anchor bolts
+        const caisson = new THREE.Mesh(new THREE.CylinderGeometry(baseR + 0.52, baseR + 0.62, 0.65, 24), matConcrete);
+        caisson.position.y = 0.22;
+        const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(baseR + 0.30, baseR + 0.32, 0.09, 20), matGalv);
+        basePlate.position.y = 0.56;
+        assetRoot.add(caisson, basePlate);
+        for (let b = 0; b < 16; b++) {
+          const a = (b / 16) * Math.PI * 2;
+          const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.18, 6), matDark);
+          bolt.position.set(Math.sin(a) * (baseR + 0.20), 0.62, Math.cos(a) * (baseR + 0.20));
+          assetRoot.add(bolt);
+        }
+      } else {
+        // 3-Leg or 4-Leg Space-Frame Truss Lattice (Self-Supporting or Guyed)
+        const bayH = isGuyed ? 2.1 : 2.5;
+        const nBays = Math.max(6, Math.round(H / bayH));
+        const dY = H / nBays;
+        const legRad = isGuyed ? 0.065 : (nLegs === 4 ? 0.105 : 0.092);
+        const braceRad = legRad * 0.52;
+        const horizRad = legRad * 0.56;
+
+        // Concrete foundation piers (or central tapered ceramic insulator pier on Guyed AM/FM Mast!)
+        if (isGuyed) {
+          const centerPier = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.25, 0.9, 16), matConcrete);
+          centerPier.position.y = 0.45;
+          const ceramicIns = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.28, 0.36, 0.52, 16),
+            new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.18 })
+          );
+          ceramicIns.position.y = 1.05;
+          assetRoot.add(centerPier, ceramicIns);
+          // Converging tapered base cone from ceramic pivot to 3 mast legs at y = 2.0m
+          for (let k = 0; k < 3; k++) {
+            const ang = (k / 3) * Math.PI * 2;
+            pushStrut(
+              new THREE.Vector3(0, 1.25, 0),
+              new THREE.Vector3(Math.sin(ang) * baseR, 2.2, Math.cos(ang) * baseR),
+              legRad * 1.15
+            );
+          }
+        } else {
+          for (let k = 0; k < nLegs; k++) {
+            const ang = (k / nLegs) * Math.PI * 2 + (nLegs === 4 ? Math.PI * 0.25 : 0);
+            const px = Math.sin(ang) * baseR, pz = Math.cos(ang) * baseR;
+            const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.58, 0.72, 14), matConcrete);
+            pier.position.set(px, 0.36, pz);
+            const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.46), matDark);
+            shoe.position.set(px, 0.76, pz);
+            assetRoot.add(pier, shoe);
+          }
+        }
+
+        const startY = isGuyed ? 2.2 : 0.75;
+        const effD = (H - startY) / nBays;
+
+        for (let b = 0; b < nBays; b++) {
+          const y0 = startY + b * effD;
+          const y1 = startY + (b + 1) * effD;
+          const r0 = radiusAtY(y0);
+          const r1 = radiusAtY(y1);
+
+          const botPts = [], topPts = [];
+          for (let k = 0; k < nLegs; k++) {
+            const ang = (k / nLegs) * Math.PI * 2 + (nLegs === 4 ? Math.PI * 0.25 : 0);
+            botPts.push(new THREE.Vector3(Math.sin(ang) * r0, y0, Math.cos(ang) * r0));
+            topPts.push(new THREE.Vector3(Math.sin(ang) * r1, y1, Math.cos(ang) * r1));
+          }
+
+          for (let k = 0; k < nLegs; k++) {
+            const next = (k + 1) % nLegs;
+            // Corner main leg chord
+            pushStrut(botPts[k], topPts[k], legRad);
+            // Horizontal girt at top of bay
+            pushStrut(topPts[k], topPts[next], horizRad);
+            if (b === 0) pushStrut(botPts[k], botPts[next], horizRad);
+
+            // Web diagonals per face
+            if (p.trussPattern === 'xBrace') {
+              pushStrut(botPts[k], topPts[next], braceRad);
+              pushStrut(botPts[next], topPts[k], braceRad);
+            } else if (p.trussPattern === 'kBrace') {
+              const midTop = topPts[k].clone().lerp(topPts[next], 0.5);
+              pushStrut(botPts[k], midTop, braceRad * 1.1);
+              pushStrut(botPts[next], midTop, braceRad * 1.1);
+            } else {
+              // Alternating Warren single diagonal
+              if ((b + k) % 2 === 0) pushStrut(botPts[k], topPts[next], braceRad * 1.12);
+              else pushStrut(botPts[next], topPts[k], braceRad * 1.12);
+            }
+          }
+        }
+
+        // Multi-Tier Catenary Steel Guy-Wire Cables + Deadman Concrete Anchors on Guyed Mast!
+        if (isGuyed) {
+          const guyAnchorR = Math.max(16, H * 0.36);
+          const guyLevels = [0.36, 0.68, 0.94];
+          const matCable = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.85 });
+
+          for (let k = 0; k < 3; k++) {
+            const ang = (k / 3) * Math.PI * 2;
+            const ax = Math.sin(ang) * guyAnchorR, az = Math.cos(ang) * guyAnchorR;
+            const deadman = new THREE.Mesh(makeRoundedBox(1.3, 0.85, 1.8, 0.06), matConcrete);
+            deadman.position.set(ax, 0.42, az);
+            deadman.rotation.y = ang;
+            assetRoot.add(deadman);
+
+            guyLevels.forEach((lf) => {
+              const gy = H * lf;
+              const pTop = new THREE.Vector3(Math.sin(ang) * baseR, gy, Math.cos(ang) * baseR);
+              const pBot = new THREE.Vector3(ax, 0.78, az);
+              const pMid = pTop.clone().lerp(pBot, 0.5);
+              pMid.y -= gy * 0.045; // Natural catenary gravity sag!
+              const curve = new THREE.CatmullRomCurve3([pTop, pMid, pBot]);
+              const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.022, 6, false), matCable);
+              assetRoot.add(wire);
+              memberCount++;
+            });
+          }
+        }
+      }
+
+      // Batch all structural steel struts into max 3 InstancedMeshes!
+      const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 8);
+      const emitStrutBatch = (matrices, mat) => {
+        if (!matrices.length) return;
+        const im = new THREE.InstancedMesh(unitCyl, mat, matrices.length);
+        for (let i = 0; i < matrices.length; i++) im.setMatrixAt(i, matrices[i]);
+        im.instanceMatrix.needsUpdate = true;
+        assetRoot.add(im);
+      };
+      emitStrutBatch(galvStruts, matGalv);
+      emitStrutBatch(orangeStruts, matFaaOrange);
+      emitStrutBatch(whiteStruts, matFaaWhite);
+
+      // 2. CLIMBING LADDER, WAVEGUIDE COAX BUNDLE & REST WORK PLATFORM
+      const ladderRungs = [];
+      const rungSpacing = 0.34;
+      const nRungs = Math.floor((H - 1.2) / rungSpacing);
+      const ladZ = isMonopole ? -(baseR + 0.18) : 0.0;
+      for (let r = 0; r < nRungs; r++) {
+        const ry = 1.0 + r * rungSpacing;
+        const zHere = isMonopole ? -(radiusAtY(ry) + 0.16) : 0;
+        ladderRungs.push(makeStrutMatrix(
+          new THREE.Vector3(-0.21, ry, zHere),
+          new THREE.Vector3(0.21, ry, zHere),
+          0.014
+        ));
+      }
+      emitStrutBatch(ladderRungs, matGalv);
+      // Vertical ladder rails + black coax feeder bundle running up spine
+      for (const lx of [-0.21, 0.21]) {
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, H - 0.8, 8), matGalv);
+        rail.position.set(lx, H * 0.5, isMonopole ? -( (baseR + topR) * 0.5 + 0.16 ) : 0);
+        if (isMonopole) rail.rotation.x = Math.atan2(baseR - topR, H);
+        assetRoot.add(rail);
+      }
+      for (const cx of [-0.08, 0, 0.08]) {
+        const coax = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, H - 1.5, 8), matCoax);
+        coax.position.set(cx, (H - 1.5) * 0.5 + 0.8, isMonopole ? ((baseR + topR) * 0.5 + 0.06) : 0.22);
+        assetRoot.add(coax);
+      }
+
+      // Upper Rest / Rigging Work Platform with safety handrail
+      const platY = H - 1.6;
+      const platR = Math.max(1.45, radiusAtY(platY) + 0.65);
+      const grate = new THREE.Mesh(new THREE.CylinderGeometry(platR, platR, 0.09, nLegs === 4 ? 4 : 16), matGalv);
+      if (nLegs === 4) grate.rotation.y = Math.PI * 0.25;
+      grate.position.y = platY;
+      const topRail = new THREE.Mesh(new THREE.TorusGeometry(platR - 0.05, 0.025, 6, 24), matGalv);
+      topRail.rotation.x = Math.PI / 2;
+      topRail.position.y = platY + 1.05;
+      const toeBoard = new THREE.Mesh(new THREE.CylinderGeometry(platR, platR, 0.14, 20, 1, true), matFaaOrange);
+      toeBoard.position.y = platY + 0.09;
+      assetRoot.add(grate, topRail, toeBoard);
+
+      // 3. MULTI-TIER 5G MASSIVE MIMO + 4G SECTOR ANTENNA MOUNTS & 3D RF RADIATION LOBES!
+      const nTiers = Math.max(1, Math.round(p.sectorTiers));
+      const nSec = Math.max(3, Math.round(p.sectorsPerTier));
+      const tiltRad = THREE.MathUtils.degToRad(p.downtiltDeg);
+      const azOffRad = THREE.MathUtils.degToRad(p.azimuthOffsetDeg);
+      const lobeColors = [0x38bdf8, 0x34d399, 0xf59e0b, 0xc084fc];
+      const lobeTex = getRfLobeTexture();
+
+      topSectorY = H - 2.4;
+
+      for (let t = 0; t < nTiers; t++) {
+        const tierY = H - 2.4 - t * 4.4;
+        if (tierY < 8) break;
+        const rHere = radiusAtY(tierY);
+        const standoffR = rHere + (isMonopole ? 1.25 : 0.95);
+
+        // Ring collar around tower
+        const ringCollar = new THREE.Mesh(new THREE.TorusGeometry(rHere + 0.18, 0.05, 8, 20), matGalv);
+        ringCollar.rotation.x = Math.PI / 2;
+        ringCollar.position.y = tierY;
+        assetRoot.add(ringCollar);
+
+        for (let s = 0; s < nSec; s++) {
+          const az = azOffRad + (s / nSec) * Math.PI * 2;
+          const sectorGrp = new THREE.Group();
+          sectorGrp.rotation.y = az;
+          sectorGrp.position.y = tierY;
+
+          // T-Arm Standoff Boom + Horizontal Face Pipe
+          const boom = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, standoffR), matGalv);
+          boom.position.z = standoffR * 0.5;
+          const faceCross = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 2.35, 10), matGalv);
+          faceCross.rotation.z = Math.PI / 2;
+          faceCross.position.z = standoffR;
+          sectorGrp.add(boom, faceCross);
+
+          // Left & Right tall 4G/Low-Band Octo-Port Panels + Center 5G C-Band Massive MIMO (64T64R) Panel!
+          const panelConfigs = [
+            { x: -0.82, w: 0.36, h: 2.15, d: 0.16 }, // 4G LTE / Low-Band 600-850MHz
+            { x:  0.00, w: 0.44, h: 0.96, d: 0.14 }, // 5G n77 C-Band Massive MIMO Active Antenna!
+            { x:  0.82, w: 0.34, h: 1.85, d: 0.15 }  // AWS / PCS Mid-Band Panel
+          ];
+          panelConfigs.forEach((pc, idx) => {
+            const pMount = new THREE.Group();
+            pMount.position.set(pc.x, 0, standoffR + 0.14);
+            pMount.rotation.x = tiltRad; // Real mechanical downtilt!
+            const radome = new THREE.Mesh(makeRoundedBox(pc.w, pc.h, pc.d, 0.025), matRadome);
+            // Finned Aluminum Remote Radio Unit (RRU) behind panel + green fiber link LED
+            const rru = new THREE.Mesh(makeRoundedBox(0.28, 0.44, 0.16, 0.015), matDark);
+            rru.position.set(0, -0.12, -0.18);
+            const led = new THREE.Mesh(
+              new THREE.SphereGeometry(0.018, 6, 6),
+              new THREE.MeshBasicMaterial({ color: idx === 1 ? 0x22d3ee : 0x4ade80 })
+            );
+            led.position.set(0.10, 0.05, -0.265);
+            pMount.add(radome, rru, led);
+
+            // Coax drip loop under panel
+            const drip = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.014, 6, 12, Math.PI), matCoax);
+            drip.rotation.z = Math.PI;
+            drip.position.set(pc.x, -pc.h * 0.5, standoffR + 0.04);
+            sectorGrp.add(pMount, drip);
+          });
+
+          tagInteractive(sectorGrp, 'toggleLobes');
+          assetRoot.add(sectorGrp);
+
+          // 3D Volumetric RF Sector Radiation Lobe (in contextRoot so .GLB stays pure hardware!)
+          if (p.showRfLobes && t === 0) {
+            const lobeLen = 28;
+            const lobeGeo = new THREE.ConeGeometry(8.5, lobeLen, 20, 1, true);
+            lobeGeo.scale(1.35, 1.0, 0.38); // Wide horizontal 65° beamwidth, narrow vertical elevation beamwidth!
+            lobeGeo.translate(0, -lobeLen * 0.5, 0);
+            lobeGeo.rotateX(-Math.PI / 2);
+            const lobeMat = new THREE.MeshBasicMaterial({
+              color: lobeColors[s % lobeColors.length],
+              map: lobeTex, transparent: true, opacity: 0.30,
+              blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+            });
+            const lobe = new THREE.Mesh(lobeGeo, lobeMat);
+            const lobeHolder = new THREE.Group();
+            lobeHolder.position.y = tierY;
+            lobeHolder.rotation.y = az;
+            lobe.position.set(0, 0, standoffR + 0.28);
+            lobe.rotation.x = tiltRad + 0.04;
+            lobeHolder.add(lobe);
+            contextRoot.add(lobeHolder);
+          }
+        }
+      }
+
+      // 4. POINT-TO-POINT SHROUDED PARABOLIC MICROWAVE BACKHAUL DISHES
+      const nDishes = Math.round(p.microwaveDishes);
+      const dishStartH = Math.max(10, H * 0.58);
+      microwaveFocusY = dishStartH;
+      const dishAzBase = THREE.MathUtils.degToRad(p.dishAzimuthDeg);
+
+      for (let d = 0; d < nDishes; d++) {
+        const dy = dishStartH - d * 3.4;
+        if (dy < 6) break;
+        const rHere = radiusAtY(dy);
+        const dishR = d === 0 ? 0.88 : 0.64;
+        const drumDepth = dishR * 0.62;
+        const dGrp = new THREE.Group();
+        dGrp.position.y = dy;
+        dGrp.rotation.y = dishAzBase + d * 1.35;
+
+        const pipeMount = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 10), matGalv);
+        pipeMount.position.set(0, 0, rHere + 0.32);
+        // Shrouded cylindrical microwave drum + flat weather radome cover + rear waveguide feed
+        const shroud = new THREE.Mesh(new THREE.CylinderGeometry(dishR, dishR * 0.86, drumDepth, 24), matGalv);
+        shroud.rotation.x = Math.PI / 2;
+        shroud.position.set(0, 0, rHere + 0.38 + drumDepth * 0.5);
+        const faceCover = new THREE.Mesh(new THREE.CylinderGeometry(dishR * 0.98, dishR * 0.98, 0.04, 24), matRadome);
+        faceCover.rotation.x = Math.PI / 2;
+        faceCover.position.set(0, 0, rHere + 0.38 + drumDepth + 0.01);
+        const orangeBand = new THREE.Mesh(new THREE.TorusGeometry(dishR * 0.99, 0.025, 8, 24), matFaaOrange);
+        orangeBand.position.set(0, 0, rHere + 0.38 + drumDepth);
+        dGrp.add(pipeMount, shroud, faceCover, orangeBand);
+
+        tagInteractive(dGrp, 'aimDish');
+        assetRoot.add(dGrp);
+      }
+
+      // 5. TOP BROADCAST SPIRE, LIGHTNING AIR TERMINAL & FAA L-864 OBSTRUCTION STROBES
+      const spireH = p.topSpireM;
+      topTipHeightM = H + spireH;
+      const spireMast = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.14, spireH, 12), isFaa ? matFaaOrange : matGalv);
+      spireMast.position.y = H + spireH * 0.5;
+      assetRoot.add(spireMast);
+
+      // FM Circularly Polarized / Turnstile Broadcast Bays along tall spires (> 5m)
+      if (spireH >= 5.0) {
+        const bays = Math.floor(spireH / 2.2);
+        for (let b = 0; b < bays; b++) {
+          const by = H + 1.4 + b * 2.0;
+          for (const rotY of [0, Math.PI * 0.5]) {
+            const dipole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8), matCopper);
+            dipole.rotation.set(0, rotY, Math.PI * 0.5);
+            dipole.position.y = by;
+            assetRoot.add(dipole);
+          }
+        }
+      }
+
+      // Top FAA L-864 Strobe Beacon + Mid-Tower L-810 Side Obstruction Lights
+      const bCol = p.beaconMode === 'whiteStrobe' ? 0xffffff : 0xff1e1e;
+      const topBeaconGrp = new THREE.Group();
+      topBeaconGrp.position.y = topTipHeightM + 0.22;
+      const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.24, 14), matFaaOrange);
+      const fresnelGlobe = new THREE.Mesh(
+        new THREE.SphereGeometry(0.22, 16, 12),
+        new THREE.MeshStandardMaterial({
+          color: bCol, emissive: bCol, emissiveIntensity: p.beaconMode === 'off' ? 0.0 : 3.2
+        })
+      );
+      fresnelGlobe.position.y = 0.22;
+      beaconMeshes.push(fresnelGlobe);
+      topBeaconGrp.add(beaconBase, fresnelGlobe);
+      tagInteractive(topBeaconGrp, 'cycleBeacon');
+      assetRoot.add(topBeaconGrp);
+
+      if (H >= 36) {
+        const midY = H * 0.52, mr = radiusAtY(midY) + 0.25;
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          const sideLight = new THREE.Mesh(
+            new THREE.SphereGeometry(0.12, 10, 8),
+            new THREE.MeshStandardMaterial({ color: 0xff1e1e, emissive: 0xff1e1e, emissiveIntensity: p.beaconMode === 'off' ? 0 : 2.4 })
+          );
+          sideLight.position.set(Math.sin(a) * mr, midY, Math.cos(a) * mr);
+          beaconMeshes.push(sideLight);
+          assetRoot.add(sideLight);
+        }
+      }
+
+      // 6. GROUND TELECOM BTS EQUIPMENT SHELTER, ICE-BRIDGE WAVEGUIDE TRAY & DIESEL GENERATOR
+      if (p.compoundShelter) {
+        const compGrp = new THREE.Group();
+        const padW = Math.max(10, baseR * 2 + 6.5);
+        const padD = Math.max(11, baseR * 2 + 7.5);
+        const gravelPad = new THREE.Mesh(
+          new THREE.BoxGeometry(padW, 0.14, padD),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.94 })
+        );
+        gravelPad.position.set(-2.2, 0.07, 0);
+        gravelPad.receiveShadow = true;
+
+        // Precast BTS Equipment Shelter + Dual HVAC Wall-Pack Units
+        const sx = -(baseR + 4.4), sz = -1.2;
+        const shelter = new THREE.Mesh(
+          makeRoundedBox(3.8, 2.85, 5.2, 0.05),
+          new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.72 })
+        );
+        shelter.position.set(sx, 1.5, sz);
+        const roofCap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.16, 5.4), matGalv);
+        roofCap.position.set(sx, 2.98, sz);
+        const steelDoor = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.1, 1.05), matDark);
+        steelDoor.position.set(sx + 1.91, 1.15, sz + 1.2);
+        for (const hz of [-1.2, 1.2]) {
+          const hvac = new THREE.Mesh(makeRoundedBox(0.58, 1.35, 0.92, 0.03), matGalv);
+          hvac.position.set(sx - 2.15, 1.45, sz + hz);
+          compGrp.add(hvac);
+        }
+
+        // Standby Diesel Generator + Fuel Belly Tank
+        const gen = new THREE.Mesh(
+          makeRoundedBox(1.35, 1.65, 2.65, 0.04),
+          new THREE.MeshStandardMaterial({ color: 0x1e3a2f, roughness: 0.52, metalness: 0.35 })
+        );
+        gen.position.set(sx, 0.90, sz + 4.2);
+
+        // Galvanized Overhead Waveguide Ice-Bridge + Coax Cable Run from Shelter into Tower!
+        const bridgeSpan = Math.abs(sx + 1.8) - (isMonopole ? baseR : baseR * 0.5);
+        if (bridgeSpan > 0.4) {
+          const bx = (sx + 1.85 - baseR * 0.4) * 0.5;
+          const tray = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpan + 0.5, 0.12, 0.68), matGalv);
+          tray.position.set(bx, 2.55, -0.35);
+          const coaxRun = new THREE.Mesh(new THREE.BoxGeometry(bridgeSpan + 0.6, 0.10, 0.42), matCoax);
+          coaxRun.position.set(bx, 2.42, -0.35);
+          for (const postX of [sx + 2.1, bx]) {
+            for (const pz of [-0.62, -0.08]) {
+              const pLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.55, 8), matGalv);
+              pLeg.position.set(postX, 1.275, pz);
+              compGrp.add(pLeg);
+            }
+          }
+          compGrp.add(tray, coaxRun);
+        }
+
+        // Perimeter Chain-Link Security Fence Posts & Top Rail
+        const hw = padW * 0.5 - 0.15, hd = padD * 0.5 - 0.15, cx = -2.2;
+        const corners = [[cx - hw, -hd], [cx + hw, -hd], [cx + hw, hd], [cx - hw, hd]];
+        for (let c = 0; c < 4; c++) {
+          const [x0, z0] = corners[c];
+          const [x1, z1] = corners[(c + 1) % 4];
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.15, 8), matGalv);
+          post.position.set(x0, 1.075, z0);
+          const topBar = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, Math.hypot(x1 - x0, z1 - z0), 8),
+            matGalv
+          );
+          topBar.position.set((x0 + x1) * 0.5, 2.12, (z0 + z1) * 0.5);
+          topBar.rotation.z = Math.PI * 0.5;
+          if (Math.abs(z1 - z0) > Math.abs(x1 - x0)) topBar.rotation.y = Math.PI * 0.5;
+          compGrp.add(post, topBar);
+        }
+
+        compGrp.add(gravelPad, shelter, roofCap, steelDoor, gen);
+        assetRoot.add(compGrp);
+      }
+
+      // 7. .VRM 1.70m HIGH-VIS TOWER CLIMBER SCALE REFERENCE
+      if (p.vrmClimber !== 'off') {
+        let cPos = new THREE.Vector3(0.55, platY + 0.05, 0.55);
+        let cYaw = Math.PI * 0.25;
+        if (p.vrmClimber === 'ladder') {
+          const ly = H * 0.45;
+          cPos.set(0, ly, isMonopole ? -(radiusAtY(ly) + 0.36) : -0.26);
+          cYaw = 0;
+        } else if (p.vrmClimber === 'ground') {
+          cPos.set(-(baseR + 2.1), 0.14, 1.6);
+          cYaw = Math.PI * 0.35;
+        }
+        contextRoot.add(buildTowerClimberVrm(cPos, cYaw));
+      }
+
+      // Count geometry & apply wireframe
+      let tris = 0;
+      assetRoot.traverse((o) => {
+        if (o.isMesh && o.geometry) {
+          const cnt = o.isInstancedMesh ? o.count : 1;
+          const g = o.geometry;
+          const t = g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+          tris += Math.round(t * cnt);
+          if (o.material && !o.material.transparent) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+          if (o.material) o.material.wireframe = state.wireframe;
+        }
+      });
+      totalTriangles = tris;
+
+      // Ground main-beam touchdown cell radius from antenna height & mechanical downtilt
+      const effTiltDeg = Math.max(1.5, p.downtiltDeg + 1.5);
+      const cellR = Math.round(topSectorY / Math.tan(THREE.MathUtils.degToRad(effTiltDeg)));
+      const tipFt = Math.round(topTipHeightM * 3.28084);
+      const faaReq = tipFt >= 200 ? 'FAA >200ft REQ' : `${tipFt} ft AGL`;
+
+      document.getElementById('telHeight').textContent = `${topTipHeightM.toFixed(1)}m • ${faaReq}`;
+      document.getElementById('telRadius').textContent = `R ≈ ${cellR.toLocaleString()} m`;
+      document.getElementById('telTris').textContent = `${memberCount} • ${totalTriangles.toLocaleString()}`;
+      document.getElementById('hudSpecText').innerHTML =
+        `<strong>TOWERCAD</strong> • ${topTipHeightM.toFixed(1)}m (${tipFt}') • ${p.sectorTiers}×${p.sectorsPerTier} 5G Sectors (${p.downtiltDeg}° Tilt) • ${p.microwaveDishes} MW Dishes`;
+    }
+
+    // ========================================================================
+    // UI RENDERING, CAMERA PRESETS, RAYCAST & EXPORTS
+    // ========================================================================
+    function renderSidebarUI() {
+      const elCtrls = document.getElementById('controlsContainer');
+      elCtrls.innerHTML = '';
+      const p = state.params;
+      const sections = TAB_CONTROLS[state.activeTab] || TAB_CONTROLS.structure;
+
+      sections.forEach((sec) => {
+        const card = document.createElement('div');
+        card.className = 'ctrl-card';
+        const title = document.createElement('div');
+        title.className = 'ctrl-sec-title';
+        title.textContent = sec.section;
+        card.appendChild(title);
+
+        sec.items.forEach((item) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'ctrl-item';
+          if (item.type === 'range') {
+            const row = document.createElement('div');
+            row.className = 'ctrl-label-row';
+            const lbl = document.createElement('span');
+            lbl.className = 'ctrl-label';
+            lbl.textContent = item.label;
+            const val = document.createElement('span');
+            val.className = 'ctrl-val';
+            val.textContent = `${p[item.key]}${item.unit || ''}`;
+            row.append(lbl, val);
+            const inp = document.createElement('input');
+            inp.type = 'range';
+            inp.min = item.min; inp.max = item.max; inp.step = item.step;
+            inp.value = p[item.key];
+            inp.addEventListener('input', () => {
+              p[item.key] = parseFloat(inp.value);
+              val.textContent = `${p[item.key]}${item.unit || ''}`;
+              rebuildTower();
+            });
+            wrap.append(row, inp);
+          } else if (item.type === 'select') {
+            const row = document.createElement('div');
+            row.className = 'ctrl-label-row';
+            const lbl = document.createElement('span');
+            lbl.className = 'ctrl-label';
+            lbl.textContent = item.label;
+            row.appendChild(lbl);
+            const sel = document.createElement('select');
+            sel.className = 'ctrl-select';
+            item.options.forEach(([ov, ol]) => {
+              const opt = document.createElement('option');
+              opt.value = ov; opt.textContent = ol;
+              if (p[item.key] === ov) opt.selected = true;
+              sel.appendChild(opt);
+            });
+            sel.addEventListener('change', () => {
+              p[item.key] = sel.value;
+              rebuildTower();
+            });
+            wrap.append(row, sel);
+          } else if (item.type === 'checkbox') {
+            const row = document.createElement('label');
+            row.className = 'chk-row';
+            const sp = document.createElement('span');
+            sp.textContent = item.label;
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.checked = Boolean(p[item.key]);
+            chk.addEventListener('change', () => {
+              p[item.key] = chk.checked;
+              rebuildTower();
+            });
+            row.append(sp, chk);
+            wrap.appendChild(row);
+          }
+          card.appendChild(wrap);
+        });
+        elCtrls.appendChild(card);
+      });
+    }
+
+    function snapCamera(mode = 'hero') {
+      const totalH = topTipHeightM + 2.0;
+      if (mode === 'sectors') {
+        camera.position.set(6.8, topSectorY + 1.4, 7.8);
+        controls.target.set(0, topSectorY - 0.6, 0);
+      } else if (mode === 'microwave') {
+        camera.position.set(5.8, microwaveFocusY + 0.9, 6.8);
+        controls.target.set(0, microwaveFocusY, 0);
+      } else if (mode === 'compound') {
+        camera.position.set(10.5, 6.2, 13.5);
+        controls.target.set(-3.2, 1.8, 0);
+      } else {
+        camera.position.set(totalH * 0.86, totalH * 0.56, totalH * 1.08);
+        controls.target.set(-0.8, totalH * 0.45, 0);
+      }
+      controls.update();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        renderSidebarUI();
+      });
+    });
+
+    document.querySelectorAll('.preset-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        const key = pill.dataset.preset;
+        if (!PRESETS[key]) return;
+        state.activePreset = key;
+        Object.assign(state.params, PRESETS[key]);
+        document.querySelectorAll('.preset-pill').forEach(b => b.classList.toggle('active', b === pill));
+        renderSidebarUI();
+        rebuildTower();
+        snapCamera('hero');
+        showToast(`Loaded ${PRESETS[key].label} configuration!`);
+      });
+    });
+
+    document.querySelectorAll('.cam-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = btn.dataset.cam;
+        if (c === 'wire') {
+          state.wireframe = !state.wireframe;
+          btn.classList.toggle('active', state.wireframe);
+          rebuildTower();
+          return;
+        }
+        if (c === 'turntable') {
+          state.turntable = !state.turntable;
+          btn.classList.toggle('active', state.turntable);
+          return;
+        }
+        snapCamera(c);
+      });
+    });
+
+    // Direct 3D Viewport Raycast Interactions
+    const raycaster = new THREE.Raycaster();
+    const downXY = new THREE.Vector2();
+    renderer.domElement.addEventListener('pointerdown', (e) => downXY.set(e.clientX, e.clientY));
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) > 6) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(assetRoot.children, true);
+      for (const hit of hits) {
+        const act = hit.object?.userData?.twAction;
+        if (!act) continue;
+        if (act === 'toggleLobes') {
+          state.params.showRfLobes = !state.params.showRfLobes;
+          playCarrierTelemetryPing();
+          renderSidebarUI();
+          rebuildTower();
+          showToast(`3D 5G Sector Radiation Lobes: ${state.params.showRfLobes ? 'ON' : 'OFF'}`);
+          return;
+        }
+        if (act === 'aimDish') {
+          state.params.dishAzimuthDeg = ((state.params.dishAzimuthDeg + 45 + 180) % 360) - 180;
+          playCarrierTelemetryPing();
+          renderSidebarUI();
+          rebuildTower();
+          showToast(`Microwave Backhaul Bearing: ${state.params.dishAzimuthDeg}°`);
+          return;
+        }
+        if (act === 'cycleBeacon') {
+          const modes = ['faaRedNight', 'whiteStrobe', 'steadyRed', 'off'];
+          state.params.beaconMode = modes[(modes.indexOf(state.params.beaconMode) + 1) % modes.length];
+          renderSidebarUI();
+          rebuildTower();
+          showToast(`FAA Obstruction Beacon: ${state.params.beaconMode}`);
+          return;
+        }
+      }
+    });
+
+    document.getElementById('btnCarrierPing').addEventListener('click', () => {
+      playCarrierTelemetryPing();
+      state.params.showRfLobes = true;
+      renderSidebarUI();
+      rebuildTower();
+      showToast('Carrier Lock Verified • 3D 5G Sector Radiation Lobes Active!');
+    });
+
+    document.getElementById('btnRandomize').addEventListener('click', () => {
+      const types = ['lattice3', 'lattice4', 'monopole', 'guyed3'];
+      const paints = ['galvanized', 'faaBands', 'slateStealth'];
+      const webs = ['xBrace', 'kBrace', 'warren'];
+      const p = state.params;
+      p.towerType = types[Math.floor(Math.random() * types.length)];
+      p.heightM = 28 + Math.floor(Math.random() * 38);
+      p.baseSpreadM = p.towerType === 'monopole' ? 1.4 : Number((3.8 + Math.random() * 3.4).toFixed(1));
+      p.topSpreadM = p.towerType === 'monopole' ? 0.75 : Number((1.2 + Math.random() * 0.9).toFixed(2));
+      p.trussPattern = webs[Math.floor(Math.random() * webs.length)];
+      p.paintScheme = paints[Math.floor(Math.random() * paints.length)];
+      p.sectorTiers = 1 + Math.floor(Math.random() * 3);
+      p.microwaveDishes = Math.floor(Math.random() * 4);
+      renderSidebarUI();
+      rebuildTower();
+      snapCamera('hero');
+      showToast(`Randomized ${p.towerType.toUpperCase()} tower rig!`);
+    });
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 250);
+    }
+
+    document.getElementById('btnExportPBR').addEventListener('click', () => {
+      const b = getGalvanizedPBR();
+      b.albedoCanvas.toBlob((blob) => { if (blob) downloadBlob(blob, 'galvanized_zinc_spangle_256.png'); });
+      showToast('Exported Galvanized Steel Spangle Albedo .PNG!');
+    });
+
+    document.getElementById('btnExportJSON').addEventListener('click', () => {
+      const spec = {
+        studio: 'TOWERCAD v1.0',
+        threeVersion: '0.187.0',
+        preset: state.activePreset,
+        tipHeightMetersAGL: Number(topTipHeightM.toFixed(2)),
+        steelMembers: memberCount,
+        parameters: state.params
+      };
+      downloadBlob(new Blob([JSON.stringify(spec, null, 2)], { type: 'application/json' }), 'radio_cell_tower_spec.json');
+      showToast('Exported radio_cell_tower_spec.json!');
+    });
+
+    document.getElementById('btnExportOBJ').addEventListener('click', () => {
+      const exp = new OBJExporter();
+      downloadBlob(new Blob([exp.parse(assetRoot)], { type: 'text/plain' }), 'parametric_radio_cell_tower.obj');
+      showToast('Exported parametric_radio_cell_tower.obj!');
+    });
+
+    document.getElementById('btnExportGLB').addEventListener('click', () => {
+      const exp = new GLTFExporter();
+      exp.parse(
+        assetRoot,
+        (res) => {
+          const blob = res instanceof ArrayBuffer
+            ? new Blob([res], { type: 'model/gltf-binary' })
+            : new Blob([JSON.stringify(res)], { type: 'model/gltf+json' });
+          downloadBlob(blob, 'parametric_radio_cell_tower.glb');
+          showToast('Exported parametric_radio_cell_tower.glb!');
+        },
+        () => showToast('GLB export encountered an issue; try .OBJ.'),
+        { binary: true }
+      );
+    });
+
+    window.addEventListener('resize', () => {
+      const w = Math.max(320, host.clientWidth), h = Math.max(240, host.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    studioReady = true;
+    renderSidebarUI();
+    rebuildTower();
+    snapCamera('hero');
+
+    // E2E & Visual Audit Hook
+    window.__TOWER_CAD__ = {
+      state,
+      PRESETS,
+      loadPreset(key, cam = 'hero') {
+        if (!PRESETS[key]) return false;
+        state.activePreset = key;
+        Object.assign(state.params, PRESETS[key]);
+        document.querySelectorAll('.preset-pill').forEach(b => b.classList.toggle('active', b.dataset.preset === key));
+        renderSidebarUI();
+        rebuildTower();
+        snapCamera(cam);
+        return { preset: key, triangles: totalTriangles, members: memberCount, tipHeightM: topTipHeightM };
+      },
+      setCamera(cam) { snapCamera(cam); }
+    };
+
+    let lastFpsT = performance.now();
+    let frames = 0;
+    const elFps = document.getElementById('telFps');
+
+    renderer.setAnimationLoop(() => {
+      frames++;
+      const now = performance.now();
+      const tSec = now * 0.001;
+
+      if (now - lastFpsT >= 600) {
+        elFps.textContent = `${Math.round((frames * 1000) / (now - lastFpsT))} FPS`;
+        frames = 0;
+        lastFpsT = now;
+      }
+
+      // Flash FAA L-864 / Xenon Obstruction Beacons (40 flashes/min FAA cadence)
+      if (beaconMeshes.length > 0 && state.params.beaconMode !== 'off') {
+        let inten = 2.8;
+        if (state.params.beaconMode === 'whiteStrobe') {
+          const phase = (tSec * 0.67) % 1.0;
+          inten = phase < 0.14 ? 5.2 : 0.18;
+        } else if (state.params.beaconMode === 'faaRedNight') {
+          inten = 1.9 + Math.sin(tSec * 4.2) * 1.7;
+        }
+        for (const bm of beaconMeshes) bm.material.emissiveIntensity = Math.max(0.08, inten);
+      }
+
+      if (state.turntable) {
+        assetRoot.rotation.y += 0.004;
+        contextRoot.rotation.y = assetRoot.rotation.y;
+      } else {
+        contextRoot.rotation.y = 0;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Meraki Genesis Forge ∞</title>
+    <meta
+      name="description"
+      content="Parametric and procedural AAA game-asset creation studio with deterministic recipes, 6 procedural generator families, studio look-dev, auto-colliders, live physics, procedural foley, passive WebXR, and GLB/JSON export."
+    />
+    <meta property="og:title" content="Meraki Genesis Forge ∞" />
+    <meta
+      property="og:description"
+      content="Parametric and procedural AAA game-asset creation studio with deterministic recipes, 6 procedural generator families, studio look-dev, auto-colliders, live physics, procedural foley, passive WebXR, and GLB/JSON export."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      html, body, #root {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        background-color: #0d0f13;
+        color: #eceef2;
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        overflow: hidden;
+      }
+      @keyframes forgePulse {
+        0%, 100% { opacity: 0.45; transform: scaleX(0.35); }
+        50% { opacity: 1; transform: scaleX(1); }
+      }
+      .forge-boot-wrap {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #0d0f13;
+        color: #eceef2;
+        padding: 24px;
+        text-align: center;
+      }
+      .forge-boot-title {
+        margin: 14px 0 4px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: #e59a38;
+      }
+      .forge-boot-sub {
+        margin: 0;
+        font-size: 11px;
+        color: #8e95a5;
+      }
+      .forge-boot-bar {
+        margin-top: 14px;
+        width: 148px;
+        height: 3px;
+        border-radius: 2px;
+        background: #1d222d;
+        overflow: hidden;
+      }
+      .forge-boot-bar-fill {
+        width: 100%;
+        height: 100%;
+        background: #e59a38;
+        transform-origin: left center;
+        animation: forgePulse 1.4s ease-in-out infinite;
+      }
+      .forge-boot-err {
+        display: none;
+        margin-top: 14px;
+        max-width: 420px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        border: 1px solid #3a2a2e;
+        background: #161821;
+        font-size: 11px;
+        color: #f3c178;
+      }
+      .forge-boot-btn {
+        margin-top: 8px;
+        padding: 6px 12px;
+        border-radius: 6px;
+        border: none;
+        background: #e59a38;
+        color: #111318;
+        font-weight: 600;
+        font-size: 11px;
+        cursor: pointer;
+      }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <link rel="stylesheet" href="/src/index.css" />
+  </head>
+  <body class="bg-[#0d0f13] text-[#eceef2] antialiased overflow-hidden select-none">
+    <div id="root">
+      <div class="forge-boot-wrap">
+        <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+          <rect x="3" y="3" width="38" height="38" rx="9" stroke="#e59a38" stroke-width="2" fill="#141820" />
+          <path d="M13 22C13 18.5 15.8 16 18.8 16C21.2 16 22.8 17.6 24.5 20.2L25.5 21.8C27.2 24.4 28.8 26 31.2 26C34.2 26 37 23.5 37 20" stroke="#e59a38" stroke-width="2.4" stroke-linecap="round" transform="translate(-3 1)" />
+          <circle cx="22" cy="22" r="3" fill="#e59a38" />
+        </svg>
+        <p class="forge-boot-title">Meraki Genesis Forge ∞</p>
+        <p class="forge-boot-sub" id="forge-boot-msg">Initializing 3D procedural studio…</p>
+        <div class="forge-boot-bar"><div class="forge-boot-bar-fill"></div></div>
+        <div class="forge-boot-err" id="forge-boot-err">
+          <div id="forge-boot-err-text">Module load interrupted.</div>
+          <button type="button" class="forge-boot-btn" onclick="window.location.reload()">Reload Studio</button>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var showBootErr = function (msg) {
+          var box = document.getElementById('forge-boot-err');
+          var txt = document.getElementById('forge-boot-err-text');
+          if (box && txt) {
+            txt.textContent = String(msg || 'Network interruption while loading studio bundle. Wait a few seconds and click Reload Studio.');
+            box.style.display = 'block';
+          }
+        };
+        window.addEventListener(
+          'error',
+          function (e) {
+            if (window.__MERAKI_MOUNTED__) return;
+            var reason =
+              e && (e.message || (e.target && e.target.src ? 'Failed to load ' + e.target.src : ''));
+            if (reason) showBootErr(reason);
+          },
+          true
+        );
+        window.addEventListener('unhandledrejection', function (e) {
+          if (window.__MERAKI_MOUNTED__) return;
+          var r = e && e.reason;
+          showBootErr(r && (r.message || String(r)));
+        });
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

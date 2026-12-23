@@ -1,0 +1,6 @@
+{
+  "name": "Meraki Genesis Forge ∞",
+  "description": "Parametric and procedural AAA game-asset creation studio with deterministic recipes, 6 procedural generator families, studio look-dev, auto-colliders, live physics, procedural foley, passive WebXR, and GLB/JSON export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

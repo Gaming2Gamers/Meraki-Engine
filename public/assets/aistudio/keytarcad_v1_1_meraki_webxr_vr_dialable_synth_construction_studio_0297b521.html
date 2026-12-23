@@ -1,0 +1,3326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>KEYTARCAD v1.1 — ∞ MERAKI WebXR VR &amp; Dialable Synth Construction Studio</title>
+  <style>
+  :root {
+    --bg: #060911;
+    --panel: rgba(10, 15, 27, 0.94);
+    --panel-2: rgba(17, 25, 43, 0.90);
+    --border: rgba(148, 163, 184, 0.20);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #0095ff;
+    --cyan: #38bdf8;
+    --meraki: #f59e0b;
+    --emerald: #10b981;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  #app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+  header.topbar {
+    height: 52px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 0 14px;
+    background: rgba(6, 10, 19, 0.97);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+  }
+  header.topbar svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .brand-badge {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(0,149,255,0.28), rgba(245,158,11,0.24));
+    border: 1px solid rgba(56,189,248,0.58);
+    color: #38bdf8;
+  }
+  .brand-title { font-size: 13.5px; font-weight: 800; letter-spacing: 0.05em; white-space: nowrap; }
+  .meraki-pill {
+    font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    background: linear-gradient(135deg, rgba(245,158,11,0.22), rgba(0,149,255,0.20));
+    color: #fde68a; border: 1px solid rgba(245,158,11,0.52); white-space: nowrap;
+  }
+  .brand-sub {
+    font-size: 11px; color: var(--muted); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 185px;
+  }
+  .preset-strip {
+    display: flex; align-items: center; gap: 4px;
+    background: rgba(15, 23, 42, 0.90);
+    padding: 3px; border-radius: 8px; border: 1px solid var(--border);
+  }
+  .preset-pill {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 700; padding: 5px 10px;
+    border-radius: 6px; cursor: pointer; white-space: nowrap;
+    transition: all 0.14s ease;
+  }
+  .preset-pill:hover { color: #e2e8f0; }
+  .preset-pill.active {
+    background: rgba(0, 149, 255, 0.24); color: #e0f2fe;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.62);
+  }
+  .top-actions { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+  .act-btn {
+    border: 1px solid var(--border); background: rgba(18, 27, 44, 0.92);
+    color: var(--text); font-size: 11px; font-weight: 600;
+    padding: 5px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    transition: all 0.14s ease;
+  }
+  .act-btn:hover { border-color: rgba(125, 211, 252, 0.55); background: rgba(30, 41, 59, 0.95); }
+  .act-btn.vr-btn {
+    border-color: rgba(168, 85, 247, 0.62);
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.24), rgba(0, 149, 255, 0.22));
+    color: #e9d5ff; font-weight: 800;
+  }
+  .act-btn.vr-btn.active {
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.45), rgba(14, 165, 233, 0.42));
+    border-color: #d8b4fe; color: #ffffff;
+  }
+  .act-btn.riff-btn {
+    border-color: rgba(16, 185, 129, 0.55);
+    background: rgba(16, 185, 129, 0.18); color: #a7f3d0; font-weight: 700;
+  }
+  .act-btn.riff-btn.playing {
+    background: rgba(245, 158, 11, 0.26); border-color: rgba(245, 158, 11, 0.72); color: #fef3c7;
+  }
+  .act-btn.primary {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #090d16; font-weight: 800; border-color: rgba(251, 191, 36, 0.78);
+  }
+  .act-btn.primary:hover { filter: brightness(1.08); }
+  .workspace { flex: 1; min-height: 0; display: flex; position: relative; }
+  aside.sidebar {
+    width: 354px; flex-shrink: 0; background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; z-index: 15;
+  }
+  .tab-bar {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 4px; padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(8, 13, 24, 0.75);
+  }
+  .tab-btn {
+    border: 1px solid transparent; background: rgba(20, 30, 48, 0.75);
+    color: var(--muted); font-size: 10.5px; font-weight: 700;
+    padding: 5px 4px; border-radius: 6px; cursor: pointer; text-align: center;
+    transition: all 0.13s ease;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    background: rgba(0, 149, 255, 0.22);
+    border-color: rgba(56, 189, 248, 0.58); color: #e0f2fe;
+  }
+  .controls-scroll {
+    flex: 1; overflow-y: auto; padding: 9px 11px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .controls-scroll::-webkit-scrollbar { width: 5px; }
+  .controls-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.26); border-radius: 4px; }
+  .ctrl-card {
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px;
+  }
+  .ctrl-sec-title {
+    font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #7dd3fc; margin-bottom: 7px;
+  }
+  .ctrl-item { margin-bottom: 7px; }
+  .ctrl-item:last-child { margin-bottom: 0; }
+  .ctrl-label-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; margin-bottom: 3px;
+  }
+  .ctrl-label { color: #dbeafe; font-weight: 500; }
+  .ctrl-val {
+    color: #38bdf8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px; font-weight: 700;
+  }
+  input[type="range"] {
+    width: 100%; height: 5px; appearance: none;
+    background: rgba(148, 163, 184, 0.24); border-radius: 999px; outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: var(--cyan); border: 2px solid #0b1120; cursor: pointer;
+  }
+  select.ctrl-select {
+    width: 100%; padding: 5px 7px; border-radius: 6px;
+    background: rgba(9, 14, 24, 0.92); color: var(--text);
+    border: 1px solid var(--border); font-size: 11px; outline: none; cursor: pointer;
+  }
+  .chk-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 3px 0; font-size: 11px; color: #e2e8f0; cursor: pointer;
+  }
+  .chk-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: #38bdf8; cursor: pointer; }
+  .oled-preview-box {
+    padding: 8px 11px; border-top: 1px solid var(--border);
+    background: rgba(7, 12, 22, 0.95);
+  }
+  .oled-preview-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 9.5px; font-weight: 800; letter-spacing: 0.07em;
+    color: #7dd3fc; margin-bottom: 4px;
+  }
+  #oledHudCanvas {
+    display: block; width: 100%; height: 68px;
+    border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.28);
+    background: #040811;
+  }
+  .telemetry-box {
+    padding: 8px 11px; border-top: 1px solid var(--border);
+    background: rgba(6, 10, 18, 0.97);
+  }
+  .tel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 5px; font-size: 10px; font-weight: 800;
+    letter-spacing: 0.07em; color: var(--muted);
+  }
+  .backend-badge {
+    font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 4px;
+    background: rgba(52, 211, 153, 0.16); color: #6ee7b7;
+    border: 1px solid rgba(52, 211, 153, 0.42);
+  }
+  .backend-badge.fallback {
+    background: rgba(56, 189, 248, 0.15); color: #7dd3fc;
+    border-color: rgba(56, 189, 248, 0.42);
+  }
+  .tel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .tel-cell {
+    background: rgba(17, 25, 40, 0.86); border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 6px; padding: 5px 7px;
+  }
+  .tel-k { font-size: 9.5px; color: var(--muted); }
+  .tel-v {
+    font-size: 11.5px; font-weight: 800; color: #f8fafc;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 1px;
+  }
+  main.viewport {
+    flex: 1; min-width: 0; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 52% 38%, #15233d 0%, #060911 84%);
+  }
+  #canvasHost { width: 100%; height: 100%; position: relative; }
+  #canvasHost canvas { display: block; width: 100%; height: 100%; outline: none; }
+  .hud-top-right {
+    position: absolute; top: 10px; right: 12px;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+    pointer-events: none; z-index: 12;
+  }
+  .spec-pill {
+    background: rgba(8, 13, 24, 0.90);
+    border: 1px solid rgba(56, 189, 248, 0.50);
+    border-radius: 8px; padding: 6px 11px;
+    font-size: 11px; color: #e2e8f0; backdrop-filter: blur(8px);
+    max-width: 560px; white-space: nowrap;
+  }
+  .spec-pill strong { color: #fcd34d; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .part-inspect-card {
+    background: rgba(10, 18, 32, 0.91);
+    border: 1px solid rgba(245, 158, 11, 0.48);
+    border-radius: 8px; padding: 6px 11px;
+    font-size: 10.5px; color: #fde68a; backdrop-filter: blur(8px);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .hint-pill {
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(52, 211, 153, 0.42);
+    border-radius: 999px; padding: 3px 10px;
+    font-size: 10px; font-weight: 600; color: #a7f3d0;
+    backdrop-filter: blur(6px);
+  }
+  #knobDialHud {
+    position: fixed;
+    pointer-events: none;
+    background: rgba(7, 13, 25, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.78);
+    box-shadow: 0 6px 20px rgba(0, 149, 255, 0.25);
+    color: #e0f2fe;
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 800;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    opacity: 0;
+    transform: translate(-50%, -135%);
+    transition: opacity 0.12s ease;
+    z-index: 60;
+    white-space: nowrap;
+  }
+  #knobDialHud.show { opacity: 1; }
+  .cam-bar {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 8px; border-radius: 10px;
+    background: rgba(8, 13, 24, 0.91); border: 1px solid var(--border);
+    backdrop-filter: blur(8px); z-index: 12;
+  }
+  .cam-btn {
+    border: 1px solid transparent; background: rgba(25, 36, 56, 0.78);
+    color: #cbd5e1; font-size: 11px; font-weight: 600;
+    padding: 4px 9px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  }
+  .cam-btn:hover, .cam-btn.active {
+    background: rgba(0, 149, 255, 0.25); border-color: rgba(56, 189, 248, 0.60); color: #e0f2fe;
+  }
+  #toast {
+    position: fixed; bottom: 58px; right: 16px;
+    background: rgba(10, 17, 30, 0.96); border: 1px solid rgba(56, 189, 248, 0.58);
+    color: #e0f2fe; padding: 8px 13px; border-radius: 8px;
+    font-size: 11.5px; font-weight: 600; opacity: 0; transform: translateY(8px);
+    pointer-events: none; transition: all 0.2s ease; z-index: 50;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+  @media (max-width: 1040px) { .brand-sub { display: none; } }
+  @media (max-width: 820px) {
+    .workspace { flex-direction: column-reverse; }
+    aside.sidebar { width: 100%; height: 46%; border-right: none; border-top: 1px solid var(--border); }
+    .preset-strip { display: none; }
+  }
+</style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge" title="KEYTARCAD • ∞ MERAKI WebXR VR &amp; Synth Engine">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="7" y="7" width="14" height="10" rx="2"/>
+            <path d="M2 12h5"/>
+            <path d="M11 7v6"/>
+            <path d="M14 7v6"/>
+            <path d="M17 7v6"/>
+          </svg>
+        </div>
+        <span class="brand-title">KEYTARCAD</span>
+        <span class="meraki-pill">∞ MERAKI • v1.1 XR</span>
+        <span class="brand-sub">WebXR VR &amp; Dialable Synth CAD</span>
+      </div>
+
+      <div class="preset-strip" role="tablist" aria-label="Keytar Presets">
+        <button class="preset-pill active" data-preset="cyberBlade">Gemmai ∞ Cyber-Blade</button>
+        <button class="preset-pill" data-preset="axStage">AX-Pro Stage</button>
+        <button class="preset-pill" data-preset="retroWedge">1987 SHS Retro</button>
+        <button class="preset-pill" data-preset="vortexTail">Vortex Split-Tail</button>
+      </div>
+
+      <div class="top-actions">
+        <button id="btnEnterVR" class="act-btn vr-btn" title="Enter OpenXR / SteamVR Headset Mode or Toggle 1:1 VR Stage">🥽 Enter VR</button>
+        <button id="btnPlayRiff" class="act-btn riff-btn" title="Play Live Synthwave Demo Riff on 3D Keys">▶ Synth Riff</button>
+        <button id="btnRandomize" class="act-btn" title="Randomize Keytar Silhouette, Neck &amp; Finish">Randomize</button>
+        <button id="btnExportPBR" class="act-btn" title="Export 4-Panel ∞ MERAKI Carbon, PCB, Strap &amp; Neckplate PBR Sheet">∞ PBR .PNG</button>
+        <button id="btnExportJSON" class="act-btn" title="Export Keytar Spec, WebXR &amp; .VRM Hand-Grip IK Anchors (.JSON)">.JSON</button>
+        <button id="btnExportOBJ" class="act-btn" title="Export Wavefront .OBJ Keytar Mesh">.OBJ</button>
+        <button id="btnExportGLB" class="act-btn primary" title="Export Binary 3D Keytar Prop (.GLB)">Export .GLB</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="ergonomics">Body/Neck</button>
+          <button class="tab-btn" data-tab="keybed">Keybed</button>
+          <button class="tab-btn" data-tab="construction">5-Tiers</button>
+          <button class="tab-btn" data-tab="synth">Synth</button>
+        </div>
+
+        <div id="controlsScroll" class="controls-scroll"></div>
+
+        <div class="oled-preview-box">
+          <div class="oled-preview-head">
+            <span>OLED OSCILLOSCOPE &amp; 4-KNOB DSP</span>
+            <span id="oledStatusLabel">POLY SYNTH READY</span>
+          </div>
+          <canvas id="oledHudCanvas"></canvas>
+        </div>
+
+        <div class="telemetry-box">
+          <div class="tel-head">
+            <span>INSTRUMENT &amp; WEBXR TELEMETRY</span>
+            <span id="backendBadge" class="backend-badge">WebGPU r187</span>
+          </div>
+          <div class="tel-grid">
+            <div class="tel-cell">
+              <div class="tel-k">Overall Span</div>
+              <div id="telSpan" class="tel-v">1,343 mm</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Fulcrum Keybed</div>
+              <div id="telKeys" class="tel-v">37 Keys (22W / 15B)</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Neck Scale / Cant</div>
+              <div id="telNeck" class="tel-v">360mm • 9° Cant</div>
+            </div>
+            <div class="tel-cell">
+              <div class="tel-k">Geometry Mesh</div>
+              <div id="telTris" class="tel-v">10,800 tris</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="viewport">
+        <div id="canvasHost"></div>
+
+        <div class="hud-top-right">
+          <div id="hudSpecText" class="spec-pill">
+            <strong>KEYTARCAD ∞ MERAKI</strong> • Gemmai ∞ Cyber-Blade
+          </div>
+          <div id="partInspectCard" class="part-inspect-card">
+            Drag/Scroll 3D Knobs (Cutoff/Reso/Drive/Chorus) • Click/Drag Keys &amp; Ribbon • WebXR VR Ready
+          </div>
+          <div class="hint-pill">
+            270° Dialable LED Knobs (Drag, Scroll, or VR Wrist-Twist) • OpenXR/SteamVR Poke &amp; Grip
+          </div>
+        </div>
+
+        <div class="cam-bar">
+          <button class="cam-btn active" data-cam="hero">3/4 Stage</button>
+          <button class="cam-btn" data-cam="keybedPov">Keybed &amp; OLED</button>
+          <button class="cam-btn" data-cam="explode">Explode Anatomy</button>
+          <button class="cam-btn" data-cam="neckClose">Neck Ribbon</button>
+          <button class="cam-btn" data-cam="rearPlate">∞ Neckplate</button>
+          <button id="btnWireframe" class="cam-btn">Wireframe</button>
+          <button id="btnTurntable" class="cam-btn">Turntable</button>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="knobDialHud"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+
+import * as THREE from 'three/webgpu';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function() {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function heightToNormalCanvas(heightArr, size, strength = 2.5) {
+  const cv = document.createElement('canvas');
+  cv.width = size; cv.height = size;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const at = (x, y) => heightArr[((y + size) % size) * size + ((x + size) % size)];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const tl = at(x - 1, y - 1), t = at(x, y - 1), tr = at(x + 1, y - 1);
+      const l  = at(x - 1, y),                       r  = at(x + 1, y);
+      const bl = at(x - 1, y + 1), b = at(x, y + 1), br = at(x + 1, y + 1);
+      const dx = (tr + 2 * r + br) - (tl + 2 * l + bl);
+      const dy = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      let nx = -dx * strength, ny = -dy * strength, nz = 1.0;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      const idx = (y * size + x) * 4;
+      d[idx]     = Math.round((nx * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+
+function makeTex(canvas, srgb = true, rx = 1, ry = 1) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+function buildKeytarPBRBank() {
+  const S = 512;
+
+  // 1. 2x2 Twill Carbon Fiber + Gold Kintsugi Vein & Cyan Micro-Trace Texture
+  const cfAlb = document.createElement('canvas'); cfAlb.width = S; cfAlb.height = S;
+  const cfCtx = cfAlb.getContext('2d');
+  const cfImg = cfCtx.createImageData(S, S);
+  const cfH = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const cellX = Math.floor(x / 8), cellY = Math.floor(y / 8);
+      const fx = (x % 8) / 8, fy = (y % 8) / 8;
+      const diag = ((cellX + cellY) % 4) < 2;
+      const arch = diag ? Math.sin(fx * Math.PI) : Math.sin(fy * Math.PI);
+      const h = 0.35 + arch * 0.55;
+      cfH[y * S + x] = h;
+      const lum = diag ? (22 + arch * 28) : (14 + arch * 20);
+      const idx = (y * S + x) * 4;
+      cfImg.data[idx] = lum;
+      cfImg.data[idx + 1] = lum + 2;
+      cfImg.data[idx + 2] = lum + 6;
+      cfImg.data[idx + 3] = 255;
+    }
+  }
+  cfCtx.putImageData(cfImg, 0, 0);
+  cfCtx.save();
+  cfCtx.strokeStyle = 'rgba(245, 185, 42, 0.88)';
+  cfCtx.lineWidth = 3.2;
+  cfCtx.beginPath();
+  cfCtx.moveTo(0, 140);
+  cfCtx.bezierCurveTo(130, 168, 195, 112, 320, 152);
+  cfCtx.bezierCurveTo(410, 178, 455, 134, 512, 140);
+  cfCtx.stroke();
+  cfCtx.strokeStyle = 'rgba(0, 149, 255, 0.45)';
+  cfCtx.lineWidth = 1.6;
+  cfCtx.beginPath();
+  cfCtx.moveTo(0, 392); cfCtx.lineTo(180, 392); cfCtx.lineTo(212, 360); cfCtx.lineTo(512, 360);
+  cfCtx.stroke();
+  cfCtx.restore();
+  const cfNrm = heightToNormalCanvas(cfH, S, 2.4);
+
+  // 2. ENIG Gold/Emerald Synth DSP & Key-Matrix PCB Texture
+  const pcbAlb = document.createElement('canvas'); pcbAlb.width = S; pcbAlb.height = S;
+  const pCtx = pcbAlb.getContext('2d');
+  pCtx.fillStyle = '#073b2a';
+  pCtx.fillRect(0, 0, S, S);
+  pCtx.strokeStyle = '#127855';
+  pCtx.lineWidth = 2;
+  for (let i = 16; i < S; i += 18) {
+    pCtx.beginPath();
+    pCtx.moveTo(12, i);
+    pCtx.lineTo(180 + (i % 72), i);
+    pCtx.lineTo(210 + (i % 72), i + 16);
+    pCtx.lineTo(S - 12, i + 16);
+    pCtx.stroke();
+  }
+  pCtx.fillStyle = '#facc15';
+  for (let y = 28; y < S; y += 36) {
+    for (let x = 28; x < S; x += 44) {
+      pCtx.beginPath(); pCtx.arc(x, y, 4.2, 0, Math.PI * 2); pCtx.fill();
+      pCtx.fillStyle = '#041f16';
+      pCtx.beginPath(); pCtx.arc(x, y, 1.8, 0, Math.PI * 2); pCtx.fill();
+      pCtx.fillStyle = '#facc15';
+    }
+  }
+  pCtx.fillStyle = '#fef3c7';
+  pCtx.font = 'bold 18px ui-monospace, monospace';
+  pCtx.fillText('∞ MERAKI DSP-VOICE REV 4.2', 24, 34);
+  pCtx.fillText('VEL-MATRIX SCANNER 16-BIT', 24, 492);
+
+  // 3. Jacquard Woven Performance Guitar/Keytar Strap
+  const stAlb = document.createElement('canvas'); stAlb.width = S; stAlb.height = S;
+  const sCtx = stAlb.getContext('2d');
+  sCtx.fillStyle = '#111827';
+  sCtx.fillRect(0, 0, S, S);
+  const stH = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      stH[y * S + x] = ((x + y) % 6 < 3 ? 0.65 : 0.35);
+    }
+  }
+  sCtx.fillStyle = '#0284c7';
+  sCtx.fillRect(0, 170, S, 54);
+  sCtx.fillStyle = '#f59e0b';
+  sCtx.fillRect(0, 236, S, 40);
+  sCtx.fillStyle = '#0284c7';
+  sCtx.fillRect(0, 288, S, 54);
+  sCtx.fillStyle = 'rgba(255,255,255,0.85)';
+  sCtx.font = '900 26px Inter, sans-serif';
+  for (let x = 24; x < S; x += 170) {
+    sCtx.fillText('∞ MERAKI', x, 265);
+  }
+  const stNrm = heightToNormalCanvas(stH, S, 2.2);
+
+  // 4. Engraved Brushed Neckplate / Serial Badge (∞ MERAKI • CUSTOM SHOP)
+  const npAlb = document.createElement('canvas'); npAlb.width = S; npAlb.height = S;
+  const nCtx = npAlb.getContext('2d');
+  const grad = nCtx.createLinearGradient(0, 0, S, S);
+  grad.addColorStop(0, '#334155');
+  grad.addColorStop(0.5, '#64748b');
+  grad.addColorStop(1, '#1e293b');
+  nCtx.fillStyle = grad;
+  nCtx.fillRect(0, 0, S, S);
+  nCtx.strokeStyle = '#f59e0b';
+  nCtx.lineWidth = 10;
+  nCtx.strokeRect(20, 20, S - 40, S - 40);
+  for (const [cx, cy] of [[56, 56], [S - 56, 56], [56, S - 56], [S - 56, S - 56]]) {
+    nCtx.fillStyle = '#cbd5e1';
+    nCtx.beginPath(); nCtx.arc(cx, cy, 20, 0, Math.PI * 2); nCtx.fill();
+    nCtx.strokeStyle = '#1e293b'; nCtx.lineWidth = 4;
+    nCtx.beginPath();
+    nCtx.moveTo(cx - 10, cy); nCtx.lineTo(cx + 10, cy);
+    nCtx.moveTo(cx, cy - 10); nCtx.lineTo(cx, cy + 10);
+    nCtx.stroke();
+  }
+  nCtx.fillStyle = '#fef3c7';
+  nCtx.textAlign = 'center';
+  nCtx.font = '900 44px Inter, sans-serif';
+  nCtx.fillText('∞ MERAKI', 256, 175);
+  nCtx.fillStyle = '#7dd3fc';
+  nCtx.font = '800 26px ui-monospace, monospace';
+  nCtx.fillText('KEYTARCAD LUTHIER FORGE', 256, 250);
+  nCtx.fillStyle = '#cbd5e1';
+  nCtx.font = '700 22px ui-monospace, monospace';
+  nCtx.fillText('SN: MK-2026-0088 • WEBXR-VR', 256, 335);
+
+  return { cfAlb, cfNrm, pcbAlb, stAlb, stNrm, npAlb };
+}
+
+// 4-Knob + Mod-Wheel Polyphonic Web Audio Synthesizer Engine
+class KeytarSynthEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.driveNode = null;
+    this.driveCompGain = null;
+    this.filter = null;
+    this.chorusDelay = null;
+    this.chorusWet = null;
+    this.chorusLfoDepth = null;
+    this.modLfo = null;
+    this.modFilterGain = null;
+    this.analyser = null;
+    this.delay = null;
+    this.delayFb = null;
+    this.voices = new Map();
+    this.pitchBendSemis = 0;
+    this.modWheelPct = 15;
+    this.cutoffHz = 3800;
+    this.resonanceQ = 3.4;
+    this.drivePct = 28;
+    this.chorusPct = 45;
+    this.waveMode = 'supersaw';
+    this.timeDomain = new Uint8Array(128);
+    this.timeDomain.fill(128);
+  }
+
+  makeDriveCurve(drivePct) {
+    const n = 512;
+    const curve = new Float32Array(n);
+    const k = 1 + (drivePct / 100) * 28;
+    const norm = Math.tanh(k);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / (n - 1) - 1;
+      curve[i] = Math.tanh(k * x) / (norm || 1);
+    }
+    return curve;
+  }
+
+  ensureAudio() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+
+    // 1. Overdrive WaveShaper Stage (Knob 3)
+    this.driveNode = this.ctx.createWaveShaper();
+    this.driveNode.curve = this.makeDriveCurve(this.drivePct);
+    this.driveNode.oversample = '2x';
+    this.driveCompGain = this.ctx.createGain();
+    this.driveCompGain.gain.value = 1.0 - (this.drivePct / 100) * 0.25;
+
+    // 2. Resonant Low-Pass Filter Stage (Knobs 1 & 2 + Mod Wheel Vibrato)
+    this.filter = this.ctx.createBiquadFilter();
+    this.filter.type = 'lowpass';
+    this.filter.frequency.value = this.cutoffHz;
+    this.filter.Q.value = this.resonanceQ;
+
+    this.modLfo = this.ctx.createOscillator();
+    this.modLfo.frequency.value = 5.8;
+    this.modFilterGain = this.ctx.createGain();
+    this.modFilterGain.gain.value = (this.modWheelPct / 100) * 650;
+    this.modLfo.connect(this.modFilterGain);
+    this.modFilterGain.connect(this.filter.frequency);
+    this.modLfo.start();
+
+    // 3. Stereo LFO Chorus Stage (Knob 4)
+    this.chorusDelay = this.ctx.createDelay(0.1);
+    this.chorusDelay.delayTime.value = 0.018;
+    const chorusLfo = this.ctx.createOscillator();
+    chorusLfo.frequency.value = 1.15;
+    this.chorusLfoDepth = this.ctx.createGain();
+    this.chorusLfoDepth.gain.value = 0.001 + (this.chorusPct / 100) * 0.005;
+    chorusLfo.connect(this.chorusLfoDepth);
+    this.chorusLfoDepth.connect(this.chorusDelay.delayTime);
+    chorusLfo.start();
+
+    this.chorusWet = this.ctx.createGain();
+    this.chorusWet.gain.value = (this.chorusPct / 100) * 0.52;
+
+    // 4. Stereo Echo & Master Analyser
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.24;
+
+    this.delay = this.ctx.createDelay(1.0);
+    this.delay.delayTime.value = 0.23;
+    this.delayFb = this.ctx.createGain();
+    this.delayFb.gain.value = 0.24;
+    const delayWet = this.ctx.createGain();
+    delayWet.gain.value = 0.20;
+
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 256;
+    this.timeDomain = new Uint8Array(this.analyser.frequencyBinCount);
+
+    this.driveNode.connect(this.driveCompGain);
+    this.driveCompGain.connect(this.filter);
+
+    this.filter.connect(this.master);
+    this.filter.connect(this.chorusDelay);
+    this.chorusDelay.connect(this.chorusWet);
+    this.chorusWet.connect(this.master);
+
+    this.filter.connect(this.delay);
+    this.delay.connect(this.delayFb);
+    this.delayFb.connect(this.delay);
+    this.delay.connect(delayWet);
+
+    this.master.connect(this.analyser);
+    delayWet.connect(this.analyser);
+    this.analyser.connect(this.ctx.destination);
+  }
+
+  midiToFreq(midi) {
+    return 440 * Math.pow(2, (midi + this.pitchBendSemis - 69) / 12);
+  }
+
+  setFilter(cutoffHz, q) {
+    this.cutoffHz = cutoffHz;
+    this.resonanceQ = q;
+    if (this.filter && this.ctx) {
+      this.filter.frequency.setTargetAtTime(cutoffHz, this.ctx.currentTime, 0.018);
+      this.filter.Q.setTargetAtTime(q, this.ctx.currentTime, 0.018);
+    }
+  }
+
+  setDrive(drivePct) {
+    this.drivePct = drivePct;
+    if (this.driveNode && this.ctx) {
+      this.driveNode.curve = this.makeDriveCurve(drivePct);
+      this.driveCompGain.gain.setTargetAtTime(1.0 - (drivePct / 100) * 0.25, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  setChorus(chorusPct) {
+    this.chorusPct = chorusPct;
+    if (this.chorusWet && this.ctx) {
+      this.chorusWet.gain.setTargetAtTime((chorusPct / 100) * 0.55, this.ctx.currentTime, 0.02);
+      this.chorusLfoDepth.gain.setTargetAtTime(0.0008 + (chorusPct / 100) * 0.0055, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  setModWheel(modPct) {
+    this.modWheelPct = modPct;
+    if (this.modFilterGain && this.ctx) {
+      this.modFilterGain.gain.setTargetAtTime((modPct / 100) * 780, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  setPitchBend(semis) {
+    this.pitchBendSemis = semis;
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const [midi, v] of this.voices.entries()) {
+      const f = this.midiToFreq(midi);
+      v.osc1.frequency.setTargetAtTime(f, now, 0.012);
+      v.osc2.frequency.setTargetAtTime(f * v.ratio2, now, 0.012);
+    }
+  }
+
+  noteOn(midi, velocity = 0.85) {
+    this.ensureAudio();
+    if (!this.ctx) return;
+    if (this.voices.has(midi)) this.noteOff(midi);
+
+    const now = this.ctx.currentTime;
+    const osc1 = this.ctx.createOscillator();
+    const osc2 = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+
+    let ratio2 = 1.006;
+    if (this.waveMode === 'supersaw') {
+      osc1.type = 'sawtooth'; osc2.type = 'sawtooth'; ratio2 = 1.0075;
+    } else if (this.waveMode === 'fmBrass') {
+      osc1.type = 'sawtooth'; osc2.type = 'square'; ratio2 = 0.996;
+    } else if (this.waveMode === 'cyberBass') {
+      osc1.type = 'square'; osc2.type = 'sawtooth'; ratio2 = 0.5;
+    } else {
+      osc1.type = 'triangle'; osc2.type = 'sine'; ratio2 = 2.0;
+    }
+
+    const baseF = this.midiToFreq(midi);
+    osc1.frequency.setValueAtTime(baseF, now);
+    osc2.frequency.setValueAtTime(baseF * ratio2, now);
+
+    env.gain.setValueAtTime(0.0001, now);
+    env.gain.linearRampToValueAtTime(0.38 * velocity, now + 0.014);
+    env.gain.exponentialRampToValueAtTime(0.24 * velocity, now + 0.16);
+
+    osc1.connect(env);
+    osc2.connect(env);
+    env.connect(this.driveNode);
+    osc1.start(now);
+    osc2.start(now);
+
+    this.voices.set(midi, { osc1, osc2, env, ratio2 });
+  }
+
+  noteOff(midi) {
+    const v = this.voices.get(midi);
+    if (!v || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    v.env.gain.cancelScheduledValues(now);
+    v.env.gain.setValueAtTime(Math.max(0.001, v.env.gain.value), now);
+    v.env.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    v.osc1.stop(now + 0.16);
+    v.osc2.stop(now + 0.16);
+    this.voices.delete(midi);
+  }
+
+  allNotesOff() {
+    for (const m of Array.from(this.voices.keys())) this.noteOff(m);
+  }
+
+  sampleWaveform() {
+    if (this.analyser && this.voices.size > 0) {
+      this.analyser.getByteTimeDomainData(this.timeDomain);
+    } else {
+      for (let i = 0; i < this.timeDomain.length; i++) {
+        this.timeDomain[i] = Math.round(128 + (this.timeDomain[i] - 128) * 0.82);
+      }
+    }
+    return this.timeDomain;
+  }
+}
+
+
+const WHITE_SEMITONES = new Set([0, 2, 4, 5, 7, 9, 11]);
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+// Piano accidental horizontal tweak relative to white-key boundary (in fractions of whitePitch)
+const BLACK_OFFSET_FRAC = {
+  1: -0.06, // C#
+  3: +0.06, // D#
+  6: -0.07, // F#
+  8:  0.00, // G#
+  10: +0.07 // A#
+};
+
+function computeKeybedLayout(keyCount, keyScale) {
+  const startMidi = keyCount >= 49 ? 36 : (keyCount >= 37 ? 48 : 48); // C2 or C3
+  const whitePitch = keyScale === 'mini' ? 0.0192 : 0.0235;
+  const whiteWidth = whitePitch - 0.0023;
+  const whiteLen   = keyScale === 'mini' ? 0.112 : 0.138;
+  const whiteThick = 0.018;
+  const blackWidth = whitePitch * 0.56;
+  const blackLen   = whiteLen * 0.62;
+  const blackHeight = 0.0115;
+
+  const keys = [];
+  let whiteIdx = 0;
+  for (let i = 0; i < keyCount; i++) {
+    const midi = startMidi + i;
+    const semi = midi % 12;
+    const isWhite = WHITE_SEMITONES.has(semi);
+    if (isWhite) {
+      keys.push({
+        index: i,
+        midi,
+        semi,
+        name: `${NOTE_NAMES[semi]}${Math.floor(midi / 12) - 1}`,
+        isWhite: true,
+        whiteSlot: whiteIdx,
+        xLocal: whiteIdx * whitePitch
+      });
+      whiteIdx++;
+    } else {
+      // Positioned on boundary between whiteIdx-1 and whiteIdx
+      const boundaryX = (whiteIdx - 0.5) * whitePitch + (BLACK_OFFSET_FRAC[semi] || 0) * whitePitch;
+      keys.push({
+        index: i,
+        midi,
+        semi,
+        name: `${NOTE_NAMES[semi]}${Math.floor(midi / 12) - 1}`,
+        isWhite: false,
+        whiteSlot: whiteIdx - 0.5,
+        xLocal: boundaryX
+      });
+    }
+  }
+
+  const totalWhite = whiteIdx;
+  const bedSpanX = (totalWhite - 1) * whitePitch + whitePitch;
+  // Center keybed local coordinates around 0
+  const xShift = -((totalWhite - 1) * whitePitch) * 0.5;
+  for (const k of keys) k.xCentered = k.xLocal + xShift;
+
+  return {
+    startMidi,
+    totalWhite,
+    whitePitch,
+    whiteWidth,
+    whiteLen,
+    whiteThick,
+    blackWidth,
+    blackLen,
+    blackHeight,
+    bedSpanX,
+    keys
+  };
+}
+
+// Create horizontal body contour in (X, Y_2d = -Z_3d) so rotateX(-PI/2) maps (X -> +X, Y_2d -> -Z, ExtrudeDepth -> +Y)
+// Note: Y_2d positive = rear/top edge (away from audience, toward player chest/chin);
+//       Y_2d negative = front/lower keyslip edge (facing audience/floor).
+function buildBodyContourShape(st, kb, includeKeyWindowHole = true) {
+  const halfKB = kb.bedSpanX * 0.5;
+  const cheekL = 0.075;
+  const cheekR = st.bodyStyle === 'axStage' || st.bodyStyle === 'cyberBlade' ? 0.145 : 0.095;
+  const xL = -halfKB - cheekL;
+  const xR = halfKB + cheekR;
+
+  const frontLip = 0.026;
+  const panelDepth = 0.092 + (st.panelWidthMm - 85) * 0.0008;
+  const yFront = -kb.whiteLen * 0.5 - frontLip; // negative = front audience edge
+  const yRear  =  kb.whiteLen * 0.5 + panelDepth; // positive = top control deck edge
+  const hornScale = st.hornSweepPct / 100;
+
+  const sh = new THREE.Shape();
+
+  if (st.bodyStyle === 'cyberBlade') {
+    // Sleek asymmetric katana cyber-blade with swept upper strap horn & razor tail spear
+    const tailTipX = xR + 0.115 * (0.65 + 0.5 * hornScale);
+    const hornTipX = xL - 0.085 * (0.5 + 0.7 * hornScale);
+    const hornTipY = yRear + 0.068 * (0.5 + 0.6 * hornScale);
+
+    sh.moveTo(xL, yFront + 0.018);
+    sh.lineTo(xL + 0.045, yFront - 0.010);
+    sh.lineTo(xR - 0.02, yFront - 0.014);
+    sh.lineTo(tailTipX, yFront + 0.025);
+    sh.lineTo(xR + 0.045, yRear - 0.015);
+    sh.lineTo(xR - 0.055, yRear + 0.018);
+    sh.lineTo(xL + 0.11, yRear + 0.018);
+    sh.lineTo(hornTipX, hornTipY);
+    sh.lineTo(hornTipX - 0.018, hornTipY - 0.032);
+    sh.lineTo(xL - 0.015, yRear - 0.045);
+    sh.closePath();
+  } else if (st.bodyStyle === 'axStage') {
+    // Iconic Twin-Cutaway Stage Blade with upper horn & lower octave cutaway
+    const tailTipX = xR + 0.125 * (0.6 + 0.5 * hornScale);
+    const hornTipX = xL - 0.095 * (0.5 + 0.65 * hornScale);
+    const hornTipY = yRear + 0.072 * (0.5 + 0.6 * hornScale);
+
+    sh.moveTo(xL, yFront + 0.024);
+    sh.quadraticCurveTo(xL + 0.06, yFront - 0.022, xL + 0.16, yFront - 0.006);
+    sh.lineTo(xR - 0.03, yFront - 0.012);
+    sh.lineTo(tailTipX, yFront + 0.048);
+    sh.quadraticCurveTo(xR + 0.04, yRear + 0.015, xR - 0.04, yRear + 0.022);
+    sh.lineTo(xL + 0.10, yRear + 0.020);
+    sh.quadraticCurveTo(xL + 0.01, yRear + 0.045, hornTipX, hornTipY);
+    sh.quadraticCurveTo(hornTipX - 0.022, hornTipY - 0.038, xL - 0.018, yRear - 0.055);
+    sh.closePath();
+  } else if (st.bodyStyle === 'retroWedge') {
+    // Crisp 1987 Synthpop Geometric Box-Wedge
+    sh.moveTo(xL - 0.012, yFront + 0.008);
+    sh.lineTo(xL + 0.015, yFront - 0.008);
+    sh.lineTo(xR + 0.012, yFront - 0.008);
+    sh.lineTo(xR + 0.032, yFront + 0.035);
+    sh.lineTo(xR + 0.016, yRear + 0.014);
+    sh.lineTo(xL - 0.010, yRear + 0.014);
+    sh.lineTo(xL - 0.025, yRear - 0.035);
+    sh.closePath();
+  } else {
+    // Vortex Ergonomic Split-Tail V-Notch
+    const tailOutX = xR + 0.095 * (0.6 + 0.5 * hornScale);
+    sh.moveTo(xL - 0.008, yFront + 0.020);
+    sh.quadraticCurveTo(xL + 0.05, yFront - 0.014, xL + 0.14, yFront - 0.010);
+    sh.lineTo(tailOutX - 0.015, yFront - 0.018);
+    sh.lineTo(tailOutX + 0.025, yFront + 0.024);
+    // Signature V-notch split tail
+    sh.lineTo(xR + 0.015, (yFront + yRear) * 0.48);
+    sh.lineTo(tailOutX + 0.030, yRear - 0.005);
+    sh.lineTo(xR - 0.035, yRear + 0.024);
+    sh.lineTo(xL + 0.06, yRear + 0.022);
+    sh.quadraticCurveTo(xL - 0.045, yRear + 0.045, xL - 0.055, yRear + 0.002);
+    sh.closePath();
+  }
+
+  if (includeKeyWindowHole) {
+    const padX = 0.004;
+    const hole = new THREE.Path();
+    const hxL = -halfKB - padX;
+    const hxR =  halfKB + padX;
+    const hyF = -kb.whiteLen * 0.5 - 0.003;
+    const hyR =  kb.whiteLen * 0.5 + 0.003;
+    // Clockwise hole inside CCW outer shape
+    hole.moveTo(hxL, hyF);
+    hole.lineTo(hxL, hyR);
+    hole.lineTo(hxR, hyR);
+    hole.lineTo(hxR, hyF);
+    hole.closePath();
+    sh.holes.push(hole);
+  }
+
+  return {
+    shape: sh,
+    bounds: { xL, xR, yFront, yRear, halfKB, panelDepth }
+  };
+}
+
+// Build Replaceable Edge-Blade Accent Guard along front/tail spear
+function buildEdgeBladeShape(st, bounds) {
+  const { xL, xR, yFront, yRear } = bounds;
+  const hornScale = st.hornSweepPct / 100;
+  const bladeW = 0.024;
+  const sh = new THREE.Shape();
+
+  if (st.bodyStyle === 'cyberBlade' || st.bodyStyle === 'axStage') {
+    const tailTipX = xR + (st.bodyStyle === 'axStage' ? 0.125 : 0.115) * (0.62 + 0.5 * hornScale);
+    sh.moveTo(xL + 0.08, yFront - 0.011);
+    sh.lineTo(xR - 0.02, yFront - 0.016);
+    sh.lineTo(tailTipX + 0.014, yFront + 0.034);
+    sh.lineTo(xR + 0.048, yRear - 0.010);
+    sh.lineTo(xR + 0.024, yRear - 0.014);
+    sh.lineTo(tailTipX - 0.016, yFront + 0.030);
+    sh.lineTo(xR - 0.026, yFront + bladeW - 0.012);
+    sh.lineTo(xL + 0.09, yFront + bladeW - 0.009);
+    sh.closePath();
+  } else {
+    sh.moveTo(xL + 0.02, yFront - 0.010);
+    sh.lineTo(xR + 0.015, yFront - 0.010);
+    sh.lineTo(xR + 0.036, yFront + 0.035);
+    sh.lineTo(xR + 0.016, yFront + 0.038);
+    sh.lineTo(xR + 0.002, yFront + 0.010);
+    sh.lineTo(xL + 0.02, yFront + 0.010);
+    sh.closePath();
+  }
+  return sh;
+}
+
+function extrudePlanarXZ(shape, heightY, bevel = 0.004) {
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: heightY,
+    bevelEnabled: bevel > 0,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 24
+  });
+  // Map (X_2d -> +X, Y_2d -> -Z, Z_extrude -> +Y) with det = +1
+  geo.rotateX(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Sculpted White Key Geometry (Rear pivot at Z = 0, extending toward +Z = +whiteLen)
+function buildWhiteKeyGeometry(w, len, thick) {
+  // Side profile in (x_2d = Z forward toward front lip, y_2d = Y up)
+  const sh = new THREE.Shape();
+  sh.moveTo(0, 0);
+  sh.lineTo(len, 0);
+  sh.lineTo(len, thick * 0.78);
+  sh.lineTo(len - 0.004, thick);
+  sh.lineTo(0, thick);
+  sh.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: w,
+    bevelEnabled: true,
+    bevelThickness: 0.0008,
+    bevelSize: 0.0008,
+    bevelSegments: 1
+  });
+  geo.translate(0, 0, -w * 0.5);
+  geo.rotateY(-Math.PI / 2); // X_2d -> +Z, Y_2d -> +Y, depth -> -X..+X (det = +1)
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Sculpted Tapered Black Accidental Key Geometry (Rear pivot at Z = 0, sloped nose at +blackLen)
+function buildBlackKeyGeometry(w, len, h) {
+  const sh = new THREE.Shape();
+  sh.moveTo(0, 0);
+  sh.lineTo(len, 0);
+  sh.lineTo(len - 0.007, h);
+  sh.lineTo(0, h);
+  sh.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: w * 0.92,
+    bevelEnabled: true,
+    bevelThickness: 0.001,
+    bevelSize: 0.0009,
+    bevelSegments: 2
+  });
+  geo.translate(0, 0, -(w * 0.92) * 0.5);
+  geo.rotateY(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Knurled Schaller-Style Strap-Lock Pin
+function buildStrapPinMesh(mat) {
+  const pts = [
+    new THREE.Vector2(0.000, 0.000),
+    new THREE.Vector2(0.006, 0.000),
+    new THREE.Vector2(0.006, 0.005),
+    new THREE.Vector2(0.004, 0.006),
+    new THREE.Vector2(0.004, 0.012),
+    new THREE.Vector2(0.0085, 0.014),
+    new THREE.Vector2(0.0085, 0.017),
+    new THREE.Vector2(0.000, 0.017)
+  ];
+  const geo = new THREE.LatheGeometry(pts, 18);
+  return new THREE.Mesh(geo, mat);
+}
+
+
+const PRESETS = {
+  cyberBlade: {
+    name: 'Gemmai ∞ Cyber-Blade',
+    patchName: '01: KINTSUGI SUPERSAW',
+    waveMode: 'supersaw',
+    bodyStyle: 'cyberBlade',
+    finishTheme: 'kintsugiCarbon',
+    keyCount: 37,
+    keyScale: 'full',
+    neckLengthMm: 360,
+    neckCantDeg: 9,
+    hornSweepPct: 82,
+    panelWidthMm: 96,
+    padCount: 4,
+    explodeM: 0.00,
+    stageTiltDeg: 18,
+    showStrap: true,
+    showVrmIk: false,
+    cutoffHz: 3800,
+    resonanceQ: 3.4,
+    drivePct: 28,
+    chorusPct: 48,
+    modWheelPct: 15
+  },
+  axStage: {
+    name: 'AX-Pro Stage Blade',
+    patchName: '02: CRIMSON LEAD SAW',
+    waveMode: 'supersaw',
+    bodyStyle: 'axStage',
+    finishTheme: 'crimsonMetallic',
+    keyCount: 49,
+    keyScale: 'full',
+    neckLengthMm: 395,
+    neckCantDeg: 7,
+    hornSweepPct: 88,
+    panelWidthMm: 94,
+    padCount: 4,
+    explodeM: 0.00,
+    stageTiltDeg: 16,
+    showStrap: true,
+    showVrmIk: false,
+    cutoffHz: 4400,
+    resonanceQ: 2.8,
+    drivePct: 35,
+    chorusPct: 40,
+    modWheelPct: 12
+  },
+  retroWedge: {
+    name: '1987 SHS Retro Wedge',
+    patchName: '03: 1987 FM SYNTH BRASS',
+    waveMode: 'fmBrass',
+    bodyStyle: 'retroWedge',
+    finishTheme: 'retroTeal',
+    keyCount: 32,
+    keyScale: 'mini',
+    neckLengthMm: 300,
+    neckCantDeg: 3,
+    hornSweepPct: 35,
+    panelWidthMm: 88,
+    padCount: 4,
+    explodeM: 0.00,
+    stageTiltDeg: 14,
+    showStrap: true,
+    showVrmIk: false,
+    cutoffHz: 2900,
+    resonanceQ: 4.1,
+    drivePct: 14,
+    chorusPct: 65,
+    modWheelPct: 22
+  },
+  vortexTail: {
+    name: 'Vortex Split-Tail',
+    patchName: '04: VORTEX PWM SUB-BASS',
+    waveMode: 'cyberBass',
+    bodyStyle: 'vortexTail',
+    finishTheme: 'titaniumWalnut',
+    keyCount: 37,
+    keyScale: 'full',
+    neckLengthMm: 335,
+    neckCantDeg: 11,
+    hornSweepPct: 74,
+    panelWidthMm: 102,
+    padCount: 8,
+    explodeM: 0.00,
+    stageTiltDeg: 18,
+    showStrap: false,
+    showVrmIk: true,
+    cutoffHz: 2200,
+    resonanceQ: 5.2,
+    drivePct: 52,
+    chorusPct: 32,
+    modWheelPct: 18
+  }
+};
+
+// 4 Hardware Rotary Pot Definitions (270-degree sweep: 7:30 clockwise to 4:30)
+const KNOB_DEFS = [
+  {
+    index: 0,
+    key: 'cutoffHz',
+    short: 'CUTOFF',
+    label: 'FILTER CUTOFF',
+    min: 350,
+    max: 7500,
+    def: 3800,
+    log: true,
+    fmt: v => `${Math.round(v)} Hz`
+  },
+  {
+    index: 1,
+    key: 'resonanceQ',
+    short: 'RESO',
+    label: 'FILTER RESONANCE',
+    min: 0.7,
+    max: 12.0,
+    def: 3.4,
+    log: false,
+    fmt: v => `${Number(v).toFixed(1)} Q`
+  },
+  {
+    index: 2,
+    key: 'drivePct',
+    short: 'DRIVE',
+    label: 'TUBE OVERDRIVE',
+    min: 0,
+    max: 100,
+    def: 28,
+    log: false,
+    fmt: v => `${Math.round(v)}%`
+  },
+  {
+    index: 3,
+    key: 'chorusPct',
+    short: 'CHORUS',
+    label: 'STEREO CHORUS',
+    min: 0,
+    max: 100,
+    def: 48,
+    log: false,
+    fmt: v => `${Math.round(v)}%`
+  }
+];
+
+function knobValToNorm(ki, val) {
+  const d = KNOB_DEFS[ki];
+  const clamped = THREE.MathUtils.clamp(val, d.min, d.max);
+  if (d.log) {
+    return Math.log(clamped / d.min) / Math.log(d.max / d.min);
+  }
+  return (clamped - d.min) / (d.max - d.min);
+}
+
+function knobNormToVal(ki, norm) {
+  const d = KNOB_DEFS[ki];
+  const t = THREE.MathUtils.clamp(norm, 0, 1);
+  if (d.log) {
+    return Math.round(d.min * Math.pow(d.max / d.min, t));
+  }
+  const raw = d.min + t * (d.max - d.min);
+  return d.key === 'resonanceQ' ? Number(raw.toFixed(1)) : Math.round(raw);
+}
+
+const state = { ...PRESETS.cyberBlade };
+let activePresetKey = 'cyberBlade';
+let activeTab = 'ergonomics';
+let wireframeOn = false;
+let turntableOn = false;
+let vrStagePreviewOn = false;
+let selectedPartTitle = '';
+
+const synth = new KeytarSynthEngine();
+const activeNotes = new Set();
+const keyPivotMap = new Map();
+let ribbonCursorMesh = null;
+let edgeBladeMatRef = null;
+let modWheelMeshRef = null;
+let knobWidgets = []; // { index, rotGroup, leds: Mesh[], norm }
+let padMeshes = [];
+let vrmAnchorsSnapshot = {};
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(showToast._tid);
+  showToast._tid = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function showKnobHud(x, y, text) {
+  const hud = document.getElementById('knobDialHud');
+  if (!hud) return;
+  hud.textContent = text;
+  hud.style.left = `${x}px`;
+  hud.style.top = `${y}px`;
+  hud.classList.add('show');
+  clearTimeout(showKnobHud._tid);
+  showKnobHud._tid = setTimeout(() => hud.classList.remove('show'), 950);
+}
+
+async function probeWebGPUSupport() {
+  if (!navigator.gpu) return false;
+  try {
+    const adapter = await Promise.race([
+      navigator.gpu.requestAdapter(),
+      new Promise(res => setTimeout(() => res(null), 1200))
+    ]);
+    if (!adapter) return false;
+    const dev = await Promise.race([
+      adapter.requestDevice(),
+      new Promise(res => setTimeout(() => res(null), 1200))
+    ]);
+    if (!dev) return false;
+    dev.destroy();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function probeImmersiveVRSupport() {
+  if (!navigator.xr || !navigator.xr.isSessionSupported) return false;
+  try {
+    return await Promise.race([
+      navigator.xr.isSessionSupported('immersive-vr'),
+      new Promise(res => setTimeout(() => res(false), 600))
+    ]);
+  } catch (_) {
+    return false;
+  }
+}
+
+const canvasHost = document.getElementById('canvasHost');
+const [webgpuOk, xrVrSupported] = await Promise.all([
+  probeWebGPUSupport(),
+  probeImmersiveVRSupport()
+]);
+
+// OpenXR / SteamVR / Quest compatibility: use WebGL2 XRWebGLLayer when immersive-vr is present without XRGPUBinding
+const forceWebGLForXR = Boolean(xrVrSupported && typeof window.XRGPUBinding === 'undefined');
+const useWebGLBackend = forceWebGLForXR || !webgpuOk;
+
+const renderer = new THREE.WebGPURenderer({ antialias: true, forceWebGL: useWebGLBackend });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(canvasHost.clientWidth || 960, canvasHost.clientHeight || 640);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.xr.enabled = true;
+if (renderer.xr.setReferenceSpaceType) {
+  renderer.xr.setReferenceSpaceType('local-floor');
+}
+canvasHost.appendChild(renderer.domElement);
+await renderer.init();
+
+const backendEl = document.getElementById('backendBadge');
+if (!useWebGLBackend) {
+  backendEl.textContent = xrVrSupported ? 'WebGPU XR r187' : 'WebGPU r187';
+  backendEl.className = 'backend-badge';
+} else {
+  backendEl.textContent = xrVrSupported ? 'OpenXR WebGL2' : 'WebGL2 r187';
+  backendEl.className = 'backend-badge fallback';
+}
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060a13);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = envTex;
+scene.environmentIntensity = 0.85;
+
+const camera = new THREE.PerspectiveCamera(
+  40,
+  (canvasHost.clientWidth || 960) / (canvasHost.clientHeight || 640),
+  0.03,
+  120
+);
+camera.position.set(0.15, 0.72, 1.18);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.target.set(-0.04, 0.06, 0.0);
+
+const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.92);
+scene.add(hemiLight);
+
+const keyLight = new THREE.DirectionalLight(0xfffbeb, 2.4);
+keyLight.position.set(1.6, 2.6, 2.0);
+scene.add(keyLight);
+
+const cyanRim = new THREE.DirectionalLight(0x38bdf8, 1.15);
+cyanRim.position.set(-2.2, 1.4, -1.6);
+scene.add(cyanRim);
+
+const goldFill = new THREE.DirectionalLight(0xfbbf24, 0.65);
+goldFill.position.set(1.4, -1.0, 1.5);
+scene.add(goldFill);
+
+const studioGrid = new THREE.GridHelper(6, 48, 0x1e3a5f, 0x0d1829);
+studioGrid.position.y = -0.26;
+scene.add(studioGrid);
+
+// PBR Bank & Live 3D OLED Display Texture
+const pbr = buildKeytarPBRBank();
+const tex = {
+  cfAlb: makeTex(pbr.cfAlb, true, 5, 5),
+  cfNrm: makeTex(pbr.cfNrm, false, 5, 5),
+  pcbAlb: makeTex(pbr.pcbAlb, true, 2, 1),
+  stAlb: makeTex(pbr.stAlb, true, 6, 1),
+  stNrm: makeTex(pbr.stNrm, false, 6, 1),
+  npAlb: makeTex(pbr.npAlb, true, 1, 1)
+};
+
+const oled3dCanvas = document.createElement('canvas');
+oled3dCanvas.width = 256;
+oled3dCanvas.height = 128;
+const oled3dTex = new THREE.CanvasTexture(oled3dCanvas);
+oled3dTex.colorSpace = THREE.SRGBColorSpace;
+
+// Stage Rig Container (allows mounting at 1.04m waist playing height in VR / VR Stage Preview, or (0,0,0) in CAD Studio)
+const stageRigGroup = new THREE.Group();
+stageRigGroup.name = 'KEYTARCAD_StageRig';
+scene.add(stageRigGroup);
+
+const assetRoot = new THREE.Group();
+assetRoot.name = 'KEYTARCAD_Instrument';
+stageRigGroup.add(assetRoot);
+
+const contextRoot = new THREE.Group();
+contextRoot.name = 'KEYTARCAD_Context';
+stageRigGroup.add(contextRoot);
+
+// ============================================================================
+// OPENXR / STEAMVR / QUEST DUAL 6-DOF CONTROLLERS + FINGERTIP POKE + LASER RAY
+// ============================================================================
+const hiddenNativeVrBtn = VRButton.createButton(renderer);
+hiddenNativeVrBtn.style.display = 'none';
+document.body.appendChild(hiddenNativeVrBtn);
+
+const xrControllerModelFactory = new XRControllerModelFactory();
+const xrControllers = [];
+const xrTempMatrix = new THREE.Matrix4();
+const xrRaycaster = new THREE.Raycaster();
+let xrGrabState = null; // { controller, startCtrlInv, startRigMatrix }
+
+function createXRControllerRig(idx) {
+  const ctrl = renderer.xr.getController(idx);
+  scene.add(ctrl);
+
+  // Cyan Laser Pointer Ray + Hit Reticle Dot
+  const rayGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, -1.6)
+  ]);
+  const rayMat = new THREE.LineBasicMaterial({ color: idx === 0 ? 0x38bdf8 : 0xf59e0b, transparent: true, opacity: 0.78 });
+  const rayLine = new THREE.Line(rayGeo, rayMat);
+  rayLine.visible = false;
+  ctrl.add(rayLine);
+
+  // Tactile Fingertip Poke Collider Sphere (for direct physical VR key & pad playing!)
+  const tipSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.013, 14, 14),
+    new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x00f0ff : 0xfbbf24 })
+  );
+  tipSphere.position.set(0, 0, -0.045);
+  tipSphere.visible = false;
+  ctrl.add(tipSphere);
+
+  const grip = renderer.xr.getControllerGrip(idx);
+  grip.add(xrControllerModelFactory.createControllerModel(grip));
+  scene.add(grip);
+
+  const slot = {
+    index: idx,
+    ctrl,
+    grip,
+    rayLine,
+    tipSphere,
+    triggerHeldMidi: null,
+    triggerHeldChord: null,
+    triggerKnobIndex: null,
+    knobStartNorm: 0,
+    knobStartY: 0,
+    knobStartRoll: 0,
+    triggerRibbonObj: null,
+    pokeHeldMidi: null
+  };
+
+  ctrl.addEventListener('connected', () => {
+    rayLine.visible = true;
+    tipSphere.visible = true;
+  });
+  ctrl.addEventListener('disconnected', () => {
+    rayLine.visible = false;
+    tipSphere.visible = false;
+  });
+
+  ctrl.addEventListener('selectstart', () => onXRSelectStart(slot));
+  ctrl.addEventListener('selectend', () => onXRSelectEnd(slot));
+  ctrl.addEventListener('squeezestart', () => onXRSqueezeStart(slot));
+  ctrl.addEventListener('squeezeend', () => onXRSqueezeEnd(slot));
+
+  xrControllers.push(slot);
+}
+createXRControllerRig(0);
+createXRControllerRig(1);
+
+function applyVRStageTransform(enableVRPose) {
+  if (enableVRPose) {
+    // 1:1 Human performance height (1.03m waist/strap level, 0.48m in front of HMD, angled toward player)
+    stageRigGroup.position.set(0.0, 1.03, -0.48);
+    stageRigGroup.rotation.set(THREE.MathUtils.degToRad(14), 0, 0);
+    studioGrid.position.y = 0.0;
+  } else {
+    stageRigGroup.position.set(0, 0, 0);
+    stageRigGroup.rotation.set(0, 0, 0);
+    studioGrid.position.y = -0.26;
+  }
+}
+
+renderer.xr.addEventListener('sessionstart', () => {
+  applyVRStageTransform(true);
+  const vrBtn = document.getElementById('btnEnterVR');
+  if (vrBtn) {
+    vrBtn.textContent = '🥽 Exit VR';
+    vrBtn.classList.add('active');
+  }
+  showToast('OpenXR / SteamVR Active: Poke keys, trigger-twist knobs, or grip-move keytar');
+});
+
+renderer.xr.addEventListener('sessionend', () => {
+  xrGrabState = null;
+  vrStagePreviewOn = false;
+  applyVRStageTransform(false);
+  const vrBtn = document.getElementById('btnEnterVR');
+  if (vrBtn) {
+    vrBtn.textContent = xrVrSupported ? '🥽 Enter VR' : '🥽 VR Stage';
+    vrBtn.classList.remove('active');
+  }
+  setCameraView('hero');
+});
+
+let interactivePickables = [];
+let lastTriangleCount = 0;
+let lastOverallLengthMm = 1120;
+let lastKeybedLayout = null;
+
+function clearGroup(grp) {
+  while (grp.children.length > 0) {
+    const ch = grp.children.pop();
+    clearGroup(ch);
+    if (ch.geometry) ch.geometry.dispose();
+    if (ch.material) {
+      if (Array.isArray(ch.material)) ch.material.forEach(m => { if (m.map !== oled3dTex) m.dispose(); });
+      else if (ch.material.map !== oled3dTex) m.dispose();
+    }
+  }
+}
+
+function getFinishPalette(theme) {
+  if (theme === 'crimsonMetallic') {
+    return {
+      shellOpts: { color: 0xb91c1c, roughness: 0.24, metalness: 0.62 },
+      bladeOpts: { color: 0xe2e8f0, emissive: 0xf59e0b, emissiveIntensity: 0.18, roughness: 0.22, metalness: 0.88 },
+      cheekColor: 0x111827,
+      neckColor: 0x18181b,
+      accentHex: 0xf59e0b
+    };
+  }
+  if (theme === 'retroTeal') {
+    return {
+      shellOpts: { color: 0x0d9488, roughness: 0.36, metalness: 0.18 },
+      bladeOpts: { color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 0.42, roughness: 0.30, metalness: 0.25 },
+      cheekColor: 0x0f172a,
+      neckColor: 0x0f766e,
+      accentHex: 0xf43f5e
+    };
+  }
+  if (theme === 'titaniumWalnut') {
+    return {
+      shellOpts: { color: 0x64748b, roughness: 0.30, metalness: 0.78 },
+      bladeOpts: { color: 0xd97706, emissive: 0xf59e0b, emissiveIntensity: 0.25, roughness: 0.32, metalness: 0.70 },
+      cheekColor: 0x5c3a21,
+      neckColor: 0x334155,
+      accentHex: 0x38bdf8
+    };
+  }
+  return {
+    shellOpts: {
+      map: tex.cfAlb,
+      normalMap: tex.cfNrm,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.32,
+      metalness: 0.38
+    },
+    bladeOpts: {
+      color: 0x0095ff,
+      emissive: 0x0095ff,
+      emissiveIntensity: 0.75,
+      roughness: 0.18,
+      metalness: 0.45
+    },
+    cheekColor: 0x0f172a,
+    neckColor: 0x111827,
+    accentHex: 0x0095ff
+  };
+}
+
+function tagPart(mesh, partType, partTitle, extra = {}) {
+  mesh.userData.interactiveType = partType;
+  mesh.userData.partTitle = partTitle;
+  Object.assign(mesh.userData, extra);
+  interactivePickables.push(mesh);
+}
+
+// Sync 3D Rotary Knob Angle (-135°..+135°) + 11-Segment 270° LED Arc Collar + Audio Synth
+function syncSingleKnobVisualAndAudio(ki, newNorm, syncSidebar = false) {
+  const t = THREE.MathUtils.clamp(newNorm, 0, 1);
+  const def = KNOB_DEFS[ki];
+  const val = knobNormToVal(ki, t);
+  state[def.key] = val;
+
+  if (ki === 0 || ki === 1) synth.setFilter(state.cutoffHz, state.resonanceQ);
+  else if (ki === 2) synth.setDrive(state.drivePct);
+  else if (ki === 3) synth.setChorus(state.chorusPct);
+
+  const w = knobWidgets[ki];
+  if (w) {
+    w.norm = t;
+    // +135 deg (7:30 min) -> 0 deg (12:00 mid) -> -135 deg (4:30 max)
+    w.rotGroup.rotation.y = THREE.MathUtils.degToRad(135 - t * 270);
+    const litCount = Math.round(t * (w.leds.length - 1));
+    w.leds.forEach((led, idx) => {
+      const on = idx <= litCount && (t > 0.01 || idx === 0);
+      led.material.color.setHex(on ? (ki < 2 ? 0x38bdf8 : 0xfbbf24) : 0x1e293b);
+      led.material.emissive.setHex(on ? (ki < 2 ? 0x0095ff : 0xd97706) : 0x000000);
+      led.material.emissiveIntensity = on ? 1.15 : 0.0;
+    });
+  }
+
+  if (syncSidebar && activeTab === 'synth') {
+    const inp = document.querySelector(`input[data-ctrl-key="${def.key}"]`);
+    const vSpan = document.querySelector(`span[data-val-key="${def.key}"]`);
+    if (inp) inp.value = String(val);
+    if (vSpan) vSpan.textContent = def.fmt(val);
+  }
+  drawDualOledDisplays();
+  return { val, formatted: def.fmt(val), pct: Math.round(t * 100) };
+}
+
+function syncModWheelVisualAndAudio(modPct, syncSidebar = false) {
+  const clamped = Math.round(THREE.MathUtils.clamp(modPct, 0, 100));
+  state.modWheelPct = clamped;
+  synth.setModWheel(clamped);
+  if (modWheelMeshRef) {
+    modWheelMeshRef.rotation.z = THREE.MathUtils.degToRad(-38 + (clamped / 100) * 76);
+  }
+  if (syncSidebar && activeTab === 'synth') {
+    const inp = document.querySelector('input[data-ctrl-key="modWheelPct"]');
+    const vSpan = document.querySelector('span[data-val-key="modWheelPct"]');
+    if (inp) inp.value = String(clamped);
+    if (vSpan) vSpan.textContent = `${clamped}%`;
+  }
+  drawDualOledDisplays();
+  return clamped;
+}
+
+function rebuildKeytarAssembly() {
+  clearGroup(assetRoot);
+  clearGroup(contextRoot);
+  interactivePickables = [];
+  keyPivotMap.clear();
+  knobWidgets = [];
+  padMeshes = [];
+  ribbonCursorMesh = null;
+  modWheelMeshRef = null;
+
+  const st = state;
+  synth.waveMode = st.waveMode;
+  synth.setFilter(st.cutoffHz, st.resonanceQ);
+  synth.setDrive(st.drivePct);
+  synth.setChorus(st.chorusPct);
+  synth.setModWheel(st.modWheelPct);
+
+  const kb = computeKeybedLayout(st.keyCount, st.keyScale);
+  lastKeybedLayout = kb;
+  const pal = getFinishPalette(st.finishTheme);
+  const exp = st.explodeM;
+
+  const tiltPivot = new THREE.Group();
+  tiltPivot.rotation.x = THREE.MathUtils.degToRad(st.stageTiltDeg);
+  assetRoot.add(tiltPivot);
+
+  const { shape: topBezelShape, bounds } = buildBodyContourShape(st, kb, true);
+  const { shape: solidTubShape } = buildBodyContourShape(st, kb, false);
+  const { xL, xR, yFront, yRear, halfKB, panelDepth } = bounds;
+
+  const zFront = -yFront;
+  const zRear  = -yRear;
+
+  // =========================================================================
+  // TIER 1 (BOTTOM): RIBBED MONOCOQUE CHASSIS TUB, BRASS BOSSES & NECKPLATE
+  // =========================================================================
+  const tubGroup = new THREE.Group();
+  tubGroup.name = 'Tier1_Lower_Monocoque_Chassis';
+  tubGroup.position.y = -exp * 1.45;
+  tiltPivot.add(tubGroup);
+
+  const tubMat = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.62,
+    metalness: 0.22,
+    wireframe: wireframeOn
+  });
+  const tubGeo = extrudePlanarXZ(solidTubShape, 0.022, 0.004);
+  const tubMesh = new THREE.Mesh(tubGeo, tubMat);
+  tubGroup.add(tubMesh);
+  tagPart(tubMesh, 'part', 'Tier 1 • Injection-Molded Lower Monocoque Chassis Tub (ABS/PC Blend)');
+
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.2, wireframe: wireframeOn });
+  for (let rx = -halfKB; rx <= halfKB; rx += 0.095) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.011, kb.whiteLen + 0.05), ribMat);
+    rib.position.set(rx, 0.026, -0.01);
+    tubGroup.add(rib);
+  }
+  const longRib = new THREE.Mesh(new THREE.BoxGeometry(kb.bedSpanX + 0.08, 0.011, 0.004), ribMat);
+  longRib.position.set(0, 0.026, -0.02);
+  tubGroup.add(longRib);
+
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.28, metalness: 0.88, wireframe: wireframeOn });
+  const bossGeo = new THREE.CylinderGeometry(0.0055, 0.006, 0.016, 14);
+  const bossCoords = [
+    [-halfKB - 0.035, zFront - 0.02], [0, zFront - 0.016], [halfKB + 0.04, zFront - 0.02],
+    [-halfKB - 0.035, zRear + 0.025], [-halfKB * 0.35, zRear + 0.025],
+    [halfKB * 0.35, zRear + 0.025],   [halfKB + 0.045, zRear + 0.025], [halfKB + 0.06, 0]
+  ];
+  for (const [bx, bz] of bossCoords) {
+    const bMesh = new THREE.Mesh(bossGeo, brassMat);
+    bMesh.position.set(bx, 0.026, bz);
+    tubGroup.add(bMesh);
+    tagPart(bMesh, 'part', 'Tier 1 • Knurled Brass M3 Heat-Set Threaded Boss Insert');
+  }
+
+  const plateMat = new THREE.MeshStandardMaterial({
+    map: tex.npAlb,
+    roughness: 0.32,
+    metalness: 0.85,
+    wireframe: wireframeOn
+  });
+  const neckPlate = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.004, 0.054), plateMat);
+  neckPlate.position.set(xL + 0.028, -0.003, -0.012);
+  tubGroup.add(neckPlate);
+  tagPart(neckPlate, 'part', '∞ MERAKI Custom-Shop 4-Bolt Engraved Steel Neck-Joint Plate');
+
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.92, wireframe: wireframeOn });
+  const hornStrapPos = new THREE.Vector3(
+    st.bodyStyle === 'retroWedge' ? xL - 0.022 : xL - 0.068 * (0.55 + 0.5 * (st.hornSweepPct / 100)),
+    0.020,
+    zRear - 0.032
+  );
+  const tailStrapPos = new THREE.Vector3(
+    xR + (st.bodyStyle === 'retroWedge' ? 0.030 : 0.095),
+    0.020,
+    -0.010
+  );
+
+  const pinLeft = buildStrapPinMesh(chromeMat);
+  pinLeft.rotation.z = Math.PI / 2;
+  pinLeft.position.copy(hornStrapPos);
+  tubGroup.add(pinLeft);
+  tagPart(pinLeft, 'part', 'Schaller-Style Knurled Quick-Release Strap-Lock Pin (Neck Horn)');
+
+  const pinRight = buildStrapPinMesh(chromeMat);
+  pinRight.rotation.z = -Math.PI / 2;
+  pinRight.position.copy(tailStrapPos);
+  tubGroup.add(pinRight);
+  tagPart(pinRight, 'part', 'Schaller-Style Knurled Quick-Release Strap-Lock Pin (Tail Fin)');
+
+  // =========================================================================
+  // TIER 2: INTERNAL SYNTH VOICE DSP MOTHERBOARD, 18650 BATTERY & I/O JACKS
+  // =========================================================================
+  const pcbGroup = new THREE.Group();
+  pcbGroup.name = 'Tier2_Internal_DSP_Electronics';
+  pcbGroup.position.y = -exp * 0.42;
+  tiltPivot.add(pcbGroup);
+
+  const pcbMat = new THREE.MeshStandardMaterial({
+    map: tex.pcbAlb,
+    roughness: 0.42,
+    metalness: 0.32,
+    wireframe: wireframeOn
+  });
+  const mainPcbW = Math.min(kb.bedSpanX * 0.72, 0.44);
+  const mainPcbZ = zRear + panelDepth * 0.52;
+  const mainPcb = new THREE.Mesh(new THREE.BoxGeometry(mainPcbW, 0.0024, 0.064), pcbMat);
+  mainPcb.position.set(-0.02, 0.026, mainPcbZ);
+  pcbGroup.add(mainPcb);
+  tagPart(mainPcb, 'part', 'Tier 2 • ∞ MERAKI Wave-DSP 32-Bit Polyphonic Synth Voice & DAC Motherboard');
+
+  const icMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.15, wireframe: wireframeOn });
+  const dspChip = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.0035, 0.026), icMat);
+  dspChip.position.set(-0.04, 0.029, mainPcbZ);
+  pcbGroup.add(dspChip);
+  tagPart(dspChip, 'part', 'Tier 2 • ARM Cortex-M7 / FPGA Real-Time SuperSaw & FM Synth DSP Core');
+
+  for (let ci = 0; ci < 5; ci++) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.011, 12), chromeMat);
+    cap.position.set(0.03 + ci * 0.018, 0.032, mainPcbZ - 0.014);
+    pcbGroup.add(cap);
+  }
+  const toroid = new THREE.Mesh(
+    new THREE.TorusGeometry(0.009, 0.0035, 10, 20),
+    new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.32, metalness: 0.82, wireframe: wireframeOn })
+  );
+  toroid.rotation.x = Math.PI / 2;
+  toroid.position.set(-0.11, 0.031, mainPcbZ + 0.008);
+  pcbGroup.add(toroid);
+
+  const ffcMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.38, metalness: 0.45, wireframe: wireframeOn });
+  const ffc = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.001, 0.055), ffcMat);
+  ffc.position.set(0.02, 0.028, mainPcbZ + 0.048);
+  pcbGroup.add(ffc);
+
+  const batSled = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.016, 0.072), ribMat);
+  const batX = halfKB + 0.032;
+  batSled.position.set(batX, 0.027, -0.015);
+  pcbGroup.add(batSled);
+  const cellMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.30, metalness: 0.45, wireframe: wireframeOn });
+  const cellGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.065, 16);
+  cellGeo.rotateX(Math.PI / 2);
+  for (let bi = 0; bi < 4; bi++) {
+    const cell = new THREE.Mesh(cellGeo, cellMat);
+    cell.position.set(batX - 0.027 + bi * 0.018, 0.031, -0.015);
+    pcbGroup.add(cell);
+    tagPart(cell, 'part', 'Tier 2 • 4×18650 Li-Ion Rechargeable Stage Battery Pack (14.8V • 3500mAh)');
+  }
+
+  const jackPlate = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.018, 0.006), ribMat);
+  jackPlate.position.set(-halfKB * 0.45, 0.028, zRear + 0.004);
+  pcbGroup.add(jackPlate);
+  const jackBarrelGeo = new THREE.CylinderGeometry(0.0055, 0.0055, 0.012, 14);
+  jackBarrelGeo.rotateX(Math.PI / 2);
+  for (const jx of [-0.036, -0.012, 0.016]) {
+    const jk = new THREE.Mesh(jackBarrelGeo, chromeMat);
+    jk.position.set(-halfKB * 0.45 + jx, 0.028, zRear - 0.001);
+    pcbGroup.add(jk);
+    tagPart(jk, 'part', 'Tier 2 • Balanced 1/4" TRS Stereo Audio & 5-Pin DIN MIDI Output Assembly');
+  }
+
+  // =========================================================================
+  // TIER 3: FULCRUM KEYBED CHASSIS, SILICONE VELOCITY STRIP & ARTICULATED KEYS
+  // =========================================================================
+  const keybedGroup = new THREE.Group();
+  keybedGroup.name = 'Tier3_Fulcrum_Keybed_Action';
+  keybedGroup.position.y = exp * 0.68;
+  tiltPivot.add(keybedGroup);
+
+  const aluMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.78, wireframe: wireframeOn });
+  const subFrame = new THREE.Mesh(new THREE.BoxGeometry(kb.bedSpanX + 0.012, 0.0035, kb.whiteLen - 0.006), aluMat);
+  subFrame.position.set(0, 0.028, 0);
+  keybedGroup.add(subFrame);
+  tagPart(subFrame, 'part', 'Tier 3 • Extruded Aluminum Keybed Sub-Frame & Fulcrum Comb Rail');
+
+  const keyMatrixPcb = new THREE.Mesh(new THREE.BoxGeometry(kb.bedSpanX - 0.004, 0.002, 0.042), pcbMat);
+  keyMatrixPcb.position.set(0, 0.031, -0.012);
+  keybedGroup.add(keyMatrixPcb);
+  tagPart(keyMatrixPcb, 'part', 'Tier 3 • Dual-Bus Velocity Key-Matrix Scanner PCB (Sub-Millisecond Scan)');
+
+  const domeGeo = new THREE.SphereGeometry(0.0045, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  const domeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, metalness: 0.05, wireframe: wireframeOn });
+  const domeInst = new THREE.InstancedMesh(domeGeo, domeMat, kb.keys.length);
+  const dummy = new THREE.Object3D();
+  kb.keys.forEach((k, idx) => {
+    dummy.position.set(k.xCentered, 0.032, -0.012);
+    dummy.updateMatrix();
+    domeInst.setMatrixAt(idx, dummy.matrix);
+  });
+  domeInst.instanceMatrix.needsUpdate = true;
+  keybedGroup.add(domeInst);
+  tagPart(domeInst, 'part', 'Tier 3 • Conductive Carbon-Pill Silicone Velocity Contact Bubble Strip');
+
+  const feltStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(kb.bedSpanX, 0.0025, 0.006),
+    new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.95 })
+  );
+  feltStrip.position.set(0, 0.0535, -kb.whiteLen * 0.5 + 0.004);
+  keybedGroup.add(feltStrip);
+
+  const whiteGeo = buildWhiteKeyGeometry(kb.whiteWidth, kb.whiteLen, kb.whiteThick);
+  const blackGeo = buildBlackKeyGeometry(kb.blackWidth, kb.blackLen, kb.blackHeight);
+
+  const whiteKeyMatBase = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.22,
+    metalness: 0.04,
+    wireframe: wireframeOn
+  });
+  const blackKeyMatBase = new THREE.MeshStandardMaterial({
+    color: 0x111827,
+    roughness: 0.30,
+    metalness: 0.12,
+    wireframe: wireframeOn
+  });
+
+  const zFulcrum = -kb.whiteLen * 0.5;
+  for (const k of kb.keys) {
+    const pivot = new THREE.Group();
+    if (k.isWhite) {
+      pivot.position.set(k.xCentered, 0.035, zFulcrum);
+      const km = new THREE.Mesh(whiteGeo, whiteKeyMatBase.clone());
+      pivot.add(km);
+      tagPart(km, 'key', `Key ${k.name} (MIDI ${k.midi} • Fulcrum Lever)`, { midi: k.midi, noteName: k.name });
+      keyPivotMap.set(k.midi, { pivot, mesh: km, isWhite: true });
+    } else {
+      pivot.position.set(k.xCentered, 0.035 + kb.whiteThick - 0.001, zFulcrum);
+      const km = new THREE.Mesh(blackGeo, blackKeyMatBase.clone());
+      pivot.add(km);
+      tagPart(km, 'key', `Sharp/Flat Key ${k.name} (MIDI ${k.midi} • Tapered Accidental)`, { midi: k.midi, noteName: k.name });
+      keyPivotMap.set(k.midi, { pivot, mesh: km, isWhite: false });
+    }
+    keybedGroup.add(pivot);
+  }
+
+  // =========================================================================
+  // TIER 4: SCULPTED TOP BEZEL HOUSING & ANGLED LEFT-HAND PERFORMANCE NECK
+  // =========================================================================
+  const shellGroup = new THREE.Group();
+  shellGroup.name = 'Tier4_Top_Bezel_And_Neck';
+  shellGroup.position.y = exp * 1.82;
+  tiltPivot.add(shellGroup);
+
+  const topShellMat = new THREE.MeshStandardMaterial({
+    ...pal.shellOpts,
+    wireframe: wireframeOn
+  });
+  const topBezelGeo = extrudePlanarXZ(topBezelShape, 0.034, 0.0055);
+  const topBezelMesh = new THREE.Mesh(topBezelGeo, topShellMat);
+  topBezelMesh.position.y = 0.021;
+  shellGroup.add(topBezelMesh);
+  tagPart(topBezelMesh, 'part', `Tier 4 • Sculpted Upper Bezel Shell (${st.name})`);
+
+  const cheekMat = new THREE.MeshStandardMaterial({
+    color: pal.cheekColor,
+    roughness: st.finishTheme === 'titaniumWalnut' ? 0.52 : 0.35,
+    metalness: st.finishTheme === 'titaniumWalnut' ? 0.08 : 0.35,
+    wireframe: wireframeOn
+  });
+  for (const sgn of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, kb.whiteLen + 0.008), cheekMat);
+    cheek.position.set(sgn * (halfKB + 0.010), 0.052, 0);
+    shellGroup.add(cheek);
+  }
+
+  const neckPivot = new THREE.Group();
+  neckPivot.name = 'Performance_Neck_Assembly';
+  neckPivot.position.set(xL + 0.012, 0.039, -0.010);
+  neckPivot.rotation.z = -THREE.MathUtils.degToRad(st.neckCantDeg);
+  shellGroup.add(neckPivot);
+
+  const neckLen = st.neckLengthMm / 1000;
+  const neckMat = new THREE.MeshStandardMaterial({
+    color: pal.neckColor,
+    roughness: 0.36,
+    metalness: 0.32,
+    wireframe: wireframeOn
+  });
+
+  const neckBeam = new THREE.Mesh(new THREE.BoxGeometry(neckLen, 0.026, 0.058), neckMat);
+  neckBeam.position.set(-neckLen * 0.5, 0, 0);
+  neckPivot.add(neckBeam);
+  tagPart(neckBeam, 'part', `Angled Left-Hand Performance Neck (${st.neckLengthMm}mm • ${st.neckCantDeg}° Cant)`);
+
+  const hsShape = new THREE.Shape();
+  hsShape.moveTo(0, -0.030);
+  hsShape.lineTo(-0.115, -0.044);
+  hsShape.lineTo(-0.145,  0.018);
+  hsShape.lineTo(-0.085,  0.046);
+  hsShape.lineTo(0,       0.030);
+  hsShape.closePath();
+  const hsGeo = extrudePlanarXZ(hsShape, 0.024, 0.004);
+  const headstock = new THREE.Mesh(hsGeo, topShellMat);
+  headstock.position.set(-neckLen + 0.005, -0.012, 0);
+  neckPivot.add(headstock);
+  tagPart(headstock, 'part', 'Sculpted Keytar Headstock Fin & Strap Counterbalance');
+
+  const accentGlowMat = new THREE.MeshStandardMaterial({
+    color: pal.accentHex,
+    emissive: pal.accentHex,
+    emissiveIntensity: 0.85,
+    roughness: 0.2
+  });
+  const hsAccent = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.005, 0.008), accentGlowMat);
+  hsAccent.position.set(-neckLen - 0.055, 0.015, 0.022);
+  hsAccent.rotation.y = -0.22;
+  neckPivot.add(hsAccent);
+
+  // Interactive Capacitive Pitch-Bend Touch Ribbon on Neck
+  const ribLen = neckLen * 0.68;
+  const ribbonMat = new THREE.MeshStandardMaterial({
+    color: 0x090d16,
+    roughness: 0.22,
+    metalness: 0.45
+  });
+  const ribbonTrack = new THREE.Mesh(new THREE.BoxGeometry(ribLen, 0.005, 0.020), ribbonMat);
+  ribbonTrack.position.set(-neckLen * 0.48, 0.0145, 0.008);
+  neckPivot.add(ribbonTrack);
+  tagPart(ribbonTrack, 'ribbon', 'Capacitive Touch Pitch-Bend Ribbon (±12 Semitones • Drag to Bend)', {
+    neckPivot,
+    centerX: -neckLen * 0.48,
+    ribLen
+  });
+
+  ribbonCursorMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.016, 0.006, 0.016),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: pal.accentHex,
+      emissiveIntensity: 1.35,
+      roughness: 0.15
+    })
+  );
+  ribbonCursorMesh.position.set(-neckLen * 0.48, 0.016, 0.008);
+  neckPivot.add(ribbonCursorMesh);
+
+  // Smoothly Dialable Thumb Modulation Wheel + Ergonomic Invisible Hit-Cylinder
+  const modGroup = new THREE.Group();
+  modGroup.position.set(-neckLen * 0.18, 0.012, -0.022);
+  const modGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.013, 24);
+  modGeo.rotateX(Math.PI / 2);
+  modWheelMeshRef = new THREE.Mesh(modGeo, chromeMat);
+  const modNotch = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.020, 0.014), accentGlowMat);
+  modNotch.position.set(0, 0.010, 0);
+  modWheelMeshRef.add(modNotch);
+  modGroup.add(modWheelMeshRef);
+
+  const modHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
+  const modHit = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), modHitMat);
+  modGroup.add(modHit);
+  neckPivot.add(modGroup);
+  tagPart(modHit, 'modWheel', 'Thumb Modulation Wheel (Drag Up/Down or Scroll Wheel for Vibrato)');
+  tagPart(modWheelMeshRef, 'modWheel', 'Thumb Modulation Wheel (Drag Up/Down or Scroll Wheel for Vibrato)');
+
+  // 4 Neck Performance Micro-Switches (OCT-, OCT+, SUSTAIN, PORTA)
+  const swNames = ['OCTAVE -', 'OCTAVE +', 'SUSTAIN HOLD', 'PORTAMENTO'];
+  for (let si = 0; si < 4; si++) {
+    const sw = new THREE.Mesh(
+      new THREE.BoxGeometry(0.014, 0.005, 0.010),
+      new THREE.MeshStandardMaterial({
+        color: si < 2 ? 0x38bdf8 : 0xf59e0b,
+        emissive: si < 2 ? 0x0284c7 : 0xd97706,
+        emissiveIntensity: 0.55
+      })
+    );
+    sw.position.set(-neckLen * 0.26 - si * 0.022, 0.015, -0.010);
+    neckPivot.add(sw);
+    tagPart(sw, 'neckSwitch', `Neck Tactile Switch: ${swNames[si]}`, { switchIndex: si });
+  }
+
+  // =========================================================================
+  // TIER 5 (TOP): EDGE BLADE, LIVE OLED, 4 DIALABLE 270° KNOBS + LED ARCS, PADS
+  // =========================================================================
+  const deckGroup = new THREE.Group();
+  deckGroup.name = 'Tier5_Control_Deck_And_EdgeBlade';
+  deckGroup.position.y = exp * 2.72;
+  tiltPivot.add(deckGroup);
+
+  edgeBladeMatRef = new THREE.MeshStandardMaterial({
+    ...pal.bladeOpts,
+    wireframe: wireframeOn
+  });
+  const bladeShape = buildEdgeBladeShape(st, bounds);
+  const bladeGeo = extrudePlanarXZ(bladeShape, 0.014, 0.003);
+  const bladeMesh = new THREE.Mesh(bladeGeo, edgeBladeMatRef);
+  bladeMesh.position.y = 0.044;
+  deckGroup.add(bladeMesh);
+  tagPart(bladeMesh, 'part', 'Tier 5 • Interchangeable Custom Edge-Blade Optical Accent Guard');
+
+  // Live 256x128 OLED Patch & Real-Time Waveform Oscilloscope Display
+  const deckZ = zRear + panelDepth * 0.48;
+  const oledBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.098, 0.006, 0.050),
+    new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.2, metalness: 0.5 })
+  );
+  oledBezel.position.set(-0.02, 0.058, deckZ);
+  deckGroup.add(oledBezel);
+
+  const oledScreenMat = new THREE.MeshBasicMaterial({ map: oled3dTex });
+  const oledScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.088, 0.042), oledScreenMat);
+  oledScreen.rotation.x = -Math.PI / 2;
+  oledScreen.position.set(-0.02, 0.0615, deckZ);
+  deckGroup.add(oledScreen);
+  tagPart(oledScreen, 'oled', '128×64 High-Contrast OLED Patch & Live Synth Oscilloscope Display');
+
+  // 4 Smoothly Dialable Knurled Rotary Knobs (ordered left-to-right: CUTOFF, RESO, DRIVE, CHORUS)
+  const knobGeo = new THREE.CylinderGeometry(0.011, 0.013, 0.017, 28);
+  const knobCapGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.002, 24);
+  const knobBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.26, metalness: 0.88, wireframe: wireframeOn });
+  const knobHitGeo = new THREE.CylinderGeometry(0.0185, 0.0185, 0.032, 16);
+  const knobHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false });
+  const ledSegGeo = new THREE.BoxGeometry(0.0026, 0.0024, 0.0052);
+
+  for (let ki = 0; ki < 4; ki++) {
+    const def = KNOB_DEFS[ki];
+    const kAnchor = new THREE.Group();
+    // Ordered left -> right cleanly to the left of the OLED screen!
+    kAnchor.position.set(-0.225 + ki * 0.041, 0.0612, deckZ);
+    deckGroup.add(kAnchor);
+
+    // 11-segment 270° LED Arc Collar around base of knob (from 7:30 clockwise through 12:00 to 4:30)
+    const leds = [];
+    const nSegs = 11;
+    for (let sIdx = 0; sIdx < nSegs; sIdx++) {
+      const u = sIdx / (nSegs - 1);
+      const ang = THREE.MathUtils.degToRad(135 - u * 270);
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0x000000,
+        emissiveIntensity: 0.0,
+        roughness: 0.3
+      });
+      const ledMesh = new THREE.Mesh(ledSegGeo, ledMat);
+      const rCollar = 0.0165;
+      // Local -Z is 12:00; rotate around +Y by ang -> (-sin(ang), 0, -cos(ang))
+      ledMesh.position.set(-Math.sin(ang) * rCollar, 0.0005, -Math.cos(ang) * rCollar);
+      ledMesh.rotation.y = ang;
+      kAnchor.add(ledMesh);
+      leds.push(ledMesh);
+    }
+
+    // Rotating Pot Shaft Group
+    const rotGroup = new THREE.Group();
+    rotGroup.position.y = 0.0085;
+    const kCyl = new THREE.Mesh(knobGeo, knobBodyMat);
+    const kCap = new THREE.Mesh(knobCapGeo, chromeMat);
+    kCap.position.y = 0.0088;
+    // Pointer indicator bar pointing toward -Z (12 o'clock at rotation.y = 0)
+    const ptrMat = new THREE.MeshBasicMaterial({ color: ki < 2 ? 0x00f0ff : 0xfbbf24 });
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.0028, 0.0195, 0.0092), ptrMat);
+    tick.position.set(0, 0.0022, -0.0046);
+    rotGroup.add(kCyl, kCap, tick);
+    kAnchor.add(rotGroup);
+
+    // Enlarged Invisible Hit-Cylinder for effortless click-drag, wheel-scroll & VR ray grabbing
+    const hitCyl = new THREE.Mesh(knobHitGeo, knobHitMat);
+    hitCyl.position.y = 0.010;
+    kAnchor.add(hitCyl);
+
+    const kTitle = `Dialable Knob: ${def.label} (Drag Up/Down, Scroll Wheel, or Double-Click Reset)`;
+    tagPart(hitCyl, 'knob', kTitle, { knobIndex: ki });
+    tagPart(kCyl, 'knob', kTitle, { knobIndex: ki });
+
+    knobWidgets.push({ index: ki, rotGroup, leds, norm: 0.5 });
+    syncSingleKnobVisualAndAudio(ki, knobValToNorm(ki, st[def.key]), false);
+  }
+
+  syncModWheelVisualAndAudio(st.modWheelPct, false);
+
+  // RGB Silicone Velocity Chord / Trigger Pads (4 or 8)
+  const padColors = [0x0095ff, 0x10b981, 0xf59e0b, 0xf43f5e, 0xa855f7, 0x06b6d4, 0xeab308, 0xec4899];
+  const padChords = [
+    [60, 63, 67, 70],
+    [56, 60, 63, 67],
+    [53, 56, 60, 65],
+    [55, 59, 62, 67],
+    [60, 67, 72, 75],
+    [58, 62, 65, 70],
+    [51, 55, 58, 63],
+    [55, 62, 67, 71]
+  ];
+  const cols = 4;
+  const rows = st.padCount === 8 ? 2 : 1;
+  for (let pi = 0; pi < st.padCount; pi++) {
+    const c = pi % cols;
+    const r = Math.floor(pi / cols);
+    const pMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      emissive: padColors[pi],
+      emissiveIntensity: 0.48,
+      roughness: 0.45
+    });
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.007, rows === 2 ? 0.018 : 0.026), pMat);
+    pad.position.set(
+      0.068 + c * 0.030,
+      0.060,
+      deckZ + (rows === 2 ? (r - 0.5) * 0.022 : 0)
+    );
+    deckGroup.add(pad);
+    padMeshes.push({ mesh: pad, baseEmissive: 0.48 });
+    tagPart(pad, 'pad', `RGB Velocity Chord Pad #${pi + 1} (Click or VR Poke to Stab Synth Chord)`, {
+      padIndex: pi,
+      chord: padChords[pi]
+    });
+  }
+
+  // =========================================================================
+  // CONTEXT: 3D WOVEN JACQUARD SHOULDER STRAP SPLINE & .VRM AVATAR IK TARGETS
+  // =========================================================================
+  const ctPivot = new THREE.Group();
+  ctPivot.rotation.x = THREE.MathUtils.degToRad(st.stageTiltDeg);
+  contextRoot.add(ctPivot);
+
+  if (st.showStrap && exp < 0.03) {
+    const p0 = hornStrapPos.clone().add(new THREE.Vector3(0, -exp * 1.45, 0));
+    const p3 = tailStrapPos.clone().add(new THREE.Vector3(0, -exp * 1.45, 0));
+    const strapCurve = new THREE.CatmullRomCurve3([
+      p0,
+      new THREE.Vector3(p0.x - 0.08, p0.y + 0.16, zRear - 0.14),
+      new THREE.Vector3((p0.x + p3.x) * 0.45, p0.y + 0.34, zRear - 0.22),
+      new THREE.Vector3(p3.x + 0.07, p3.y + 0.14, zRear - 0.11),
+      p3
+    ]);
+    const strapProf = new THREE.Shape();
+    strapProf.moveTo(-0.024, -0.002);
+    strapProf.lineTo( 0.024, -0.002);
+    strapProf.lineTo( 0.024,  0.002);
+    strapProf.lineTo(-0.024,  0.002);
+    strapProf.closePath();
+    const strapGeo = new THREE.ExtrudeGeometry(strapProf, {
+      steps: 44,
+      bevelEnabled: false,
+      extrudePath: strapCurve
+    });
+    const strapMat = new THREE.MeshStandardMaterial({
+      map: tex.stAlb,
+      normalMap: tex.stNrm,
+      roughness: 0.78,
+      metalness: 0.05,
+      wireframe: wireframeOn
+    });
+    const strapMesh = new THREE.Mesh(strapGeo, strapMat);
+    ctPivot.add(strapMesh);
+    tagPart(strapMesh, 'part', '∞ MERAKI Woven Jacquard 50mm Performance Shoulder Strap');
+  }
+
+  const leftGripLocal = new THREE.Vector3(-neckLen * 0.46, 0.02, 0.0)
+    .applyEuler(neckPivot.rotation)
+    .add(neckPivot.position)
+    .add(new THREE.Vector3(0, exp * 1.82, 0));
+  const rightGripLocal = new THREE.Vector3(0.04, 0.068 + exp * 0.68, 0.03);
+  const chestStrapLocal = new THREE.Vector3(-0.14, 0.17, zRear - 0.09);
+
+  vrmAnchorsSnapshot = {
+    LeftHand_NeckGrip_IK: leftGripLocal.toArray().map(v => Number(v.toFixed(4))),
+    RightHand_Keybed_IK: rightGripLocal.toArray().map(v => Number(v.toFixed(4))),
+    Chest_StrapAnchor_IK: chestStrapLocal.toArray().map(v => Number(v.toFixed(4))),
+    LeftHorn_StrapPin: hornStrapPos.toArray().map(v => Number(v.toFixed(4))),
+    RightTail_StrapPin: tailStrapPos.toArray().map(v => Number(v.toFixed(4)))
+  };
+
+  if (st.showVrmIk) {
+    const ikDefs = [
+      { pos: leftGripLocal, color: 0x0095ff, label: '.VRM LeftHand_NeckGrip_IK (Ribbon & Thumb Mod)' },
+      { pos: rightGripLocal, color: 0x10b981, label: '.VRM RightHand_Keybed_IK (Lead Performance)' },
+      { pos: chestStrapLocal, color: 0xf59e0b, label: '.VRM Chest_StrapAnchor_IK (Torso SpringBone)' }
+    ];
+    const ringGeo = new THREE.TorusGeometry(0.036, 0.004, 12, 28);
+    for (const ik of ikDefs) {
+      const rMat = new THREE.MeshBasicMaterial({ color: ik.color });
+      const ring = new THREE.Mesh(ringGeo, rMat);
+      ring.position.copy(ik.pos);
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.010, 12, 12), rMat);
+      dot.position.copy(ik.pos);
+      ctPivot.add(ring, dot);
+      tagPart(ring, 'part', ik.label);
+    }
+  }
+
+  const totalLenM = (xR + 0.11 - xL) + neckLen * Math.cos(THREE.MathUtils.degToRad(st.neckCantDeg)) + 0.14;
+  lastOverallLengthMm = Math.round(totalLenM * 1000);
+
+  let tris = 0;
+  assetRoot.traverse(o => {
+    if (o.isMesh && o.geometry && (!o.material || o.material.opacity !== 0.0)) {
+      const idx = o.geometry.index;
+      const c = idx ? idx.count / 3 : (o.geometry.attributes.position ? o.geometry.attributes.position.count / 3 : 0);
+      tris += o.isInstancedMesh ? c * o.count : c;
+    }
+  });
+  lastTriangleCount = Math.round(tris);
+
+  updateKeytarTelemetry();
+  drawDualOledDisplays();
+
+  return {
+    overallLengthMm: lastOverallLengthMm,
+    keyCount: st.keyCount,
+    whiteKeys: kb.totalWhite,
+    xrEnabled: renderer.xr.enabled,
+    triangles: lastTriangleCount
+  };
+}
+
+function updateKeytarTelemetry() {
+  const kb = lastKeybedLayout || computeKeybedLayout(state.keyCount, state.keyScale);
+  document.getElementById('telSpan').textContent = `${lastOverallLengthMm} mm`;
+  document.getElementById('telKeys').textContent = `${state.keyCount} Keys (${kb.totalWhite}W / ${state.keyCount - kb.totalWhite}B)`;
+  document.getElementById('telNeck').textContent = `${state.neckLengthMm}mm • ${state.neckCantDeg}° Cant`;
+  document.getElementById('telTris').textContent = `${lastTriangleCount.toLocaleString()} tris`;
+
+  const specEl = document.getElementById('hudSpecText');
+  if (specEl) {
+    specEl.innerHTML =
+      `<strong>KEYTARCAD ∞ MERAKI</strong> • ${state.name} • ` +
+      `${state.keyCount}-Key ${state.keyScale === 'mini' ? 'Mini' : 'Full 23.5mm'} • ` +
+      `Span <strong>${lastOverallLengthMm} mm</strong>`;
+  }
+  const partEl = document.getElementById('partInspectCard');
+  if (partEl && !selectedPartTitle) {
+    partEl.textContent =
+      state.explodeM > 0.02
+        ? `Exploded 5-Tier Anatomy (${Math.round(state.explodeM * 1000)}mm gap) • DSP PCB + Velocity Strip + Brass Bosses`
+        : `Drag/Scroll 3D Knobs (Cutoff/Reso/Drive/Chorus) • Click/Drag Keys & Ribbon • WebXR VR Ready`;
+  }
+}
+
+function paintOledSurface(cv) {
+  const ctx = cv.getContext('2d');
+  const w = cv.width, h = cv.height;
+  ctx.fillStyle = '#030812';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(0, 149, 255, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(2, 2, w - 4, h - 4);
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '800 12.5px ui-monospace, monospace';
+  ctx.fillText(state.patchName || '01: KINTSUGI SUPERSAW', 8, 17);
+
+  const notesArr = Array.from(activeNotes).sort((a, b) => a - b);
+  const noteStr = notesArr.length
+    ? notesArr.map(m => `${NOTE_NAMES[m % 12]}${Math.floor(m / 12) - 1}`).join(' ')
+    : 'READY';
+  ctx.fillStyle = '#fcd34d';
+  ctx.font = '700 11px ui-monospace, monospace';
+  ctx.fillText(`NOTE: ${noteStr}  DRV ${Math.round(state.drivePct)}%`, 8, 33);
+
+  const pbStr = `${synth.pitchBendSemis >= 0 ? '+' : ''}${synth.pitchBendSemis.toFixed(1)}st`;
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(`CUT ${Math.round(state.cutoffHz)}Hz Q${Number(state.resonanceQ).toFixed(1)} CHR ${Math.round(state.chorusPct)}% PB ${pbStr}`, 8, h - 7);
+
+  const wave = synth.sampleWaveform();
+  ctx.strokeStyle = notesArr.length > 0 ? '#00f0ff' : '#0284c7';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  const yMid = h * 0.56;
+  for (let i = 0; i < wave.length; i++) {
+    const px = 8 + (i / (wave.length - 1)) * (w - 16);
+    const amp = ((wave[i] - 128) / 128) * (h * 0.21);
+    const sim = notesArr.length > 0
+      ? Math.sin(i * 0.34 + performance.now() * 0.018) * (h * 0.14)
+      : 0;
+    const py = yMid + (Math.abs(amp) > 0.4 ? amp : sim);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
+
+function drawDualOledDisplays() {
+  paintOledSurface(oled3dCanvas);
+  oled3dTex.needsUpdate = true;
+  const hudCv = document.getElementById('oledHudCanvas');
+  if (hudCv) {
+    if (hudCv.width !== 280) { hudCv.width = 280; hudCv.height = 84; }
+    paintOledSurface(hudCv);
+  }
+  const stLbl = document.getElementById('oledStatusLabel');
+  if (stLbl) {
+    stLbl.textContent = activeNotes.size > 0 ? `${activeNotes.size} VOICE ACTIVE` : (renderer.xr.isPresenting ? 'WEBXR VR LIVE' : 'POLY SYNTH READY');
+  }
+}
+
+function triggerKeyNoteOn(midi, vel = 0.85) {
+  activeNotes.add(midi);
+  synth.noteOn(midi, vel);
+  const entry = keyPivotMap.get(midi);
+  if (entry) {
+    entry.mesh.material.emissive.setHex(0x0095ff);
+    entry.mesh.material.emissiveIntensity = entry.isWhite ? 0.32 : 0.65;
+  }
+}
+
+function triggerKeyNoteOff(midi) {
+  activeNotes.delete(midi);
+  synth.noteOff(midi);
+  const entry = keyPivotMap.get(midi);
+  if (entry) {
+    entry.mesh.material.emissive.setHex(0x000000);
+    entry.mesh.material.emissiveIntensity = 0.0;
+  }
+}
+
+// Built-In Synthwave / Cyber Lead Demo Riff Sequencer
+let riffTimer = null;
+let riffStep = 0;
+let lastRiffNotes = [];
+
+const RIFF_SEQUENCE = [
+  { notes: [60, 67], bend: 0.0 },
+  { notes: [63],     bend: 0.0 },
+  { notes: [67],     bend: 0.0 },
+  { notes: [70],     bend: 0.4 },
+  { notes: [72],     bend: 0.0 },
+  { notes: [70],     bend: 0.0 },
+  { notes: [67],     bend: 0.0 },
+  { notes: [63],     bend: 0.0 },
+  { notes: [56, 63, 68], bend: 0.0 },
+  { notes: [67],     bend: 0.0 },
+  { notes: [65],     bend: 0.0 },
+  { notes: [63],     bend: -0.5 },
+  { notes: [55, 62, 67], bend: 0.0 },
+  { notes: [65],     bend: 0.0 },
+  { notes: [67],     bend: 1.2 },
+  { notes: [72],     bend: 0.0 }
+];
+
+function stopRiff() {
+  if (riffTimer) {
+    clearInterval(riffTimer);
+    riffTimer = null;
+  }
+  for (const m of lastRiffNotes) triggerKeyNoteOff(m);
+  lastRiffNotes = [];
+  synth.setPitchBend(0);
+  const btn = document.getElementById('btnPlayRiff');
+  if (btn) {
+    btn.textContent = '▶ Synth Riff';
+    btn.classList.remove('playing');
+  }
+}
+
+function toggleRiff() {
+  if (riffTimer) {
+    stopRiff();
+    return;
+  }
+  const btn = document.getElementById('btnPlayRiff');
+  if (btn) {
+    btn.textContent = '■ Stop Riff';
+    btn.classList.add('playing');
+  }
+  riffStep = 0;
+  const stepFn = () => {
+    for (const m of lastRiffNotes) triggerKeyNoteOff(m);
+    const ev = RIFF_SEQUENCE[riffStep % RIFF_SEQUENCE.length];
+    synth.setPitchBend(ev.bend);
+    for (const m of ev.notes) triggerKeyNoteOn(m, 0.82);
+    lastRiffNotes = [...ev.notes];
+    riffStep++;
+  };
+  stepFn();
+  riffTimer = setInterval(stepFn, 185);
+}
+
+// Sidebar Controls Schema (includes all 4 knobs + Mod Wheel + WebXR VR info)
+const TAB_SCHEMA = {
+  ergonomics: [
+    {
+      section: 'Body Silhouette & Finish Luthier',
+      controls: [
+        {
+          type: 'select', key: 'bodyStyle', label: 'Keytar Body Silhouette',
+          options: [
+            ['cyberBlade', 'Gemmai ∞ Asymmetric Cyber-Blade'],
+            ['axStage', 'AX-Pro Twin-Cutaway Stage Blade'],
+            ['retroWedge', '1987 SHS Synthpop Geometric Wedge'],
+            ['vortexTail', 'Vortex Ergonomic Split-Tail V']
+          ]
+        },
+        {
+          type: 'select', key: 'finishTheme', label: 'Chassis Finish & Edge-Blade',
+          options: [
+            ['kintsugiCarbon', '2×2 Carbon Fiber + Gold Kintsugi + Cyan'],
+            ['crimsonMetallic', 'Stage Metallic Crimson + Brushed Silver'],
+            ['retroTeal', '1987 Electric Teal + Neon Rose Trim'],
+            ['titaniumWalnut', 'Satin Titanium + Walnut End-Cheeks']
+          ]
+        },
+        { type: 'range', key: 'hornSweepPct', label: 'Horn & Tail Spear Sweep', min: 20, max: 100, step: 2, unit: '%' },
+        { type: 'range', key: 'panelWidthMm', label: 'Upper Control Deck Depth', min: 78, max: 118, step: 2, unit: ' mm' }
+      ]
+    },
+    {
+      section: 'Left-Hand Performance Neck',
+      controls: [
+        { type: 'range', key: 'neckLengthMm', label: 'Neck Scale Length', min: 260, max: 450, step: 5, unit: ' mm' },
+        { type: 'range', key: 'neckCantDeg', label: 'Ergonomic Neck Cant Angle', min: 0, max: 16, step: 1, unit: '°' },
+        { type: 'range', key: 'stageTiltDeg', label: 'Studio Display Tilt', min: 0, max: 45, step: 2, unit: '°' }
+      ]
+    }
+  ],
+  keybed: [
+    {
+      section: 'Fulcrum Keybed & Trigger Deck',
+      controls: [
+        {
+          type: 'select', key: 'keyCount', label: 'Keybed Range (Semitones)',
+          numeric: true,
+          options: [
+            [25, '25 Keys (2-Octave Compact Lead)'],
+            [32, '32 Keys (Retro 2.5-Octave SHS)'],
+            [37, '37 Keys (3-Octave Performance Standard)'],
+            [49, '49 Keys (4-Octave Full Stage Pro)']
+          ]
+        },
+        {
+          type: 'select', key: 'keyScale', label: 'Key Pitch Width Standard',
+          options: [
+            ['full', 'Full-Size Synth Action (23.5 mm Pitch)'],
+            ['mini', 'Compact Mini-Key Action (19.2 mm Pitch)']
+          ]
+        },
+        {
+          type: 'select', key: 'padCount', label: 'RGB Chord / Drum Pads',
+          numeric: true,
+          options: [
+            [4, '4×1 Velocity Chord Pads'],
+            [8, '4×2 Dual-Bank RGB Matrix Pads']
+          ]
+        }
+      ]
+    }
+  ],
+  construction: [
+    {
+      section: '5-Tier Electromechanical & WebXR Rig',
+      controls: [
+        { type: 'range', key: 'explodeM', label: 'Explode Construction Tiers', min: 0.00, max: 0.28, step: 0.01, unit: ' m' },
+        { type: 'checkbox', key: 'showStrap', label: '3D Woven ∞ MERAKI Shoulder Strap' },
+        { type: 'checkbox', key: 'showVrmIk', label: '.VRM Hand-Grip & Strap IK Gizmos' }
+      ]
+    }
+  ],
+  synth: [
+    {
+      section: '4 Dialable 3D Knobs & Mod Wheel DSP',
+      controls: [
+        {
+          type: 'select', key: 'waveMode', label: 'Oscillator Voice Architecture',
+          options: [
+            ['supersaw', 'Dual Detuned SuperSaw Lead'],
+            ['fmBrass', '1987 FM Electric Synth Brass'],
+            ['cyberBass', 'PWM Sub-Octave Cyber Bass'],
+            ['bellPluck', 'Harmonic Crystal Pluck']
+          ]
+        },
+        { type: 'range', key: 'cutoffHz', label: 'Knob 1 • Low-Pass Cutoff', min: 350, max: 7500, step: 25, unit: ' Hz' },
+        { type: 'range', key: 'resonanceQ', label: 'Knob 2 • Filter Resonance', min: 0.7, max: 12.0, step: 0.1, unit: ' Q' },
+        { type: 'range', key: 'drivePct', label: 'Knob 3 • Tube Overdrive', min: 0, max: 100, step: 1, unit: '%' },
+        { type: 'range', key: 'chorusPct', label: 'Knob 4 • Stereo LFO Chorus', min: 0, max: 100, step: 1, unit: '%' },
+        { type: 'range', key: 'modWheelPct', label: 'Neck Wheel • Vibrato Depth', min: 0, max: 100, step: 1, unit: '%' }
+      ]
+    }
+  ]
+};
+
+function renderSidebarControls() {
+  const host = document.getElementById('controlsScroll');
+  host.innerHTML = '';
+  const sections = TAB_SCHEMA[activeTab] || [];
+
+  for (const sec of sections) {
+    const card = document.createElement('div');
+    card.className = 'ctrl-card';
+    const title = document.createElement('div');
+    title.className = 'ctrl-sec-title';
+    title.textContent = sec.section;
+    card.appendChild(title);
+
+    for (const c of sec.controls) {
+      if (c.type === 'range') {
+        const wrap = document.createElement('div');
+        wrap.className = 'ctrl-item';
+        const row = document.createElement('div');
+        row.className = 'ctrl-label-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'ctrl-label';
+        lbl.textContent = c.label;
+        const val = document.createElement('span');
+        val.className = 'ctrl-val';
+        val.dataset.valKey = c.key;
+        const fmt = v => (Number.isInteger(c.step) ? `${v}${c.unit}` : `${Number(v).toFixed(c.step < 0.1 ? 2 : 1)}${c.unit}`);
+        val.textContent = fmt(state[c.key]);
+        row.append(lbl, val);
+
+        const inp = document.createElement('input');
+        inp.type = 'range';
+        inp.dataset.ctrlKey = c.key;
+        inp.min = String(c.min);
+        inp.max = String(c.max);
+        inp.step = String(c.step);
+        inp.value = String(state[c.key]);
+        inp.addEventListener('input', () => {
+          state[c.key] = Number(inp.value);
+          val.textContent = fmt(state[c.key]);
+          const knobIdx = KNOB_DEFS.findIndex(kd => kd.key === c.key);
+          if (knobIdx >= 0) {
+            syncSingleKnobVisualAndAudio(knobIdx, knobValToNorm(knobIdx, state[c.key]), false);
+          } else if (c.key === 'modWheelPct') {
+            syncModWheelVisualAndAudio(state[c.key], false);
+          } else {
+            rebuildKeytarAssembly();
+          }
+        });
+        wrap.append(row, inp);
+        card.appendChild(wrap);
+      } else if (c.type === 'select') {
+        const wrap = document.createElement('div');
+        wrap.className = 'ctrl-item';
+        const row = document.createElement('div');
+        row.className = 'ctrl-label-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'ctrl-label';
+        lbl.textContent = c.label;
+        row.appendChild(lbl);
+        const sel = document.createElement('select');
+        sel.className = 'ctrl-select';
+        for (const [ov, ol] of c.options) {
+          const opt = document.createElement('option');
+          opt.value = String(ov);
+          opt.textContent = ol;
+          if (String(state[c.key]) === String(ov)) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener('change', () => {
+          state[c.key] = c.numeric ? Number(sel.value) : sel.value;
+          if (c.key === 'waveMode') {
+            synth.waveMode = state.waveMode;
+            drawDualOledDisplays();
+          } else {
+            rebuildKeytarAssembly();
+          }
+        });
+        wrap.append(row, sel);
+        card.appendChild(wrap);
+      } else if (c.type === 'checkbox') {
+        const lbl = document.createElement('label');
+        lbl.className = 'chk-row';
+        const sp = document.createElement('span');
+        sp.textContent = c.label;
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = Boolean(state[c.key]);
+        chk.addEventListener('change', () => {
+          state[c.key] = chk.checked;
+          rebuildKeytarAssembly();
+        });
+        lbl.append(sp, chk);
+        card.appendChild(lbl);
+      }
+    }
+    host.appendChild(card);
+  }
+}
+
+// Camera Presets
+function setCameraView(mode) {
+  if (vrStagePreviewOn && mode !== 'vrPreview') {
+    vrStagePreviewOn = false;
+    applyVRStageTransform(false);
+    document.getElementById('btnEnterVR')?.classList.remove('active');
+  }
+  const spanM = Math.max(0.95, lastOverallLengthMm / 1000);
+  document.querySelectorAll('.cam-btn[data-cam]').forEach(b => {
+    b.classList.toggle('active', b.dataset.cam === mode);
+  });
+
+  if (mode === 'hero') {
+    camera.position.set(0.16, spanM * 0.56, spanM * 0.88);
+    controls.target.set(-0.05, 0.05 + state.explodeM * 0.8, 0.0);
+  } else if (mode === 'neckClose') {
+    camera.position.set(-spanM * 0.52, 0.34 + state.explodeM * 1.4, 0.44);
+    controls.target.set(-spanM * 0.34, 0.09 + state.explodeM * 1.4, -0.02);
+  } else if (mode === 'keybedPov') {
+    camera.position.set(0.18, 0.40 + state.explodeM * 1.2, 0.50);
+    controls.target.set(-0.03, 0.05 + state.explodeM * 0.9, -0.02);
+  } else if (mode === 'rearPlate') {
+    camera.position.set(-0.18, -0.46, -spanM * 0.78);
+    controls.target.set(-0.08, 0.02, -0.02);
+  } else if (mode === 'explode') {
+    state.explodeM = state.explodeM > 0.04 ? 0.0 : 0.17;
+    renderSidebarControls();
+    rebuildKeytarAssembly();
+    camera.position.set(0.26, spanM * 0.58 + state.explodeM * 1.7, spanM * 0.94);
+    controls.target.set(-0.04, state.explodeM * 0.72, -0.02);
+  } else if (mode === 'vrPreview') {
+    applyVRStageTransform(true);
+    // 1.60m Standing Human VR Eye Level looking down at 1.03m Keytar Rig!
+    camera.position.set(-0.04, 1.62, 0.30);
+    controls.target.set(-0.08, 1.02, -0.48);
+  }
+  controls.update();
+}
+
+function loadPreset(key, camMode = 'hero') {
+  if (!PRESETS[key]) return null;
+  activePresetKey = key;
+  Object.assign(state, PRESETS[key]);
+  selectedPartTitle = '';
+  document.querySelectorAll('.preset-pill').forEach(p => {
+    p.classList.toggle('active', p.dataset.preset === key);
+  });
+  renderSidebarControls();
+  const res = rebuildKeytarAssembly();
+  setCameraView(camMode);
+  return res;
+}
+
+// Top-Bar WebXR Enter VR / 1:1 VR Stage Handler
+const btnEnterVR = document.getElementById('btnEnterVR');
+if (btnEnterVR) {
+  btnEnterVR.textContent = xrVrSupported ? '🥽 Enter VR' : '🥽 VR Stage';
+  btnEnterVR.addEventListener('click', async () => {
+    if (renderer.xr.isPresenting) {
+      const sess = renderer.xr.getSession();
+      if (sess) await sess.end();
+      return;
+    }
+    if (xrVrSupported && navigator.xr) {
+      try {
+        const session = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking', 'layers']
+        });
+        await renderer.xr.setSession(session);
+        return;
+      } catch (_) {
+        // Fall through gracefully to 1:1 Standing VR Stage Preview if blocked by iframe policy
+      }
+    }
+    vrStagePreviewOn = !vrStagePreviewOn;
+    btnEnterVR.classList.toggle('active', vrStagePreviewOn);
+    if (vrStagePreviewOn) {
+      setCameraView('vrPreview');
+      showToast('1:1 Standing VR Stage (1.6m Eye Height) • Open standalone HTTPS with SteamVR/Quest for HMD');
+    } else {
+      setCameraView('hero');
+      showToast('Returned to CAD Studio Orbit');
+    }
+  });
+}
+
+// Wire Tabs, Presets & Camera Dock
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeTab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderSidebarControls();
+  });
+});
+
+document.querySelectorAll('.preset-pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    loadPreset(pill.dataset.preset, 'hero');
+    showToast(`Loaded ${PRESETS[pill.dataset.preset].name}`);
+  });
+});
+
+document.querySelectorAll('.cam-btn[data-cam]').forEach(btn => {
+  btn.addEventListener('click', () => setCameraView(btn.dataset.cam));
+});
+
+document.getElementById('btnWireframe').addEventListener('click', e => {
+  wireframeOn = !wireframeOn;
+  e.currentTarget.classList.toggle('active', wireframeOn);
+  rebuildKeytarAssembly();
+});
+
+document.getElementById('btnTurntable').addEventListener('click', e => {
+  turntableOn = !turntableOn;
+  e.currentTarget.classList.toggle('active', turntableOn);
+});
+
+document.getElementById('btnPlayRiff').addEventListener('click', toggleRiff);
+
+// ============================================================================
+// DESKTOP & TOUCH 3D VIEWPORT RAYCASTING (SMOOTH KNOB DRAG, WHEEL SCROLL, KEYS)
+// ============================================================================
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let pointerHeldMidi = null;
+let pointerHeldChord = null;
+let draggingRibbonObj = null;
+let draggingKnobState = null; // { knobIndex, startX, startY, startNorm }
+let draggingModState = null;  // { startY, startPct }
+
+function updatePointerNDC(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+
+function applyRibbonBendFromHit(hit) {
+  const ud = hit.object.userData;
+  if (!ud.neckPivot) return;
+  const localPt = ud.neckPivot.worldToLocal(hit.point.clone());
+  const norm = THREE.MathUtils.clamp((localPt.x - ud.centerX) / (ud.ribLen * 0.5), -1, 1);
+  synth.setPitchBend(norm * 12);
+  if (ribbonCursorMesh) {
+    ribbonCursorMesh.position.x = ud.centerX + norm * (ud.ribLen * 0.46);
+  }
+  drawDualOledDisplays();
+}
+
+renderer.domElement.addEventListener('pointerdown', e => {
+  updatePointerNDC(e);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(interactivePickables, false);
+  if (hits.length === 0) return;
+
+  const hit = hits[0];
+  const ud = hit.object.userData;
+  selectedPartTitle = ud.partTitle || '';
+  const partEl = document.getElementById('partInspectCard');
+  if (partEl && selectedPartTitle) partEl.textContent = selectedPartTitle;
+
+  if (ud.interactiveType === 'knob') {
+    controls.enabled = false;
+    const ki = ud.knobIndex;
+    const startNorm = knobValToNorm(ki, state[KNOB_DEFS[ki].key]);
+    draggingKnobState = {
+      knobIndex: ki,
+      startX: e.clientX,
+      startY: e.clientY,
+      startNorm
+    };
+    renderer.domElement.style.cursor = 'ns-resize';
+    const info = syncSingleKnobVisualAndAudio(ki, startNorm, true);
+    showKnobHud(e.clientX, e.clientY, `${KNOB_DEFS[ki].short}: ${info.formatted} (${info.pct}%)`);
+  } else if (ud.interactiveType === 'modWheel') {
+    controls.enabled = false;
+    draggingModState = { startY: e.clientY, startPct: state.modWheelPct };
+    renderer.domElement.style.cursor = 'ns-resize';
+    showKnobHud(e.clientX, e.clientY, `MOD VIBRATO: ${state.modWheelPct}%`);
+  } else if (ud.interactiveType === 'key') {
+    controls.enabled = false;
+    pointerHeldMidi = ud.midi;
+    triggerKeyNoteOn(ud.midi, 0.9);
+    drawDualOledDisplays();
+  } else if (ud.interactiveType === 'ribbon') {
+    controls.enabled = false;
+    draggingRibbonObj = hit.object;
+    applyRibbonBendFromHit(hit);
+  } else if (ud.interactiveType === 'pad' && ud.chord) {
+    controls.enabled = false;
+    pointerHeldChord = ud.chord;
+    for (const m of ud.chord) triggerKeyNoteOn(m, 0.78);
+    hit.object.material.emissiveIntensity = 1.4;
+    drawDualOledDisplays();
+  }
+});
+
+// Double-click any 3D Knob or Mod Wheel to snap back to factory preset detent
+renderer.domElement.addEventListener('dblclick', e => {
+  updatePointerNDC(e);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(interactivePickables, false);
+  if (hits.length === 0) return;
+  const ud = hits[0].object.userData;
+  if (ud.interactiveType === 'knob') {
+    const ki = ud.knobIndex;
+    const defVal = PRESETS[activePresetKey]?.[KNOB_DEFS[ki].key] ?? KNOB_DEFS[ki].def;
+    const info = syncSingleKnobVisualAndAudio(ki, knobValToNorm(ki, defVal), true);
+    showKnobHud(e.clientX, e.clientY, `${KNOB_DEFS[ki].short} RESET: ${info.formatted}`);
+  } else if (ud.interactiveType === 'modWheel') {
+    const pct = syncModWheelVisualAndAudio(15, true);
+    showKnobHud(e.clientX, e.clientY, `MOD RESET: ${pct}%`);
+  }
+});
+
+// Mouse Wheel Hover Fine-Dialing on 3D Knobs & Mod Wheel!
+renderer.domElement.addEventListener('wheel', e => {
+  updatePointerNDC(e);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(interactivePickables, false);
+  if (hits.length === 0) return;
+  const ud = hits[0].object.userData;
+  if (ud.interactiveType === 'knob') {
+    e.preventDefault();
+    e.stopPropagation();
+    const ki = ud.knobIndex;
+    const stepDir = e.deltaY < 0 ? 0.045 : -0.045;
+    const curNorm = knobValToNorm(ki, state[KNOB_DEFS[ki].key]);
+    const info = syncSingleKnobVisualAndAudio(ki, curNorm + stepDir, true);
+    showKnobHud(e.clientX, e.clientY, `${KNOB_DEFS[ki].short}: ${info.formatted} (${info.pct}%)`);
+  } else if (ud.interactiveType === 'modWheel') {
+    e.preventDefault();
+    e.stopPropagation();
+    const stepPct = e.deltaY < 0 ? 5 : -5;
+    const pct = syncModWheelVisualAndAudio(state.modWheelPct + stepPct, true);
+    showKnobHud(e.clientX, e.clientY, `MOD VIBRATO: ${pct}%`);
+  }
+}, { passive: false });
+
+window.addEventListener('pointermove', e => {
+  if (draggingKnobState) {
+    const { knobIndex, startX, startY, startNorm } = draggingKnobState;
+    const dy = startY - e.clientY; // Drag UP increases
+    const dx = e.clientX - startX; // Drag RIGHT increases
+    const deltaNorm = (dy + dx * 0.65) / 140;
+    const info = syncSingleKnobVisualAndAudio(knobIndex, startNorm + deltaNorm, true);
+    showKnobHud(e.clientX, e.clientY, `${KNOB_DEFS[knobIndex].short}: ${info.formatted} (${info.pct}%)`);
+    return;
+  }
+  if (draggingModState) {
+    const dy = draggingModState.startY - e.clientY;
+    const pct = syncModWheelVisualAndAudio(draggingModState.startPct + dy * 0.7, true);
+    showKnobHud(e.clientX, e.clientY, `MOD VIBRATO: ${pct}%`);
+    return;
+  }
+  if (pointerHeldMidi !== null) {
+    updatePointerNDC(e);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactivePickables, false);
+    if (hits.length > 0 && hits[0].object.userData.interactiveType === 'key') {
+      const newMidi = hits[0].object.userData.midi;
+      if (newMidi !== pointerHeldMidi) {
+        triggerKeyNoteOff(pointerHeldMidi);
+        pointerHeldMidi = newMidi;
+        triggerKeyNoteOn(newMidi, 0.86);
+        drawDualOledDisplays();
+      }
+    }
+    return;
+  }
+  if (draggingRibbonObj) {
+    updatePointerNDC(e);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObject(draggingRibbonObj, false);
+    if (hits.length > 0) applyRibbonBendFromHit(hits[0]);
+    return;
+  }
+
+  // Hover cursor hint over dialable 3D knobs / mod wheel / playable keys
+  const rect = renderer.domElement.getBoundingClientRect();
+  if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+    updatePointerNDC(e);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactivePickables, false);
+    if (hits.length > 0) {
+      const t = hits[0].object.userData.interactiveType;
+      renderer.domElement.style.cursor =
+        (t === 'knob' || t === 'modWheel') ? 'ns-resize' :
+        (t === 'key' || t === 'pad' || t === 'ribbon') ? 'pointer' : 'grab';
+    } else {
+      renderer.domElement.style.cursor = 'default';
+    }
+  }
+});
+
+window.addEventListener('pointerup', () => {
+  if (draggingKnobState) {
+    draggingKnobState = null;
+    renderer.domElement.style.cursor = 'default';
+  }
+  if (draggingModState) {
+    draggingModState = null;
+    renderer.domElement.style.cursor = 'default';
+  }
+  if (pointerHeldMidi !== null) {
+    triggerKeyNoteOff(pointerHeldMidi);
+    pointerHeldMidi = null;
+    drawDualOledDisplays();
+  }
+  if (pointerHeldChord !== null) {
+    for (const m of pointerHeldChord) triggerKeyNoteOff(m);
+    for (const pm of padMeshes) pm.mesh.material.emissiveIntensity = pm.baseEmissive;
+    pointerHeldChord = null;
+    drawDualOledDisplays();
+  }
+  if (draggingRibbonObj) {
+    draggingRibbonObj = null;
+    synth.setPitchBend(0);
+    if (ribbonCursorMesh) {
+      const neckLen = state.neckLengthMm / 1000;
+      ribbonCursorMesh.position.x = -neckLen * 0.48;
+    }
+    drawDualOledDisplays();
+  }
+  controls.enabled = true;
+});
+
+// ============================================================================
+// WEBXR 6-DOF VR CONTROLLER INTERACTION HANDLERS (RAY, WRIST-DIAL, POKE, GRIP)
+// ============================================================================
+function intersectXRController(ctrl) {
+  xrTempMatrix.identity().extractRotation(ctrl.matrixWorld);
+  xrRaycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+  xrRaycaster.ray.direction.set(0, 0, -1).applyMatrix4(xrTempMatrix);
+  return xrRaycaster.intersectObjects(interactivePickables, false);
+}
+
+const _vrEuler = new THREE.Euler();
+const _vrPos = new THREE.Vector3();
+
+function onXRSelectStart(slot) {
+  const hits = intersectXRController(slot.ctrl);
+  if (hits.length === 0) return;
+  const hit = hits[0];
+  const ud = hit.object.userData;
+
+  if (ud.interactiveType === 'key') {
+    slot.triggerHeldMidi = ud.midi;
+    triggerKeyNoteOn(ud.midi, 0.92);
+  } else if (ud.interactiveType === 'pad' && ud.chord) {
+    slot.triggerHeldChord = ud.chord;
+    for (const m of ud.chord) triggerKeyNoteOn(m, 0.85);
+    hit.object.material.emissiveIntensity = 1.4;
+  } else if (ud.interactiveType === 'ribbon') {
+    slot.triggerRibbonObj = hit.object;
+    applyRibbonBendFromHit(hit);
+  } else if (ud.interactiveType === 'knob') {
+    slot.triggerKnobIndex = ud.knobIndex;
+    slot.knobStartNorm = knobValToNorm(ud.knobIndex, state[KNOB_DEFS[ud.knobIndex].key]);
+    _vrPos.setFromMatrixPosition(slot.ctrl.matrixWorld);
+    _vrEuler.setFromRotationMatrix(slot.ctrl.matrixWorld, 'YXZ');
+    slot.knobStartY = _vrPos.y;
+    slot.knobStartRoll = _vrEuler.z;
+  }
+}
+
+function onXRSelectEnd(slot) {
+  if (slot.triggerHeldMidi !== null) {
+    triggerKeyNoteOff(slot.triggerHeldMidi);
+    slot.triggerHeldMidi = null;
+  }
+  if (slot.triggerHeldChord !== null) {
+    for (const m of slot.triggerHeldChord) triggerKeyNoteOff(m);
+    for (const pm of padMeshes) pm.mesh.material.emissiveIntensity = pm.baseEmissive;
+    slot.triggerHeldChord = null;
+  }
+  if (slot.triggerRibbonObj) {
+    slot.triggerRibbonObj = null;
+    synth.setPitchBend(0);
+    if (ribbonCursorMesh) ribbonCursorMesh.position.x = -(state.neckLengthMm / 1000) * 0.48;
+  }
+  slot.triggerKnobIndex = null;
+  drawDualOledDisplays();
+}
+
+function onXRSqueezeStart(slot) {
+  slot.ctrl.updateMatrixWorld(true);
+  stageRigGroup.updateMatrixWorld(true);
+  xrGrabState = {
+    controller: slot.ctrl,
+    startCtrlInv: slot.ctrl.matrixWorld.clone().invert(),
+    startRigMatrix: stageRigGroup.matrix.clone()
+  };
+}
+
+function onXRSqueezeEnd(slot) {
+  if (xrGrabState && xrGrabState.controller === slot.ctrl) {
+    xrGrabState = null;
+  }
+}
+
+function updateXRControllersPerFrame() {
+  if (!renderer.xr.isPresenting) return;
+
+  // 1. Free-hand 6-DOF Grip Repositioning of Keytar in VR Space
+  if (xrGrabState) {
+    const c = xrGrabState.controller;
+    c.updateMatrixWorld(true);
+    const deltaM = new THREE.Matrix4().multiplyMatrices(c.matrixWorld, xrGrabState.startCtrlInv);
+    const nextM = new THREE.Matrix4().multiplyMatrices(deltaM, xrGrabState.startRigMatrix);
+    nextM.decompose(stageRigGroup.position, stageRigGroup.quaternion, stageRigGroup.scale);
+  }
+
+  for (const slot of xrControllers) {
+    // 2. Continuous VR Knob Dialing (Wrist Roll Twist + Vertical Lift)
+    if (slot.triggerKnobIndex !== null) {
+      _vrPos.setFromMatrixPosition(slot.ctrl.matrixWorld);
+      _vrEuler.setFromRotationMatrix(slot.ctrl.matrixWorld, 'YXZ');
+      const dY = (_vrPos.y - slot.knobStartY) * 2.4;
+      const dRoll = -( _vrEuler.z - slot.knobStartRoll ) / (Math.PI * 0.75);
+      syncSingleKnobVisualAndAudio(slot.triggerKnobIndex, slot.knobStartNorm + dY + dRoll, true);
+    } else if (slot.triggerHeldMidi !== null) {
+      // VR Laser Glissando across keys
+      const hits = intersectXRController(slot.ctrl);
+      if (hits.length > 0 && hits[0].object.userData.interactiveType === 'key') {
+        const nm = hits[0].object.userData.midi;
+        if (nm !== slot.triggerHeldMidi) {
+          triggerKeyNoteOff(slot.triggerHeldMidi);
+          slot.triggerHeldMidi = nm;
+          triggerKeyNoteOn(nm, 0.88);
+        }
+      }
+    } else if (slot.triggerRibbonObj) {
+      const hits = intersectXRController(slot.ctrl);
+      const rHit = hits.find(h => h.object === slot.triggerRibbonObj);
+      if (rHit) applyRibbonBendFromHit(rHit);
+    }
+
+    // 3. Direct Fingertip Proximity Poke on 3D Keys (no trigger needed!)
+    if (slot.tipSphere.visible) {
+      slot.tipSphere.getWorldPosition(_vrPos);
+      // Downward short ray from just above fingertip sphere
+      xrRaycaster.ray.origin.set(_vrPos.x, _vrPos.y + 0.025, _vrPos.z);
+      xrRaycaster.ray.direction.set(0, -1, 0);
+      xrRaycaster.far = 0.042;
+      const pokeHits = xrRaycaster.intersectObjects(interactivePickables, false);
+      xrRaycaster.far = Infinity;
+      const keyHit = pokeHits.find(h => h.object.userData.interactiveType === 'key');
+      if (keyHit) {
+        const km = keyHit.object.userData.midi;
+        if (slot.pokeHeldMidi !== km) {
+          if (slot.pokeHeldMidi !== null) triggerKeyNoteOff(slot.pokeHeldMidi);
+          slot.pokeHeldMidi = km;
+          triggerKeyNoteOn(km, 0.90);
+        }
+      } else if (slot.pokeHeldMidi !== null) {
+        triggerKeyNoteOff(slot.pokeHeldMidi);
+        slot.pokeHeldMidi = null;
+      }
+    }
+  }
+}
+
+// Computer QWERTY Keyboard 2-Octave Playability
+const QWERTY_TO_OFFSET = {
+  KeyZ: 0, KeyS: 1, KeyX: 2, KeyD: 3, KeyC: 4, KeyV: 5, KeyG: 6,
+  KeyB: 7, KeyH: 8, KeyN: 9, KeyJ: 10, KeyM: 11, Comma: 12,
+  KeyQ: 12, Digit2: 13, KeyW: 14, Digit3: 15, KeyE: 16, KeyR: 17,
+  Digit5: 18, KeyT: 19, Digit6: 20, KeyY: 21, Digit7: 22, KeyU: 23, KeyI: 24
+};
+const heldQwerty = new Map();
+
+window.addEventListener('keydown', e => {
+  if (e.repeat || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'ArrowLeft') { synth.setPitchBend(-2); drawDualOledDisplays(); return; }
+  if (e.code === 'ArrowRight') { synth.setPitchBend(+2); drawDualOledDisplays(); return; }
+  if (QWERTY_TO_OFFSET[e.code] !== undefined) {
+    const baseMidi = lastKeybedLayout ? lastKeybedLayout.startMidi + 12 : 60;
+    const midi = baseMidi + QWERTY_TO_OFFSET[e.code];
+    heldQwerty.set(e.code, midi);
+    triggerKeyNoteOn(midi, 0.88);
+    drawDualOledDisplays();
+  }
+});
+
+window.addEventListener('keyup', e => {
+  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+    synth.setPitchBend(0);
+    drawDualOledDisplays();
+    return;
+  }
+  if (heldQwerty.has(e.code)) {
+    const midi = heldQwerty.get(e.code);
+    heldQwerty.delete(e.code);
+    triggerKeyNoteOff(midi);
+    drawDualOledDisplays();
+  }
+});
+
+// Top-bar Randomize & Exports
+document.getElementById('btnRandomize').addEventListener('click', () => {
+  const rng = mulberry32((Date.now() & 0xffffffff) >>> 0);
+  const bodies = ['cyberBlade', 'axStage', 'retroWedge', 'vortexTail'];
+  const themes = ['kintsugiCarbon', 'crimsonMetallic', 'retroTeal', 'titaniumWalnut'];
+  const counts = [25, 32, 37, 49];
+  const waves = ['supersaw', 'fmBrass', 'cyberBass', 'bellPluck'];
+
+  state.bodyStyle = bodies[Math.floor(rng() * bodies.length)];
+  state.finishTheme = themes[Math.floor(rng() * themes.length)];
+  state.keyCount = counts[Math.floor(rng() * counts.length)];
+  state.keyScale = rng() > 0.3 ? 'full' : 'mini';
+  state.neckLengthMm = 280 + Math.floor(rng() * 32) * 5;
+  state.neckCantDeg = Math.floor(rng() * 15);
+  state.hornSweepPct = 35 + Math.floor(rng() * 65);
+  state.padCount = rng() > 0.5 ? 8 : 4;
+  state.waveMode = waves[Math.floor(rng() * waves.length)];
+
+  document.querySelectorAll('.preset-pill').forEach(p => p.classList.remove('active'));
+  renderSidebarControls();
+  rebuildKeytarAssembly();
+  showToast('Synthesized custom ∞ MERAKI Keytar build');
+});
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+document.getElementById('btnExportPBR').addEventListener('click', () => {
+  const sheet = document.createElement('canvas');
+  sheet.width = 1024; sheet.height = 1024;
+  const ctx = sheet.getContext('2d');
+  ctx.drawImage(pbr.cfAlb, 0, 0, 512, 512);
+  ctx.drawImage(pbr.pcbAlb, 512, 0, 512, 512);
+  ctx.drawImage(pbr.stAlb, 0, 512, 512, 512);
+  ctx.drawImage(pbr.npAlb, 512, 512, 512, 512);
+  sheet.toBlob(b => {
+    if (b) downloadBlob(b, 'keytarcad_meraki_pbr_atlas.png');
+    showToast('Exported ∞ MERAKI Carbon, ENIG PCB, Strap & Neckplate PBR Atlas (.PNG)');
+  }, 'image/png');
+});
+
+document.getElementById('btnExportJSON').addEventListener('click', () => {
+  const payload = {
+    generator: 'KEYTARCAD v1.1 • ∞ MERAKI WebXR VR & VRM Rig Engine',
+    timestamp: new Date().toISOString(),
+    overallLengthMm: lastOverallLengthMm,
+    webxrCompatible: true,
+    parameters: { ...state },
+    vrmAttachmentAnchors: vrmAnchorsSnapshot
+  };
+  downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'keytarcad_vrm_spec.json');
+  showToast('Exported Keytar CAD, WebXR & .VRM Hand-Grip IK Metadata (.JSON)');
+});
+
+document.getElementById('btnExportOBJ').addEventListener('click', () => {
+  const exporter = new OBJExporter();
+  const txt = exporter.parse(assetRoot);
+  downloadBlob(new Blob([txt], { type: 'text/plain' }), 'keytarcad_instrument.obj');
+  showToast('Exported 3D Keytar Mesh (.OBJ)');
+});
+
+document.getElementById('btnExportGLB').addEventListener('click', () => {
+  const exporter = new GLTFExporter();
+  exporter.parse(
+    assetRoot,
+    res => {
+      downloadBlob(new Blob([res], { type: 'application/octet-stream' }), 'keytarcad_instrument.glb');
+      showToast('Exported Binary 3D Keytar Prop (.GLB)');
+    },
+    () => showToast('GLB export encountered an issue'),
+    { binary: true }
+  );
+});
+
+window.addEventListener('resize', () => {
+  const w = canvasHost.clientWidth || 960;
+  const h = canvasHost.clientHeight || 640;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+// Boot Studio
+renderSidebarControls();
+loadPreset('cyberBlade', 'hero');
+
+window.__KEYTAR_CAD__ = {
+  loadPreset,
+  setCameraView,
+  dialKnobNormalized: (knobIndex, normVal) => syncSingleKnobVisualAndAudio(knobIndex, normVal, true),
+  dialModWheel: (pct) => syncModWheelVisualAndAudio(pct, true),
+  pressPreviewChord: (midis = [60, 64, 67]) => {
+    midis.forEach(m => {
+      activeNotes.add(m);
+      const entry = keyPivotMap.get(m);
+      if (entry) {
+        entry.pivot.rotation.x = 0.088;
+        entry.mesh.material.emissive.setHex(0x0095ff);
+        entry.mesh.material.emissiveIntensity = 0.5;
+      }
+    });
+    drawDualOledDisplays();
+  },
+  getMetrics: () => ({
+    overallLengthMm: lastOverallLengthMm,
+    keyCount: state.keyCount,
+    explodeM: state.explodeM,
+    xrEnabled: renderer.xr.enabled,
+    xrControllersCount: xrControllers.length,
+    knobAnglesDeg: knobWidgets.map(w => Math.round(THREE.MathUtils.radToDeg(w.rotGroup.rotation.y))),
+    cutoffHz: state.cutoffHz,
+    resonanceQ: state.resonanceQ,
+    drivePct: state.drivePct,
+    chorusPct: state.chorusPct,
+    triangles: lastTriangleCount
+  })
+};
+
+let lastOledTick = 0;
+renderer.setAnimationLoop((now) => {
+  updateXRControllersPerFrame();
+
+  if (turntableOn && !renderer.xr.isPresenting) {
+    assetRoot.rotation.y += 0.004;
+    contextRoot.rotation.y = assetRoot.rotation.y;
+  }
+
+  for (const [midi, entry] of keyPivotMap.entries()) {
+    const target = activeNotes.has(midi) ? 0.088 : 0.0;
+    entry.pivot.rotation.x += (target - entry.pivot.rotation.x) * 0.34;
+  }
+
+  if (edgeBladeMatRef) {
+    const baseE = state.finishTheme === 'kintsugiCarbon' ? 0.72 : 0.26;
+    const targetE = activeNotes.size > 0 ? baseE + 0.65 : baseE;
+    edgeBladeMatRef.emissiveIntensity += (targetE - edgeBladeMatRef.emissiveIntensity) * 0.2;
+  }
+
+  if (now - lastOledTick > 55) {
+    lastOledTick = now;
+    if (activeNotes.size > 0) drawDualOledDisplays();
+  }
+
+  if (!renderer.xr.isPresenting) {
+    controls.update();
+  }
+  renderer.render(scene, camera);
+});
+
+  </script>
+</body>
+</html>

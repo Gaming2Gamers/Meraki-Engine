@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Thanksgiving Oven Tetris</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>tailwind.config={theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif'],mono:['"IBM Plex Mono"','ui-monospace','monospace']}}}};</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#fff;color:#14161a;-webkit-font-smoothing:antialiased}
+#canvas-container{position:fixed;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+#canvas-container:active{cursor:grabbing}
+.tabular{font-variant-numeric:tabular-nums}
+.no-scrollbar::-webkit-scrollbar{display:none}
+.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+@media print{
+  #canvas-container,header,nav,#conflict-banner,#dish-inspector,#dish-toast,#timeline-dock,#webgl-error{display:none!important}
+  #fridge-modal{position:static!important;display:block!important;background:#fff!important;padding:0!important}
+  #fridge-card{max-width:none!important;max-height:none!important;border:none!important;box-shadow:none!important}
+  #fridge-actions{display:none!important}
+}
+</style>
+</head>
+<body class="bg-white font-sans select-none text-neutral-900">
+<div id="canvas-container" aria-label="Interactive 3D View of Thanksgiving Oven Tetris"></div>
+<header class="pointer-events-none fixed top-4 left-4 sm:top-6 sm:left-7 z-20 flex flex-col gap-1 max-w-[60vw]">
+<h1 class="text-base sm:text-[19px] font-semibold tracking-tight text-neutral-900 leading-tight">Thanksgiving Oven Tetris</h1>
+<div class="flex items-center gap-2 text-xs text-neutral-600">
+<span id="status-dot" class="inline-block h-2 w-2 rounded-full bg-amber-500 shrink-0"></span>
+<span id="studio-readout" class="font-mono tabular truncate">1:15 pm · 325° · 14 lb · 0 Conflicts</span>
+</div>
+<p id="orbit-hint" class="text-[11px] text-neutral-400 transition-opacity duration-700">Drag to spin 360° · Scroll to zoom · Click a dish</p>
+</header>
+<div id="conflict-banner" class="hidden fixed top-16 sm:top-[68px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full border border-rose-200 bg-white/95 pl-3.5 pr-1.5 py-1.5 shadow-[0_8px_28px_rgba(225,29,72,0.14)] backdrop-blur-md max-w-[90vw]">
+<span class="inline-block h-2 w-2 rounded-full bg-rose-500 animate-pulse shrink-0"></span>
+<span id="conflict-banner-text" class="text-xs font-medium text-rose-800 truncate max-w-[48vw]">Rack overlap detected</span>
+<button id="btn-banner-snap" class="rounded-full bg-rose-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-rose-700 transition shrink-0">Snap Safe</button>
+</div>
+<nav class="fixed top-4 right-4 sm:top-6 sm:right-7 z-20 flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 max-w-[55vw]">
+<button id="btn-door" class="rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-800 shadow-xs transition hover:border-neutral-300 hover:bg-neutral-50 active:scale-[0.98]">Open Door</button>
+<button id="btn-cutaway" class="rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-800 shadow-xs transition hover:border-neutral-300 hover:bg-neutral-50 active:scale-[0.98]">Cutaway</button>
+<div class="inline-flex items-center rounded-full border border-neutral-200 bg-white p-0.5 shadow-xs">
+<button id="btn-oven-1" class="rounded-full px-2.5 py-1 text-xs font-medium transition bg-neutral-900 text-white" style="background-color:#171717;color:#ffffff">1 Oven</button>
+<button id="btn-oven-2" class="rounded-full px-2.5 py-1 text-xs font-medium transition bg-white text-neutral-700 hover:text-neutral-950" style="background-color:#ffffff;color:#404040">2 Ovens</button>
+</div>
+<button id="btn-fridge" class="rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-800 shadow-xs transition hover:border-neutral-300 hover:bg-neutral-50 active:scale-[0.98]">Fridge Sheet</button>
+<button id="btn-reset" class="rounded-full border border-neutral-200 bg-white px-3.5 py-1.5 text-xs font-medium text-neutral-800 shadow-xs transition hover:border-neutral-300 hover:bg-neutral-50 active:scale-[0.98]">Reset View</button>
+</nav>
+<aside id="dish-inspector" class="hidden fixed left-4 sm:left-7 top-24 sm:top-28 z-30 w-[min(284px,calc(100vw-32px))] rounded-2xl border border-neutral-200/90 bg-white/95 p-3.5 shadow-[0_12px_36px_rgba(15,23,42,0.1)] backdrop-blur-xl">
+<div class="flex items-start justify-between gap-2">
+<div class="min-w-0">
+<h2 id="insp-title" class="text-sm font-semibold text-neutral-900 truncate">Roast Turkey</h2>
+<div id="insp-chips" class="mt-1 flex flex-wrap items-center gap-1"></div>
+</div>
+<button id="insp-close" class="rounded-full p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 transition" aria-label="Close Inspector">
+<svg class="h-3.5 w-3.5" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3l8 8M11 3l-8 8"/></svg>
+</button>
+</div>
+<div class="mt-3 space-y-1.5 border-t border-neutral-100 pt-2.5 text-xs">
+<div class="flex items-center justify-between gap-2"><span class="text-neutral-500">Placement</span><span id="insp-rack" class="font-medium text-neutral-800 text-right"></span></div>
+<div class="flex items-center justify-between gap-2"><span class="text-neutral-500">Bake Window</span><span id="insp-window" class="font-mono tabular text-neutral-800 text-right"></span></div>
+<div class="flex items-center justify-between gap-2"><span class="text-neutral-500">Temperature</span><span id="insp-temp" class="font-mono tabular text-neutral-800 text-right"></span></div>
+<div id="insp-note" class="hidden rounded-xl border border-amber-200/80 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-800 leading-snug"></div>
+<div id="insp-conflict" class="hidden rounded-xl border border-rose-200/80 bg-rose-50/80 px-2.5 py-1.5 text-[11px] text-rose-800 leading-snug"></div>
+</div>
+<div id="insp-actions" class="mt-3 flex flex-wrap gap-1.5 border-t border-neutral-100 pt-2.5"></div>
+</aside>
+<div id="dish-toast" class="pointer-events-none fixed left-1/2 top-28 -translate-x-1/2 z-30 opacity-0 transition-opacity duration-200 rounded-full border border-neutral-200 bg-white/95 px-3.5 py-1.5 text-xs text-neutral-700 shadow-sm backdrop-blur-md"></div>
+<section id="timeline-dock" class="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-20px)] xl:w-[min(1150px,calc(100vw-32px))] rounded-2xl border border-neutral-200/90 bg-white/88 px-3 sm:px-4 py-2.5 shadow-[0_10px_34px_rgba(15,23,42,0.08)] backdrop-blur-xl">
+<div class="flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5 pb-2 border-b border-neutral-200/75">
+<div class="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0">
+<button id="btn-play" class="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 px-3 py-1 text-xs font-medium text-white shadow-xs transition hover:bg-neutral-800 active:scale-[0.98] whitespace-nowrap shrink-0">
+<svg id="icon-play" class="h-3 w-3 fill-current" viewBox="0 0 12 12"><path d="M2.5 1.8L10.2 6L2.5 10.2V1.8Z"/></svg>
+<svg id="icon-pause" class="hidden h-3 w-3 fill-current" viewBox="0 0 12 12"><rect x="2.2" y="1.8" width="2.6" height="8.4" rx="0.6"/><rect x="7.2" y="1.8" width="2.6" height="8.4" rx="0.6"/></svg>
+<span id="label-play">Play</span>
+</button>
+<span id="clock-readout" class="font-mono tabular text-xs sm:text-[13px] font-medium text-neutral-900 px-0.5 whitespace-nowrap shrink-0">1:15 pm</span>
+<span id="temp-chip" class="font-mono tabular rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 whitespace-nowrap shrink-0">325°</span>
+<div class="hidden md:flex items-center gap-1 pl-0.5 shrink-0">
+<button data-phase="pies" class="phase-chip rounded-full border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 transition whitespace-nowrap">Early Pies</button>
+<button data-phase="turkey" class="phase-chip rounded-full border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 transition whitespace-nowrap">Turkey</button>
+<button data-phase="sides" class="phase-chip rounded-full border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 transition whitespace-nowrap">Sides Rush</button>
+<button data-phase="dinner" id="chip-dinner" class="phase-chip rounded-full border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-600 hover:border-neutral-300 hover:text-neutral-900 transition whitespace-nowrap">Dinner 4:00 pm</button>
+</div>
+</div>
+<div class="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0">
+<label class="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2 py-1 text-[11px] font-medium text-neutral-600 whitespace-nowrap">
+<span>Dinner</span>
+<select id="select-dinner" class="bg-transparent font-mono tabular text-neutral-900 focus:outline-none cursor-pointer">
+<option value="900">3:00 pm</option>
+<option value="960" selected>4:00 pm</option>
+<option value="1020">5:00 pm</option>
+<option value="1110">6:30 pm</option>
+</select>
+</label>
+<div class="inline-flex items-center rounded-full border border-neutral-200 bg-white text-[11px] font-medium text-neutral-700 whitespace-nowrap">
+<button id="btn-wt-minus" class="px-2 py-1 text-neutral-500 hover:text-neutral-900 transition" aria-label="Decrease Turkey Weight">−</button>
+<span id="wt-readout" class="font-mono tabular px-0.5 text-neutral-900">14 lb</span>
+<button id="btn-wt-plus" class="px-2 py-1 text-neutral-500 hover:text-neutral-900 transition" aria-label="Increase Turkey Weight">+</button>
+</div>
+<div class="relative">
+<button id="btn-add-dish" class="rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:border-neutral-300 hover:text-neutral-900 transition whitespace-nowrap">+ Add Dish</button>
+<div id="add-dish-menu" class="hidden absolute bottom-full right-0 mb-2 w-[312px] rounded-2xl border border-neutral-200 bg-white p-3 shadow-xl z-40">
+<div class="text-[11px] font-semibold text-neutral-500 mb-1.5">Quick Presets</div>
+<div id="preset-list" class="grid grid-cols-2 gap-1.5 mb-2.5"></div>
+<div class="border-t border-neutral-100 pt-2.5">
+<div class="text-[11px] font-semibold text-neutral-500 mb-1.5">Custom Dish</div>
+<form id="custom-dish-form" class="space-y-1.5 text-xs">
+<input id="cd-name" type="text" maxlength="28" placeholder="Dish Name (e.g. Baked Brie)" class="w-full rounded-xl border border-neutral-200 px-2.5 py-1.5 text-xs text-neutral-900 focus:border-neutral-400 focus:outline-none" />
+<div class="grid grid-cols-2 gap-1.5">
+<label class="flex flex-col gap-0.5 text-[10px] text-neutral-500"><span>Temp (250°–450°)</span><input id="cd-temp" type="number" min="250" max="450" step="5" value="375" class="rounded-xl border border-neutral-200 px-2 py-1 font-mono text-xs text-neutral-900 focus:border-neutral-400 focus:outline-none" /></label>
+<label class="flex flex-col gap-0.5 text-[10px] text-neutral-500"><span>Duration (10–240m)</span><input id="cd-dur" type="number" min="10" max="240" step="5" value="30" class="rounded-xl border border-neutral-200 px-2 py-1 font-mono text-xs text-neutral-900 focus:border-neutral-400 focus:outline-none" /></label>
+</div>
+<div class="flex items-center justify-between gap-2 pt-0.5">
+<select id="cd-span" class="rounded-xl border border-neutral-200 bg-white px-2 py-1 text-[11px] text-neutral-800 focus:border-neutral-400 focus:outline-none">
+<option value="single">Single Rack</option>
+<option value="full">Full Cavity</option>
+</select>
+<label class="inline-flex items-center gap-1.5 text-[11px] text-neutral-700 cursor-pointer"><input id="cd-early" type="checkbox" class="rounded border-neutral-300 accent-neutral-900" /><span>Bake Early</span></label>
+</div>
+<div id="cd-err" class="hidden text-[11px] text-rose-600"></div>
+<button type="submit" class="w-full rounded-xl bg-neutral-900 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 transition">Add Custom Dish</button>
+</form>
+</div>
+</div>
+</div>
+<button id="btn-snap-safe" class="rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 hover:border-neutral-300 hover:text-neutral-900 transition whitespace-nowrap">Snap Safe</button>
+</div>
+</div>
+<div id="timeline-grid-wrap" class="relative mt-2 select-none">
+<div class="flex items-start">
+<div id="rack-labels" class="w-20 sm:w-24 shrink-0 pt-4 pr-2 flex flex-col gap-[5px] text-[11px] font-medium text-neutral-500 text-right"></div>
+<div id="timeline-canvas" class="relative flex-1 min-w-0 cursor-pointer touch-none">
+<div id="timeline-ticks" class="relative h-4 text-[10px] font-mono tabular text-neutral-400"></div>
+<div id="timeline-tracks" class="relative"></div>
+<div id="playhead" class="pointer-events-none absolute top-3 bottom-0 z-20" style="left:50%">
+<div class="absolute -top-1.5 -left-[5px] h-2.5 w-2.5 rounded-full bg-neutral-900 ring-2 ring-white shadow-xs"></div>
+<div class="h-full w-[1.5px] -translate-x-[0.75px] bg-neutral-900/90"></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<div id="fridge-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-neutral-950/20 backdrop-blur-xs p-4">
+<div id="fridge-card" class="w-full max-w-2xl rounded-2xl border border-neutral-200 bg-white shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
+<div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4 border-b border-neutral-100">
+<div>
+<h2 class="text-base font-semibold text-neutral-900">Minute-by-Minute Fridge Sheet</h2>
+<p id="fridge-subtitle" class="text-xs text-neutral-500 font-mono tabular mt-0.5"></p>
+</div>
+<div id="fridge-actions" class="flex items-center gap-2">
+<button id="btn-print-sheet" class="rounded-full bg-neutral-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-neutral-800 transition">Print Sheet</button>
+<button id="btn-copy-sheet" class="rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition">Copy List</button>
+<button id="btn-close-fridge" class="rounded-full border border-neutral-200 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition">Back to 3D Oven</button>
+</div>
+</div>
+<div id="fridge-list" class="px-5 py-3 overflow-y-auto divide-y divide-neutral-100 text-xs"></div>
+<div id="fridge-notes" class="hidden border-t border-neutral-100 bg-amber-50/60 px-5 py-2.5 text-[11px] text-amber-900"></div>
+</div>
+</div>
+<div id="webgl-error" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-white p-6 text-center">
+<div class="max-w-sm rounded-2xl border border-neutral-200 bg-neutral-50 p-6 shadow-sm">
+<h2 class="text-base font-semibold text-neutral-900">Display Unavailable</h2>
+<p id="webgl-error-message" class="mt-2 text-sm text-neutral-600">Your browser could not initialize the 3D studio viewport.</p>
+</div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const PI=Math.PI,PI2=PI*2,HPI=PI*0.5;
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const V2=(x,y)=>new THREE.Vector2(x,y);
+const B=(w,h,d,r=0,s=2)=>r>0?new RoundedBoxGeometry(w,h,d,s,r):new THREE.BoxGeometry(w,h,d);
+const C=(rt,rb,h,s=16)=>new THREE.CylinderGeometry(rt,rb,h,s);
+const S=(r,w=20,h=14,ps=0,pl=PI2,ts=0,tl=PI)=>new THREE.SphereGeometry(r,w,h,ps,pl,ts,tl);
+const Std=(o)=>new THREE.MeshStandardMaterial(o);
+const Phy=(o)=>new THREE.MeshPhysicalMaterial(o);
+const Stn=(c,r=0.16)=>Phy({color:c,roughness:r,metalness:0.02,clearcoat:0.92,clearcoatRoughness:0.09,envMapIntensity:0.95});
+const M=(g,m,p,r,s,cs=1,rs=1)=>{const o=new THREE.Mesh(g,m);if(p)o.position.set(p[0],p[1],p[2]);if(r)o.rotation.set(r[0],r[1],r[2]);if(s){typeof s==='number'?o.scale.setScalar(s):o.scale.set(s[0],s[1],s[2]);}o.castShadow=!!cs;o.receiveShadow=!!rs;return o;};
+const prng=(seed)=>{let s=seed;return()=>((s=(s*16807)%2147483647)-1)/2147483646;};
+const mkTex=(c,col=1,rx=1,ry=1)=>{const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;if(col)t.colorSpace=THREE.SRGBColorSpace;return t;};
+const mkCan=(w,h=w)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')];};
+const fmtTime=(m)=>{const t=((Math.round(m)%1440)+1440)%1440,h24=Math.floor(t/60),mm=t%60;return `${h24%12||12}:${String(mm).padStart(2,'0')} ${h24>=12?'pm':'am'}`;};
+const fmtDur=(m)=>{const r=Math.max(0,Math.round(m)),h=Math.floor(r/60),mm=r%60;return h?(mm?`${h}h ${mm}m`:`${h}h`):`${mm}m`;};
+const calcTurkey=(w)=>{const lb=Math.max(10,Math.min(24,Math.round(w)));return {weightLb:lb,roastTemp:325,roastMin:135+(lb-10)*15,restMin:Math.max(50,Math.min(65,Math.round(49+(lb-10)*1.5)))};};
+const DISH_CATALOG=[
+{id:'roastTurkey',name:'Roast Turkey',short:'Roast Turkey',category:'bird',idealTemp:325,baseDuration:195,fullCavity:true,defaultEnabled:true,color:'#b45309',bg:'#fef3c7',bd:'#f59e0b'},
+{id:'pumpkinPie',name:'Pumpkin Pie',short:'Pumpkin Pie',category:'pie',idealTemp:350,baseDuration:55,fullCavity:false,defaultEnabled:true,color:'#c2410c',bg:'#ffedd5',bd:'#fb923c'},
+{id:'pecanPie',name:'Pecan Pie',short:'Pecan Pie',category:'pie',idealTemp:350,baseDuration:55,fullCavity:false,defaultEnabled:true,color:'#7c2d12',bg:'#f5ebe0',bd:'#c28b5e'},
+{id:'applePie',name:'Apple Pie',short:'Apple Pie',category:'pie',idealTemp:375,baseDuration:55,fullCavity:false,defaultEnabled:false,preset:true,color:'#1d4ed8',bg:'#eff6ff',bd:'#60a5fa'},
+{id:'herbStuffing',name:'Herb Stuffing',short:'Stuffing',category:'side',idealTemp:375,baseDuration:40,fullCavity:false,defaultEnabled:true,color:'#854d0e',bg:'#fef9c3',bd:'#eab308'},
+{id:'macAndCheese',name:'Baked Mac & Cheese',short:'Mac & Cheese',category:'side',idealTemp:375,baseDuration:35,fullCavity:false,defaultEnabled:true,color:'#c2410c',bg:'#ffedd5',bd:'#f97316'},
+{id:'greenBeanCasserole',name:'Green Bean Casserole',short:'Beans',category:'side',idealTemp:350,baseDuration:30,fullCavity:false,defaultEnabled:true,color:'#15803d',bg:'#dcfce7',bd:'#4ade80'},
+{id:'sweetPotatoCasserole',name:'Sweet Potato Bake',short:'Sweet Potatoes',category:'side',idealTemp:350,baseDuration:30,fullCavity:false,defaultEnabled:false,preset:true,color:'#b45309',bg:'#fef3c7',bd:'#f59e0b'},
+{id:'brusselsSprouts',name:'Roasted Brussels',short:'Brussels',category:'side',idealTemp:400,baseDuration:25,fullCavity:false,defaultEnabled:false,preset:true,color:'#166534',bg:'#ecfccb',bd:'#84cc16'},
+{id:'skilletCornbread',name:'Skillet Cornbread',short:'Cornbread',category:'side',idealTemp:375,baseDuration:22,fullCavity:false,defaultEnabled:false,preset:true,color:'#a16207',bg:'#fef9c3',bd:'#facc15'},
+{id:'dinnerRolls',name:'Dinner Rolls',short:'Rolls',category:'bread',idealTemp:375,baseDuration:15,fullCavity:false,defaultEnabled:true,color:'#92400e',bg:'#fef3c7',bd:'#d97706'}
+];
+const dishById=(id)=>DISH_CATALOG.find(d=>d.id===id);
+function adjustCoBake(dish,temp){
+const diff=temp-dish.idealTemp;
+if(diff===0)return {duration:dish.baseDuration,note:null};
+if(Math.abs(diff)<=25){
+if(dish.id==='greenBeanCasserole'&&temp===375)return {duration:25,note:'Co-baked at 375° (+25°): sped 30m to 25m'};
+const dur=Math.max(12,Math.round((dish.baseDuration*(diff>0?0.84:1.16))/5)*5);
+return {duration:dur,note:`Co-baked at ${temp}° (${diff>0?'+':''}${diff}°): ${dish.baseDuration}m to ${dur}m`};
+}
+return {duration:dish.baseDuration,note:`Ideal temp spread (${Math.abs(diff)}°) exceeds 25°`};
+}
+function packSequentialOnRacks(list,oven,temp,endMin,preferred){
+const cursors={upper:endMin,lower:endMin},items=[];
+const add=(dish,rack)=>{
+const {duration,note}=adjustCoBake(dish,temp);
+const end=cursors[rack],start=end-duration;
+cursors[rack]=start;
+items.push({id:dish.id,name:dish.name,short:dish.short,category:dish.category,oven,rack,slot:'center',fullCavity:!!dish.fullCavity,idealTemp:dish.idealTemp,ovenTemp:temp,start,end,duration,compromiseNote:note});
+};
+const used=new Set();
+if(preferred){
+['upper','lower'].forEach(rk=>{
+(preferred[rk]||[]).forEach(id=>{
+const d=list.find(x=>x.id===id);
+if(d&&!used.has(d.id)){used.add(d.id);add(d,rk);}
+});
+});
+}
+list.filter(d=>!used.has(d.id)).sort((a,b)=>b.baseDuration-a.baseDuration).forEach(d=>{
+add(d,cursors.upper>=cursors.lower?'upper':'lower');
+});
+return {items,earliestStart:Math.min(cursors.upper,cursors.lower)};
+}
+function verifySchedule(items,serveTime,ovenCount){
+const cMap=new Map();
+if(!items.length)return {valid:true,conflicts:[]};
+const minS=Math.min(...items.map(i=>i.start)),maxE=Math.max(serveTime,...items.map(i=>i.end));
+items.forEach(it=>{
+if(it.end>serveTime){
+const k=`p:${it.id}`;
+cMap.set(k,{type:'pastDinner',oven:it.oven,dishIds:[it.id],start:Math.max(it.start,serveTime),end:it.end,minute:it.end,message:`${it.name} finishes at ${fmtTime(it.end)}, past ${fmtTime(serveTime)} dinner`});
+}
+});
+const rec=(k,obj,m)=>{
+const ex=cMap.get(k);
+if(ex)ex.end=Math.max(ex.end,m+1);
+else cMap.set(k,{...obj,start:m,end:m+1,minute:m});
+};
+for(let o=0;o<ovenCount;o++){
+const oi=items.filter(i=>i.oven===o);
+for(let m=minS;m<maxE;m++){
+const act=oi.filter(i=>i.start<=m&&m<i.end);
+if(act.length<2)continue;
+const full=act.find(i=>i.fullCavity);
+if(full){
+const oth=act.filter(i=>i.id!==full.id);
+rec(`f:${o}:${full.id}:${oth.map(x=>x.id).sort().join(',')}`,{type:'rackOverlap',oven:o,dishIds:[full.id,...oth.map(x=>x.id)],message:`Oven ${o+1} full-cavity lock overlaps ${oth.map(x=>x.name).join(', ')}`},m);
+}else{
+const rm={};
+for(const it of act){
+if(rm[it.rack]){
+rec(`r:${o}:${[rm[it.rack].id,it.id].sort().join(':')}`,{type:'rackOverlap',oven:o,dishIds:[rm[it.rack].id,it.id],message:`Oven ${o+1} ${it.rack} rack overlap: ${rm[it.rack].name} & ${it.name}`},m);
+}else rm[it.rack]=it;
+}
+}
+const temps=act.map(i=>i.idealTemp),sp=Math.max(...temps)-Math.min(...temps);
+if(sp>25){
+rec(`t:${o}:${act.map(x=>x.id).sort().join(',')}`,{type:'tempSpread',oven:o,dishIds:act.map(x=>x.id),message:`Oven ${o+1} temp spread (${sp}°) exceeds 25°`},m);
+}
+}
+}
+const conflicts=[...cMap.values()];
+return {valid:conflicts.length===0,conflicts};
+}
+function buildSchedule({serveTime=960,turkeyWeight=14,ovenCount=1,enabledIds=null,overrides={}}={}){
+const en=enabledIds?new Set(enabledIds):new Set(DISH_CATALOG.filter(d=>d.defaultEnabled).map(d=>d.id));
+en.add('roastTurkey');
+const act=DISH_CATALOG.filter(d=>en.has(d.id));
+const pies=act.filter(d=>d.category==='pie'||d.earlyBake),sides=act.filter(d=>d.category==='side'&&!d.earlyBake),breads=act.filter(d=>d.category==='bread'&&!d.earlyBake);
+const tk=calcTurkey(turkeyWeight),items=[],ramps=[];
+if(ovenCount===1){
+const finalList=[...breads,...sides];
+let sidesStart=serveTime;
+if(finalList.length){
+const w=packSequentialOnRacks(finalList,0,375,serveTime,{upper:['dinnerRolls','herbStuffing'],lower:['greenBeanCasserole','macAndCheese']});
+items.push(...w.items);sidesStart=w.earliestStart;
+}
+const boostMin=finalList.length?5:0;
+const turkeyEnd=Math.min(serveTime-tk.restMin,sidesStart-boostMin),turkeyStart=turkeyEnd-tk.roastMin;
+if(boostMin)ramps.push({oven:0,start:turkeyEnd,end:turkeyEnd+boostMin,fromTemp:325,toTemp:375,label:'Boost to 375°'});
+items.push({id:'roastTurkey',name:`Roast Turkey (${tk.weightLb} lb)`,short:'Roast Turkey',category:'bird',oven:0,rack:'lower',slot:'center',fullCavity:true,idealTemp:tk.roastTemp,ovenTemp:tk.roastTemp,start:turkeyStart,end:turkeyEnd,duration:tk.roastMin,restEnd:serveTime,compromiseNote:null});
+if(pies.length){
+const cool=15,pieEnd=turkeyStart-cool;
+ramps.push({oven:0,start:pieEnd,end:turkeyStart,fromTemp:350,toTemp:325,label:'Vent & Cool to 325°'});
+const pw=packSequentialOnRacks(pies,0,350,pieEnd,{upper:['pumpkinPie'],lower:['pecanPie']});
+items.push(...pw.items);
+ramps.push({oven:0,start:pw.earliestStart-15,end:pw.earliestStart,fromTemp:72,toTemp:350,label:'Preheat to 350°'});
+}else{
+ramps.push({oven:0,start:turkeyStart-15,end:turkeyStart,fromTemp:72,toTemp:325,label:'Preheat to 325°'});
+}
+}else{
+const turkeyEnd=serveTime-tk.restMin,turkeyStart=turkeyEnd-tk.roastMin;
+ramps.push({oven:0,start:turkeyStart-15,end:turkeyStart,fromTemp:72,toTemp:325,label:'Preheat Oven 1 to 325°'});
+items.push({id:'roastTurkey',name:`Roast Turkey (${tk.weightLb} lb)`,short:'Roast Turkey',category:'bird',oven:0,rack:'lower',slot:'center',fullCavity:true,idealTemp:tk.roastTemp,ovenTemp:tk.roastTemp,start:turkeyStart,end:turkeyEnd,duration:tk.roastMin,restEnd:serveTime,compromiseNote:null});
+if(breads.length){
+const rw=packSequentialOnRacks(breads,0,375,serveTime,{upper:['dinnerRolls']});
+items.push(...rw.items);
+ramps.push({oven:0,start:rw.earliestStart-5,end:rw.earliestStart,fromTemp:325,toTemp:375,label:'Boost Oven 1 to 375°'});
+}
+const hotS=sides.filter(s=>s.idealTemp>=375),mildS=sides.filter(s=>s.idealTemp<375);
+let o2Cur=serveTime;
+if(hotS.length){
+const t=hotS.every(s=>s.idealTemp===400)?400:375;
+const hw=packSequentialOnRacks(hotS,1,t,o2Cur,{upper:['herbStuffing'],lower:['macAndCheese']});
+items.push(...hw.items);o2Cur=hw.earliestStart;
+}
+if(mildS.length){
+const gap=hotS.length?5:0;
+if(gap)ramps.push({oven:1,start:o2Cur-gap,end:o2Cur,fromTemp:350,toTemp:375,label:'Boost Oven 2 to 375°'});
+const mw=packSequentialOnRacks(mildS,1,350,o2Cur-gap,{lower:['greenBeanCasserole']});
+items.push(...mw.items);o2Cur=mw.earliestStart;
+}
+if(pies.length){
+const pieEnd=Math.min(o2Cur-10,serveTime-65);
+const pw=packSequentialOnRacks(pies,1,350,pieEnd,{upper:['pumpkinPie'],lower:['pecanPie']});
+items.push(...pw.items);
+}
+const first2=items.filter(i=>i.oven===1).sort((a,b)=>a.start-b.start)[0];
+if(first2)ramps.push({oven:1,start:first2.start-15,end:first2.start,fromTemp:72,toTemp:first2.ovenTemp,label:`Preheat Oven 2 to ${first2.ovenTemp}°`});
+}
+items.forEach(it=>{
+const ov=overrides[it.id];
+if(!ov)return;
+if(typeof ov.start==='number'){it.start=ov.start;it.end=ov.start+it.duration;}
+if(typeof ov.oven==='number')it.oven=Math.max(0,Math.min(ovenCount-1,ov.oven));
+if(ov.rack&&!it.fullCavity)it.rack=ov.rack;
+});
+const allS=[...items.map(i=>i.start),...ramps.map(r=>r.start)];
+const tStart=Math.floor(Math.min(...allS)/30)*30,tEnd=Math.max(serveTime,...items.map(i=>i.end));
+return {serveTime,turkeyWeight:tk.weightLb,turkeyTimings:tk,ovenCount,items,ramps,timelineStart:tStart,timelineEnd:tEnd,totalSpanMin:tEnd-tStart,...verifySchedule(items,serveTime,ovenCount)};
+}
+function getTempAt(sch,o,m){
+const act=sch.items.filter(i=>i.oven===o&&i.start<=m&&m<i.end);
+if(act.length)return act[0].ovenTemp;
+const r=sch.ramps.find(x=>x.oven===o&&x.start<=m&&m<x.end);
+if(r)return Math.round(r.fromTemp+(r.toTemp-r.fromTemp)*((m-r.start)/Math.max(1,r.end-r.start)));
+const prev=sch.items.filter(i=>i.oven===o&&i.end<=m).sort((a,b)=>b.end-a.end)[0];
+const next=sch.items.filter(i=>i.oven===o&&i.start>m).sort((a,b)=>a.start-b.start)[0];
+if(prev&&next&&next.start-prev.end<=30)return Math.round((prev.ovenTemp+next.ovenTemp)*0.5);
+if(prev)return Math.max(72,Math.round(prev.ovenTemp-(m-prev.end)*4.5));
+return 72;
+}
+function dishCookCopy(it,tk){
+if(it.id==='roastTurkey')return {
+load:`Roast ${it.name} until skin turns mahogany-golden and breast reaches 165° internal temp`,
+unload:`Pull ${it.name} to Cooktop Grate, tent loosely with foil, and rest ${tk.restMin}m before carving`
+};
+if(it.category==='pie')return {
+load:`Bake ${it.name} until crust is golden brown and filling is just set with a gentle center jiggle`,
+unload:`Remove ${it.name} to Cooktop Cooling Trivet to cool completely before slicing`
+};
+if(it.category==='bread')return {
+load:`Warm buttered ${it.name} until pillowy, fragrant, and lightly golden on top`,
+unload:`Pull warm ${it.name} from oven and brush tops with melted butter`
+};
+if(it.id==='brusselsSprouts')return {
+load:`Roast ${it.name} until deeply caramelized, crisp-edged, and tender inside`,
+unload:`Remove charred ${it.name} from sheet pan and toss with ruby cranberries`
+};
+if(it.id==='skilletCornbread')return {
+load:`Bake ${it.name} in cast iron until domed, golden, and crisp around the skillet rim`,
+unload:`Pull ${it.name} hot from oven and finish with a melting pat of butter`
+};
+return {
+load:`Bake ${it.name} until simmering, bubbling around the edges, and golden-crisp on top`,
+unload:`Remove bubbling ${it.name} and carry straight to a warm table trivet`
+};
+}
+function getChecklist(sch){
+const ev=[];
+sch.ramps.forEach(r=>ev.push({
+minute:r.start,time:fmtTime(r.start),oven:r.oven+1,badge:r.toTemp<r.fromTemp?'Vent':'Preheat',
+action:r.label,detail:r.toTemp<r.fromTemp?'Crack oven door briefly to vent excess heat before loading':'Allow cavity and racks to reach steady target heat',
+rack:sch.ovenCount===2?`Oven ${r.oven+1}`:'Oven',temp:`${r.toTemp}°`,type:'temp'
+}));
+sch.items.forEach(it=>{
+const rl=it.fullCavity?'Lower Rack (Full Cavity)':`${it.rack==='upper'?'Upper':'Lower'} Rack`;
+const ovLbl=sch.ovenCount===2?`Oven ${it.oven+1} · ${rl}`:rl;
+const cp=dishCookCopy(it,sch.turkeyTimings);
+ev.push({minute:it.start,time:fmtTime(it.start),oven:it.oven+1,badge:'Load',action:cp.load,note:it.compromiseNote,rack:ovLbl,temp:`${it.ovenTemp}°`,type:'load'});
+ev.push({minute:it.end,time:fmtTime(it.end),oven:it.oven+1,badge:it.id==='roastTurkey'?'Rest':'Pull',action:cp.unload,rack:ovLbl,temp:`${fmtDur(it.duration)}`,type:'unload'});
+});
+ev.push({minute:sch.serveTime,time:fmtTime(sch.serveTime),oven:0,badge:'Serve',action:'Carve resting turkey and serve Thanksgiving dinner warm',rack:'Dining Table',temp:fmtTime(sch.serveTime),type:'serve'});
+return ev.sort((a,b)=>a.minute-b.minute);
+}
+function mkBrushedSteel(baseHex='#d8dce1',grain=15,rx=1,ry=1){
+const s=1024,[cC,cX]=mkCan(s),[rC,rX]=mkCan(s),[bC,bX]=mkCan(s);
+cX.fillStyle=baseHex;cX.fillRect(0,0,s,s);
+const g=cX.createLinearGradient(0,0,0,s);g.addColorStop(0,'rgba(255,255,255,0.05)');g.addColorStop(0.5,'rgba(0,0,0,0.02)');g.addColorStop(1,'rgba(255,255,255,0.04)');
+cX.fillStyle=g;cX.fillRect(0,0,s,s);rX.fillStyle='rgb(80,80,80)';rX.fillRect(0,0,s,s);bX.fillStyle='rgb(128,128,128)';bX.fillRect(0,0,s,s);
+const R=prng(4219);
+for(let i=0;i<6200;i++){
+const y=R()*s,x=R()*s,l=80+R()*420,d=(R()-0.5)*grain,a=0.08+R()*0.14;
+cX.fillStyle=d>0?`rgba(255,255,255,${a*0.65})`:`rgba(30,35,42,${a*0.45})`;cX.fillRect(x,y,l,1);
+const rv=Math.max(52,Math.min(115,Math.round(78+d*1.6))),bv=Math.max(96,Math.min(160,Math.round(128+d*1.4)));
+rX.fillStyle=`rgba(${rv},${rv},${rv},0.32)`;rX.fillRect(x,y,l,1);bX.fillStyle=`rgba(${bv},${bv},${bv},0.25)`;bX.fillRect(x,y,l,1);
+}
+return {map:mkTex(cC,1,rx,ry),roughnessMap:mkTex(rC,0,rx,ry),bumpMap:mkTex(bC,0,rx,ry)};
+}
+function mkEnamel(inH='#132d63',outH='#0b1b3f',sp='232,242,255',seed=9187,rep=1.4){
+const s=1024,[cC,cX]=mkCan(s),[bC,bX]=mkCan(s);
+const g=cX.createRadialGradient(s*0.5,s*0.5,s*0.08,s*0.5,s*0.5,s*0.72);g.addColorStop(0,inH);g.addColorStop(1,outH);
+cX.fillStyle=g;cX.fillRect(0,0,s,s);bX.fillStyle='rgb(128,128,128)';bX.fillRect(0,0,s,s);
+const R=prng(seed);
+for(let i=0;i<11000;i++){cX.fillStyle=`rgba(${sp},${0.16+R()*0.42})`;cX.beginPath();cX.arc(R()*s,R()*s,0.45+R()*0.95,0,PI2);cX.fill();}
+for(let i=0;i<1000;i++){
+const x=R()*s,y=R()*s,rx=0.9+R()*2,ry=0.7+R()*1.6;
+cX.save();cX.translate(x,y);cX.rotate(R()*PI);cX.fillStyle=`rgba(${sp},${0.42+R()*0.46})`;cX.beginPath();cX.ellipse(0,0,rx,ry,0,0,PI2);cX.fill();cX.restore();
+bX.fillStyle='rgba(146,146,146,0.32)';bX.beginPath();bX.arc(x,y,rx*1.1,0,PI2);bX.fill();
+}
+return {map:mkTex(cC,1,rep,rep),bumpMap:mkTex(bC,0,rep,rep)};
+}
+function mkCastIronTex(){
+const s=512,[bC,bX]=mkCan(s),[rC,rX]=mkCan(s),R=prng(3109);
+bX.fillStyle='rgb(128,128,128)';bX.fillRect(0,0,s,s);rX.fillStyle='rgb(212,212,212)';rX.fillRect(0,0,s,s);
+for(let i=0;i<15000;i++){
+const x=R()*s,y=R()*s,v=Math.round(92+R()*76),rv=Math.round(188+R()*52);
+bX.fillStyle=`rgb(${v},${v},${v})`;bX.beginPath();bX.arc(x,y,0.6+R()*1.5,0,PI2);bX.fill();rX.fillStyle=`rgb(${rv},${rv},${rv})`;rX.fillRect(x,y,2,2);
+}
+return {bumpMap:mkTex(bC,0,4,4),roughnessMap:mkTex(rC,0,4,4)};
+}
+function mkKnurlTex(){
+const [c,x]=mkCan(512,128),st=8;x.fillStyle='rgb(96,96,96)';x.fillRect(0,0,512,128);
+for(let i=0;i<64;i++){const g=x.createLinearGradient(i*st,0,(i+1)*st,0);g.addColorStop(0,'rgb(45,45,45)');g.addColorStop(0.5,'rgb(235,235,235)');g.addColorStop(1,'rgb(45,45,45)');x.fillStyle=g;x.fillRect(i*st,0,st,128);}
+x.fillStyle='rgba(40,40,40,0.35)';for(let y=12;y<128;y+=16)x.fillRect(0,y,512,2);
+return mkTex(c,0,1,1);
+}
+function mkTurkeyTex(){
+const s=512,[cC,cX]=mkCan(s),[bC,bX]=mkCan(s),R=prng(7741);
+const g=cX.createLinearGradient(0,0,0,s);g.addColorStop(0,'#6a2a0d');g.addColorStop(0.32,'#8d3c13');g.addColorStop(0.68,'#a6501a');g.addColorStop(1,'#7a3310');
+cX.fillStyle=g;cX.fillRect(0,0,s,s);bX.fillStyle='rgb(128,128,128)';bX.fillRect(0,0,s,s);
+for(let i=0;i<300;i++){cX.fillStyle=R()>0.45?'rgba(72,22,6,0.12)':'rgba(198,116,38,0.12)';cX.beginPath();cX.arc(R()*s,R()*s,10+R()*34,0,PI2);cX.fill();}
+for(let i=0;i<4000;i++){
+const x=R()*s,y=R()*s,bv=Math.round(108+R()*42);bX.fillStyle=`rgb(${bv},${bv},${bv})`;bX.beginPath();bX.arc(x,y,0.7+R()*1.4,0,PI2);bX.fill();
+if(R()>0.86){cX.fillStyle=R()>0.35?'rgba(38,20,8,0.42)':'rgba(56,82,36,0.42)';cX.fillRect(x,y,1.5,1.5);}
+}
+return {map:mkTex(cC,1,1,1),bumpMap:mkTex(bC,0,2,2)};
+}
+function mkPastryTex(){
+const s=512,[cC,cX]=mkCan(s),[bC,bX]=mkCan(s),R=prng(6133);
+cX.fillStyle='#cf9448';cX.fillRect(0,0,s,s);bX.fillStyle='rgb(128,128,128)';bX.fillRect(0,0,s,s);
+for(let i=0;i<420;i++){cX.fillStyle=R()>0.45?'rgba(148,82,22,0.13)':'rgba(244,205,134,0.14)';cX.beginPath();cX.arc(R()*s,R()*s,6+R()*22,0,PI2);cX.fill();}
+for(let i=0;i<3600;i++){const x=R()*s,y=R()*s,bv=Math.round(104+R()*48);bX.fillStyle=`rgb(${bv},${bv},${bv})`;bX.fillRect(x,y,2,2);}
+return {map:mkTex(cC,1,2,2),bumpMap:mkTex(bC,0,2,2)};
+}
+function mkPumpkinTex(){
+const s=512,[c,x]=mkCan(s),R=prng(2903),g=x.createRadialGradient(256,256,24,256,256,266);
+g.addColorStop(0,'#d6681d');g.addColorStop(0.75,'#c45714');g.addColorStop(1,'#9e3e0b');x.fillStyle=g;x.fillRect(0,0,s,s);
+for(let i=0;i<2400;i++){x.fillStyle=R()>0.35?'rgba(72,28,8,0.28)':'rgba(240,148,66,0.18)';x.beginPath();x.arc(R()*s,R()*s,0.5+R()*1.1,0,PI2);x.fill();}
+return mkTex(c,1,1,1);
+}
+function mkCornbreadTex(){
+const s=512,[cC,cX]=mkCan(s),[bC,bX]=mkCan(s),R=prng(5197),g=cX.createRadialGradient(256,256,24,256,256,256);
+g.addColorStop(0,'#e8b648');g.addColorStop(0.76,'#d6972c');g.addColorStop(1,'#a35d14');cX.fillStyle=g;cX.fillRect(0,0,s,s);bX.fillStyle='rgb(128,128,128)';bX.fillRect(0,0,s,s);
+for(let i=0;i<6500;i++){const x=R()*s,y=R()*s,bv=Math.round(92+R()*72);bX.fillStyle=`rgb(${bv},${bv},${bv})`;bX.fillRect(x,y,2,2);if(R()>0.72){cX.fillStyle=R()>0.5?'rgba(255,232,148,0.22)':'rgba(138,76,14,0.18)';cX.fillRect(x,y,2.2,2.2);}}
+cX.strokeStyle='rgba(104,54,10,0.68)';bX.strokeStyle='rgb(44,44,44)';cX.lineWidth=4.5;bX.lineWidth=6;
+for(let i=0;i<8;i++){const a=(i/8)*PI2,tx=256+Math.cos(a)*245,ty=256+Math.sin(a)*245;cX.beginPath();cX.moveTo(256,256);cX.lineTo(tx,ty);cX.stroke();bX.beginPath();bX.moveTo(256,256);bX.lineTo(tx,ty);bX.stroke();}
+return {map:mkTex(cC,1,1,1),bumpMap:mkTex(bC,0,1,1)};
+}
+function mkLemonTex(){
+const [c,x]=mkCan(256);x.fillStyle='#f5d238';x.fillRect(0,0,256,256);x.fillStyle='#fcf6d9';x.beginPath();x.arc(128,128,118,0,PI2);x.fill();
+for(let i=0;i<9;i++){x.fillStyle='#f7d842';x.beginPath();x.moveTo(128,128);x.arc(128,128,100,(i/9)*PI2+0.08,((i+1)/9)*PI2-0.08);x.closePath();x.fill();}
+x.fillStyle='#fff9e4';x.beginPath();x.arc(128,128,15,0,PI2);x.fill();return mkTex(c,1,1,1);
+}
+function mkSteamTex(){
+const [c,x]=mkCan(128),g=x.createRadialGradient(64,64,4,64,64,62);
+g.addColorStop(0,'rgba(255,248,236,0.52)');g.addColorStop(0.45,'rgba(255,246,232,0.22)');g.addColorStop(1,'rgba(255,246,232,0)');
+x.fillStyle=g;x.fillRect(0,0,128,128);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+function mkBezelDisplay(label='Oven 1'){
+const [c,x]=mkCan(512,224),t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;let lk='';
+const update=(tf,tl='1:15 pm')=>{
+const r=Math.round(tf),k=`${r}|${tl}`;if(k===lk)return;lk=k;
+const bg=x.createLinearGradient(0,0,0,224);bg.addColorStop(0,'#13161b');bg.addColorStop(0.5,'#0b0d11');bg.addColorStop(1,'#15181e');
+x.fillStyle=bg;x.fillRect(0,0,512,224);x.strokeStyle='rgba(214,189,134,0.34)';x.lineWidth=2;x.strokeRect(20,20,472,184);
+x.textAlign='center';x.fillStyle=r>95?'rgba(255,198,128,0.88)':'rgba(232,214,172,0.72)';x.font='500 22px Inter,sans-serif';
+x.fillText(r>95?`${label} · Convection`:`${label} · Standby`,256,82);
+x.fillStyle='rgba(244,232,202,0.94)';x.font='500 34px "IBM Plex Mono",monospace';x.fillText(`${tl} · ${r<=80?'Off':`${r}°`}`,256,146);
+t.needsUpdate=true;
+};
+update(325,'1:15 pm');return {texture:t,update};
+}
+function mkNameplateTex(){
+const [c,x]=mkCan(512,256),g=x.createLinearGradient(0,0,512,256);
+g.addColorStop(0,'#d2b05c');g.addColorStop(0.5,'#c49d46');g.addColorStop(1,'#b68d38');x.fillStyle=g;x.fillRect(0,0,512,256);
+x.strokeStyle='#3b2b0d';x.lineWidth=4;x.strokeRect(18,18,476,220);x.lineWidth=1.5;x.strokeRect(26,26,460,204);
+x.fillStyle='#2d2008';x.textAlign='center';x.font='600 26px Inter,sans-serif';x.fillText('Heritage 30-Inch Range',256,76);
+x.textAlign='left';x.font='500 18px "IBM Plex Mono",monospace';
+x.fillText('Model: Pro-30 Heritage',52,134);x.fillText('Rating: 120v · 60hz · 15a',52,166);x.fillText('Serial: 2026-1123-030',52,198);
+return mkTex(c,1,1,1);
+}
+function mkWireRack(name,w,d,cm){
+const g=new THREE.Group(),hw=w*0.5,hd=d*0.5,oR=0.0033,wR=0.0018;g.name=name;
+const rg=C(oR,oR,d,12);rg.rotateX(HPI);[-hw,hw].forEach(x=>g.add(M(rg,cm,[x,0,0],0,0,1,0)));
+g.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-hw,0,-hd),V(-hw+0.014,0.017,-hd),V(hw-0.014,0.017,-hd),V(hw,0,-hd)],false,'catmullrom',0.15),24,oR,10,false),cm,0,0,0,1,0));
+g.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-hw,0,hd),V(-0.105,0,hd),V(-0.072,-0.013,hd+0.009),V(0,-0.014,hd+0.011),V(0.072,-0.013,hd+0.009),V(0.105,0,hd),V(hw,0,hd)],false,'catmullrom',0.25),32,oR,10,false),cm,0,0,0,1,0));
+[[oR*0.82,0,-hd+0.008],[oR*0.78,-0.001,hd-0.022],[wR*1.15,-0.0032,-0.02]].forEach(([r,y,z])=>g.add(M(C(r,r,w-0.004,10),cm,[0,y,z],[0,0,HPI],0,0,0)));
+const dg=C(wR,wR,d-0.016,8);dg.rotateX(HPI);
+for(let i=0;i<15;i++){const rx=-hw+0.026+(i/14)*(w-0.052),dip=Math.abs(rx)<0.098;g.add(M(dg,cm,[rx,0.0014,dip?-0.009:0],0,[1,1,dip?0.96:1],1,0));}
+const tg=B(0.01,0.007,0.014,0.002);[-hw+0.003,hw-0.003].forEach(tx=>g.add(M(tg,cm,[tx,-0.005,-hd+0.032],0,0,0,0)));
+return g;
+}
+function mkTrivet(cm){
+const g=new THREE.Group(),w=0.264,d=0.214,y=0.014,hw=w*0.5,hd=d*0.5,r=0.012;
+g.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-hw+r,y,-hd),V(hw-r,y,-hd),V(hw,y,-hd+r),V(hw,y,hd-r),V(hw-r,y,hd),V(-hw+r,y,hd),V(-hw,y,hd-r),V(-hw,y,-hd+r)],true,'catmullrom',0.2),56,0.0024,10,true),cm));
+const xw=C(0.0013,0.0013,w-0.004,8);xw.rotateZ(HPI);for(let i=1;i<=7;i++)g.add(M(xw,cm,[0,y+0.0008,-hd+(i/8)*d],0,0,1,0));
+const zw=C(0.0013,0.0013,d-0.004,8);zw.rotateX(HPI);for(let i=1;i<=9;i++)g.add(M(zw,cm,[-hw+(i/10)*w,y-0.0008,0],0,0,1,0));
+[[-hw+0.026,-hd+0.024],[hw-0.026,-hd+0.024],[-hw+0.026,hd-0.024],[hw-0.026,hd-0.024]].forEach(([fx,fz])=>g.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(fx-0.012,y,fz),V(fx-0.008,0.0021,fz),V(fx+0.008,0.0021,fz),V(fx+0.012,y,fz)]),18,0.0021,8,false),cm)));
+g.userData.topY=y+0.0021;return g;
+}
+function mkPieAssets(){
+const pt=mkPastryTex(),pMat=Phy({color:0xffffff,map:pt.map,bumpMap:pt.bumpMap,bumpScale:0.0014,roughness:0.52,clearcoat:0.24,clearcoatRoughness:0.42});
+const gMat=pMat.clone();gMat.clearcoat=0.55;gMat.clearcoatRoughness=0.26;
+const dp=[[0,0,0],[0.08,0,0],[0.085,0.005,0.15],[0.104,0.036,0.85],[0.114,0.041,1],[0.116,0.037,0.95],[0.105,0.034,0.45],[0.097,0.035,0],[0.079,0.006,0],[0,0.006,0]];
+const dGeo=new THREE.LatheGeometry(dp.map(([r,y])=>V2(r,y)),96),dP=dGeo.attributes.position;
+for(let i=0;i<dP.count;i++){const fw=dp[i%dp.length][2];if(fw>0){const x=dP.getX(i),y=dP.getY(i),z=dP.getZ(i),a=Math.atan2(z,x),r=Math.hypot(x,z)+Math.sin(a*32)*0.0024*fw;dP.setXYZ(i,Math.cos(a)*r,y+Math.sin(a*32)*0.0008*fw,Math.sin(a)*r);}}
+dGeo.computeVertexNormals();
+const rGeo=new THREE.TorusGeometry(0.101,0.0095,16,96);rGeo.rotateX(HPI);const rP=rGeo.attributes.position;
+for(let i=0;i<rP.count;i++){const x=rP.getX(i),y=rP.getY(i),z=rP.getZ(i),a=Math.atan2(z,x),pc=Math.sin(a*24),r=Math.hypot(x,z)+pc*0.0036;rP.setXYZ(i,Math.cos(a)*r,y*0.84+Math.cos(a*24)*0.0026+(pc>0?pc*0.0014:0),Math.sin(a)*r);}
+rGeo.computeVertexNormals();
+const pGeo=S(0.011,16,12),pP=pGeo.attributes.position;
+for(let i=0;i<pP.count;i++){let x=pP.getX(i)*1.48,y=pP.getY(i)*0.52,z=pP.getZ(i)*0.88;if(y>0){const u1=z/0.0022,u2=z/0.003;y=y-Math.exp(-(u1*u1))*0.0026+Math.sin(x*360)*0.0006*(1-Math.exp(-(u2*u2)));}pP.setXYZ(i,x,y,z);}
+pGeo.computeVertexNormals();
+return {pMat,gMat,dGeo,rGeo,pGeo};
+}
+function mkPieBase(name,col,A,cob=0){
+const g=new THREE.Group();g.name=name;g.add(M(A.dGeo,Stn(col)));
+if(cob){
+const bg=new THREE.TorusGeometry(0.111,0.0052,12,96);bg.rotateX(HPI);const bp=bg.attributes.position;
+for(let i=0;i<bp.count;i++){const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i),a=Math.atan2(z,x),r=Math.hypot(x,z)+Math.sin(a*32)*0.0022;bp.setXYZ(i,Math.cos(a)*r,y+Math.sin(a*32)*0.0008,Math.sin(a)*r);}
+bg.computeVertexNormals();g.add(M(bg,Stn(0x123270,0.14),[0,0.039,0],0,0,0,0));
+}
+g.add(M(A.rGeo,A.pMat,[0,0.041,0]));return g;
+}
+function mkPumpkinPie(A){
+const g=mkPieBase('PumpkinPie',0xf3ece0,A);
+g.add(M(C(0.097,0.088,0.026,48),Phy({color:0xffffff,map:mkPumpkinTex(),roughness:0.28,clearcoat:0.36,clearcoatRoughness:0.26}),[0,0.025,0],0,0,0,1));
+const pts=[];for(let i=0;i<=84;i++){const t=i/84,a=t*2.6*PI2,r=(1-t)*0.022*Math.pow(1-t*0.15,0.6);pts.push(V(Math.cos(a)*r,0.04+t*0.024,Math.sin(a)*r));}
+const rg=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),96,0.0062,16,false),rp=rg.attributes.position;
+for(let i=0;i<rp.count;i++){const t=Math.floor(i/17)/96,sg=i%17,c=pts[Math.min(84,Math.round(t*84))],st=(1+Math.sin((sg/16)*PI2*7)*0.24)*(1-t*0.72);rp.setXYZ(i,c.x+(rp.getX(i)-c.x)*st,c.y+(rp.getY(i)-c.y)*st,c.z+(rp.getZ(i)-c.z)*st);}
+rg.computeVertexNormals();g.add(M(rg,Std({color:0xfffdf7,roughness:0.4})));return g;
+}
+function mkPecanPie(A){
+const g=mkPieBase('PecanPie',0xeae1d2,A),R=prng(4409);
+g.add(M(C(0.097,0.088,0.025,48),Phy({color:0x3b1705,roughness:0.08,metalness:0.04,clearcoat:1,clearcoatRoughness:0.04,envMapIntensity:1.2}),[0,0.0245,0],0,0,0,1));
+const pm=Phy({color:0x612d10,roughness:0.24,clearcoat:0.88,clearcoatRoughness:0.12,envMapIntensity:1.05});
+[[16,0.078,1.02],[10,0.049,0.96],[5,0.023,0.9]].forEach(([n,r,sc])=>{for(let i=0;i<n;i++){const a=(i/n)*PI2+r*7;g.add(M(A.pGeo,pm,[Math.cos(a)*r,0.0385,Math.sin(a)*r],[(R()-0.5)*0.14,-a+HPI,(R()-0.5)*0.12],sc*(0.94+R()*0.12)));}});
+g.add(M(A.pGeo,pm,[0,0.039,0],[0,0.4,0],0.95));return g;
+}
+function mkApplePie(A){
+const g=mkPieBase('ApplePie',0xf4efe6,A,1),R=prng(9923),dg=S(0.097,36,18,0,PI2,0,HPI);dg.scale(1,0.24,1);
+g.add(M(dg,Phy({color:0x8f3f0c,roughness:0.22,clearcoat:0.85,clearcoatRoughness:0.14}),[0,0.034,0],0,0,0,1));
+const sm=Phy({color:0xb95f18,roughness:0.26,clearcoat:0.72}),sg=S(0.015,12,10);
+for(let i=0;i<14;i++){const a=R()*PI2,r=0.014+R()*0.068,rn=r/0.096;g.add(M(sg,sm,[Math.cos(a)*r,0.036+0.019*Math.max(0,1-rn*rn),Math.sin(a)*r],[(R()-0.5)*0.3,R()*PI,(R()-0.5)*0.3],[1.3,0.36,0.72],0,0));}
+const mkSt=(off,ax)=>{const hl=Math.sqrt(Math.max(0,0.097*0.097-off*off));if(hl<0.018)return;const bg=new THREE.BoxGeometry(ax?hl*2:0.0155,0.004,ax?0.0155:hl*2,ax?40:2,1,ax?2:40),p=bg.attributes.position;for(let i=0;i<p.count;i++){const lx=p.getX(i),ly=p.getY(i),lz=p.getZ(i),wx=ax?lx:off+lx,wz=ax?off+lz:lz,r2=(wx*wx+wz*wz)/(0.097*0.097),wv=Math.cos((wx/0.034)*PI)*Math.cos((wz/0.034)*PI)*0.0026*(ax?1:-1);p.setXYZ(i,wx,0.0395+0.0205*Math.max(0,1-r2)+wv*Math.max(0,1-r2*0.92)+ly,wz);}bg.computeVertexNormals();g.add(M(bg,A.gMat));};
+[-2,-1,0,1,2].forEach(i=>{mkSt(i*0.034,1);mkSt(i*0.034,0);});return g;
+}
+function mkRectDish(w,d,h,mat){
+const g=new THREE.Group(),wt=0.009,fb=B(w,h,wt,0.0035,3),lr=B(wt,h,d-wt,0.0035,3),lg=B(0.02,0.0085,0.068,0.0035,3);
+g.add(M(B(w-0.006,0.008,d-0.006,0.003),mat,[0,0.004,0]));
+[-1,1].forEach(s=>g.add(M(fb,mat,[0,h*0.5,s*(d*0.5-wt*0.5)]),M(lr,mat,[s*(w*0.5-wt*0.5),h*0.5,0]),M(lg,mat,[s*(w*0.5+0.007),h-0.007,0])));
+return g;
+}
+function mkOvalDish(rx,rz,h,mat,rib=0){
+const g=new THREE.Group(),pr=[[0,0,0],[rx*0.8,0,0],[rx*0.86,0.006,0.25],[rx*0.97,h*0.82,1],[rx*1.02,h,0.75],[rx*0.96,h,0],[rx*0.91,h*0.82,0],[rx*0.8,0.008,0],[0,0.008,0]];
+const geo=new THREE.LatheGeometry(pr.map(([r,y])=>V2(r,y)),72);
+if(rib){const p=geo.attributes.position;for(let i=0;i<p.count;i++){const w=pr[i%pr.length][2];if(w>0){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x),r=Math.hypot(x,z)+Math.sin(a*40)*0.002*w;p.setXYZ(i,Math.cos(a)*r,y,Math.sin(a)*r);}}geo.computeVertexNormals();}
+geo.scale(1,1,rz/rx);g.add(M(geo,mat));
+const lg=B(0.02,0.008,0.052,0.003,3);[-1,1].forEach(s=>g.add(M(lg,mat,[s*(rx*1.01+0.005),h-0.006,0])));return g;
+}
+function mkCustomDishMesh(colHex=0x4f6d7a){
+const g=new THREE.Group(),w=0.22,d=0.165;
+g.add(mkRectDish(w,d,0.048,Stn(colHex)),M(B(w-0.02,0.032,d-0.02,0.008,3),Phy({color:0xd89a42,roughness:0.38,clearcoat:0.45}),[0,0.026,0],0,0,0,1));
+return g;
+}
+function mkHerbStuffing(){
+const g=new THREE.Group(),w=0.236,d=0.176,R=prng(1207);g.name='HerbStuffing';
+g.add(mkRectDish(w,d,0.05,Stn(0xf2eadc)),M(B(w-0.02,0.032,d-0.02,0.008,3),Std({color:0xb9823c,roughness:0.78}),[0,0.026,0],0,0,0,1));
+const cm=[Std({color:0xd4a456,roughness:0.74}),Std({color:0xc28634,roughness:0.72}),Std({color:0x8f4614,roughness:0.68})],sm=Std({color:0x3b6630,roughness:0.72}),cg=B(0.017,0.013,0.017,0.003),sg=B(0.005,0.0018,0.003);
+for(let i=0;i<88;i++){const x=(R()-0.5)*(w-0.036),z=(R()-0.5)*(d-0.036),ed=Math.max(Math.abs(x)/(w*0.5-0.018),Math.abs(z)/(d*0.5-0.018));g.add(M(cg,ed>0.72?cm[2]:cm[R()>0.45?0:1],[x,0.041+(1-ed*0.45)*0.011+R()*0.009,z],[R()*1.4,R()*PI,R()*1.4],[0.8+R()*0.45,0.75+R()*0.4,0.8+R()*0.45]));}
+for(let i=0;i<36;i++)g.add(M(sg,sm,[(R()-0.5)*(w-0.044),0.056+R()*0.005,(R()-0.5)*(d-0.044)],[R()*0.5,R()*PI,R()*0.5],0,0,0));
+return g;
+}
+function mkMacCheese(){
+const g=new THREE.Group(),rx=0.122,rz=0.09,R=prng(2411);g.name='BakedMacAndCheese';g.add(mkOvalDish(rx,rz,0.046,Stn(0xd95326)));
+const sc=C(rx*0.9,rx*0.82,0.028,40);sc.scale(1,1,rz/rx);g.add(M(sc,Phy({color:0xe69c24,roughness:0.24,clearcoat:0.78,clearcoatRoughness:0.18}),[0,0.024,0],0,0,0,1));
+const eg=new THREE.TorusGeometry(0.0078,0.0033,8,12,PI*1.15),gc=Phy({color:0xf2b332,roughness:0.26,clearcoat:0.72}),cc=Phy({color:0xb85914,roughness:0.34,clearcoat:0.52}),bg=S(0.0085,10,8);
+for(let i=0;i<78;i++){const a=R()*PI2,r=Math.sqrt(R())*0.84;g.add(M(eg,(r>0.66||R()>0.76)?cc:gc,[Math.cos(a)*rx*r,0.039+(1-r*0.5)*0.006+R()*0.004,Math.sin(a)*rz*r],[R()*PI,R()*PI,R()*PI]));}
+for(let i=0;i<12;i++){const a=R()*PI2,r=R()*0.72;g.add(M(bg,cc,[Math.cos(a)*rx*r,0.044,Math.sin(a)*rz*r],0,[1.2,0.45,1],0,0));}
+return g;
+}
+function mkGreenBeans(){
+const g=new THREE.Group(),rx=0.122,rz=0.088,R=prng(3517);g.name='GreenBeanCasserole';g.add(mkOvalDish(rx,rz,0.046,Stn(0x7c967a),1));
+const bs=C(rx*0.89,rx*0.82,0.026,40);bs.scale(1,1,rz/rx);g.add(M(bs,Std({color:0xcfc4ac,roughness:0.46}),[0,0.023,0],0,0,0,1));
+const bm=Phy({color:0x3b6e2c,roughness:0.22,clearcoat:0.84,clearcoatRoughness:0.14}),bg=new THREE.CapsuleGeometry(0.0034,0.026,4,8);bg.rotateZ(HPI);
+for(let i=0;i<52;i++){const a=R()*PI2,r=Math.sqrt(R())*0.8;g.add(M(bg,bm,[Math.cos(a)*rx*r,0.037+R()*0.005,Math.sin(a)*rz*r],[(R()-0.5)*0.35,R()*PI,(R()-0.5)*0.25]));}
+const og=new THREE.TorusGeometry(0.011,0.0019,6,12,PI*0.85),ol=Std({color:0xcf8c36,roughness:0.68}),od=Std({color:0x995416,roughness:0.64});
+for(let i=0;i<68;i++){const a=R()*PI2,r=Math.sqrt(R())*0.72;g.add(M(og,R()>0.42?ol:od,[Math.cos(a)*rx*r,0.044+(1-r*0.6)*0.01+R()*0.005,Math.sin(a)*rz*r],[R()*PI,R()*PI,R()*PI],0.75+R()*0.55));}
+return g;
+}
+function mkDinnerRolls(){
+const g=new THREE.Group(),r=0.106,h=0.038,R=prng(4813);g.name='DinnerRolls';
+g.add(M(new THREE.LatheGeometry([[0,0],[r-0.004,0],[r,0.005],[r+0.003,h],[r+0.007,h],[r+0.007,h-0.004],[r,h-0.004],[r-0.004,0.004],[0,0.004]].map(([x,y])=>V2(x,y)),56),Std({color:0x24272d,metalness:0.74,roughness:0.34,envMapIntensity:1})));
+const rA=Phy({color:0xd99640,roughness:0.32,clearcoat:0.64,clearcoatRoughness:0.24}),rB=Phy({color:0xc97f2c,roughness:0.34,clearcoat:0.68,clearcoatRoughness:0.22}),rg=S(0.0285,20,16);rg.scale(1,0.88,1);
+const pos=[];for(let i=0;i<3;i++){const a=(i/3)*PI2+0.25;pos.push([Math.cos(a)*0.027,Math.sin(a)*0.027,1.04]);}for(let i=0;i<9;i++){const a=(i/9)*PI2;pos.push([Math.cos(a)*0.072,Math.sin(a)*0.072,0.96]);}
+pos.forEach(([x,z,sc],i)=>g.add(M(rg,i%3===0?rB:rA,[x,0.032+(R()-0.5)*0.002,z],0,[sc*(0.96+R()*0.08),sc*(0.95+R()*0.1),sc*(0.96+R()*0.08)])));
+return g;
+}
+function mkSweetPotato(){
+const g=new THREE.Group(),w=0.226,d=0.17,R=prng(6271);g.name='SweetPotatoCasserole';
+g.add(mkRectDish(w,d,0.048,Stn(0xcc8426)),M(B(w-0.02,0.03,d-0.02,0.006,3),Std({color:0xc95516,roughness:0.42}),[0,0.024,0],0,0,0,1));
+const mb=Std({color:0xfff7ea,roughness:0.56}),cA=Std({color:0xc47324,roughness:0.48}),cB=Std({color:0x8a4110,roughness:0.44}),bg=C(0.0112,0.0118,0.014,14),cg=S(0.0112,14,8,0,PI2,0,HPI);cg.scale(1,0.42,1);
+for(let r=0;r<6;r++)for(let c=0;c<8;c++){const m=new THREE.Group();m.add(M(bg,mb),M(cg,R()>0.38?cA:cB,[0,0.0068,0],0,0,0,0));m.position.set(-w*0.5+0.025+(c/7)*(w-0.05)+(R()-0.5)*0.007,0.044+R()*0.004,-d*0.5+0.025+(r/5)*(d-0.05)+(R()-0.5)*0.007);m.rotation.set((R()-0.5)*0.42,R()*PI,(R()-0.5)*0.42);m.scale.setScalar(0.88+R()*0.24);g.add(m);}
+return g;
+}
+function mkBrussels(){
+const g=new THREE.Group(),w=0.256,d=0.194,h=0.016,R=prng(7309);g.name='RoastedBrusselsSprouts';
+const pm=Std({color:0x3b4049,metalness:0.8,roughness:0.34,envMapIntensity:1.05}),fb=B(w,h,0.005,0.002),lr=B(0.005,h,d-0.004,0.002);
+g.add(M(B(w-0.006,0.004,d-0.006,0.001),pm,[0,0.002,0]));[-1,1].forEach(s=>g.add(M(fb,pm,[0,h*0.5,s*(d*0.5-0.0025)]),M(lr,pm,[s*(w*0.5-0.0025),h*0.5,0])));
+const om=Std({color:0x4b742c,roughness:0.52}),cm=Std({color:0x9eb862,roughness:0.58}),ch=Std({color:0x2a1d12,roughness:0.72}),cr=Phy({color:0xa10e22,roughness:0.16,clearcoat:0.96,clearcoatRoughness:0.08});
+const dg=S(0.0145,14,10,0,PI2,0,HPI);dg.scale(1.12,0.88,0.96);const fg=new THREE.CircleGeometry(0.014,14);fg.scale(1.12,0.96,1);fg.rotateX(-HPI);const cg=S(0.007,8,6),crg=S(0.0054,12,10);
+for(let i=0;i<28;i++){const sp=new THREE.Group();sp.add(M(dg,om,0,[PI,0,0]),M(fg,cm,0,0,0,0,0),M(cg,ch,[(R()-0.5)*0.008,0.001,(R()-0.5)*0.006],0,[1.1,0.22,0.75],0,0));sp.position.set((R()-0.5)*(w-0.044),0.016,(R()-0.5)*(d-0.042));sp.rotation.set((R()-0.5)*0.55,R()*PI2,(R()-0.5)*0.55);sp.scale.setScalar(0.85+R()*0.28);g.add(sp);}
+for(let i=0;i<22;i++)g.add(M(crg,cr,[(R()-0.5)*(w-0.036),0.009,(R()-0.5)*(d-0.036)],0,[1,0.88,1]));
+return g;
+}
+function mkCornbread(ciMat){
+const g=new THREE.Group(),rb=0.092,rt=0.105,h=0.04;g.name='SkilletCornbread';
+const bg=new THREE.LatheGeometry([[0,0],[rb,0],[rb+0.004,0.005],[rt,h],[rt+0.004,h],[rt+0.004,h-0.004],[rt-0.003,h-0.004],[rb-0.004,0.006],[0,0.006]].map(([r,y])=>V2(r,y)),64),bp=bg.attributes.position;
+for(let i=0;i<bp.count;i++){const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i);if(y>h*0.55){const a=Math.atan2(z,x),u=(Math.abs(a)-HPI)/0.22,r=Math.hypot(x,z)+Math.exp(-(u*u))*((y-h*0.55)/(h*0.45))*0.011;bp.setXYZ(i,Math.cos(a)*r,y,Math.sin(a)*r);}}
+bg.computeVertexNormals();g.add(M(bg,ciMat));
+const hs=new THREE.Shape();hs.moveTo(0,-0.013);hs.lineTo(0.088,-0.016);hs.quadraticCurveTo(0.112,-0.016,0.112,0);hs.quadraticCurveTo(0.112,0.016,0.088,0.016);hs.lineTo(0,0.013);hs.closePath();
+const hl=new THREE.Path();hl.absellipse(0.09,0,0.012,0.0065,0,PI2,false,0);hs.holes.push(hl);
+const hg=new THREE.ExtrudeGeometry(hs,{depth:0.0065,bevelEnabled:true,bevelThickness:0.0018,bevelSize:0.0018,bevelSegments:2});hg.rotateX(-HPI);
+g.add(M(hg,ciMat,[rt-0.002,h-0.008,0],[0,0,0.08]),M(new THREE.TorusGeometry(0.014,0.0042,8,20,PI),ciMat,[-rt+0.001,h-0.006,0],[HPI,0,HPI]));
+const ct=mkCornbreadTex(),cg=C(rt-0.004,rb-0.003,0.03,48),cp=cg.attributes.position;
+for(let i=0;i<cp.count;i++){const x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i);if(y>0.01){const rn=Math.hypot(x,z)/(rt-0.004);cp.setY(i,y+(1-rn*rn)*0.009);}}
+cg.computeVertexNormals();
+g.add(M(cg,Std({color:0xffffff,map:ct.map,bumpMap:ct.bumpMap,bumpScale:0.0028,roughness:0.72}),[0,0.022,0]),M(new THREE.CircleGeometry(0.028,28),Phy({color:0xf4cc46,transparent:true,opacity:0.76,roughness:0.08,clearcoat:1}),[0,0.0468,0],[-HPI,0,0],0,0,0),M(B(0.026,0.0075,0.026,0.0025,3),Phy({color:0xfce682,roughness:0.16,clearcoat:0.85,clearcoatRoughness:0.1}),[0.002,0.0495,-0.001],[0.05,0.35,-0.04]));
+return g;
+}
+function mkRoastTurkey(cm,bm){
+const root=new THREE.Group(),rx=0.192,rz=0.138,ph=0.064,or=rz/rx;root.name='RoastTurkeyAssembly';
+const pt=mkEnamel('#1f2228','#121418','226,232,240',5531,2.2),pm=Phy({color:0xffffff,map:pt.map,bumpMap:pt.bumpMap,bumpScale:0.0008,metalness:0.12,roughness:0.22,clearcoat:0.92,clearcoatRoughness:0.1,side:THREE.DoubleSide,envMapIntensity:1});
+const pg=new THREE.LatheGeometry([[0,0.001],[rx*0.78,0.001],[rx*0.88,0.01],[rx*0.96,ph*0.65],[rx,ph-0.004],[rx+0.014,ph+0.003],[rx+0.017,ph-0.001],[rx+0.012,ph-0.005]].map(([r,y])=>V2(r,y)),64);pg.scale(1,1,or);
+const jg=new THREE.CircleGeometry(rx*0.81,48);jg.rotateX(-HPI);jg.scale(1,1,or);
+root.add(M(pg,pm),M(jg,Phy({color:0x3b1a07,roughness:0.08,metalness:0.05,clearcoat:1,clearcoatRoughness:0.05}),[0,0.007,0],0,0,0,0));
+const bg=C(0.007,0.0085,0.007,14);bg.rotateZ(HPI);
+[-1,1].forEach(d=>{
+const xw=d*(rx-0.002);
+root.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(xw,ph-0.015,-0.042),V(xw+d*0.024,ph-0.007,-0.04),V(xw+d*0.036,ph+0.009,-0.022),V(xw+d*0.038,ph+0.013,0),V(xw+d*0.036,ph+0.009,0.022),V(xw+d*0.024,ph-0.007,0.04),V(xw,ph-0.015,0.042)]),28,0.0044,12,false),bm));
+[-0.042,0.042].forEach(bz=>root.add(M(bg,bm,[xw,ph-0.015,bz],0,0,0,0)));
+});
+const irRx=rx*0.72,irRz=rz*0.7,irY=0.014,irPts=[];for(let i=0;i<32;i++){const a=(i/32)*PI2;irPts.push(V(Math.cos(a)*irRx,irY,Math.sin(a)*irRz));}
+root.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(irPts,true),48,0.002,8,true),cm,0,0,0,0,0));
+for(let i=-3;i<=3;i++){const wx=i*0.036,rn=wx/irRx,zs=Math.sqrt(Math.max(0,1-rn*rn))*irRz*2;if(zs>0.02)root.add(M(C(0.0014,0.0014,zs,8),cm,[wx,irY,0],[HPI,0,0],0,0,0));}
+const st=mkTurkeyTex(),tm=Phy({color:0xffffff,map:st.map,bumpMap:st.bumpMap,bumpScale:0.0016,roughness:0.34,metalness:0.02,clearcoat:0.58,clearcoatRoughness:0.24,envMapIntensity:0.95});
+const cmT=tm.clone();cmT.color=new THREE.Color(0x9a6448);const bMat=Std({color:0xe9dec8,roughness:0.62}),fMat=Std({color:0xfbfaf6,roughness:0.72,side:THREE.DoubleSide});
+const bird=new THREE.Group();bird.position.set(-0.004,irY+0.004,0);root.add(bird);
+const bdg=S(0.088,36,28);bdg.scale(1.42,0.88,0.94);const brg=S(0.066,32,24);brg.scale(1.48,0.84,0.78);
+bird.add(M(bdg,tm,[0.006,0.068,0]),M(brg,tm,[0.024,0.114,-0.024],[0,0,-0.14]),M(brg,tm,[0.024,0.114,0.024],[0,0,-0.14]),M(S(0.056,24,18),tm,[0.092,0.072,0],0,[0.95,0.88,0.96]),M(new THREE.ConeGeometry(0.032,0.048,16),cmT,[-0.118,0.064,0],[0,0,PI*0.58]));
+const fg=new THREE.CylinderGeometry(0.017,0.0072,0.034,28,6,true),fp=fg.attributes.position;
+for(let i=0;i<fp.count;i++){const x=fp.getX(i),y=fp.getY(i),z=fp.getZ(i),a=Math.atan2(z,x),t=(y+0.017)/0.034,r=Math.hypot(x,z)+Math.sin(a*14)*0.0022*(0.25+t*0.85);fp.setXYZ(i,Math.cos(a)*r,y+(t>0.88?Math.abs(Math.sin(a*14))*0.0045:0),Math.sin(a)*r);}
+fg.computeVertexNormals();
+const dmg=new THREE.LatheGeometry([[0.001,0],[0.027,0.012],[0.03,0.036],[0.02,0.068],[0.01,0.092],[0.007,0.098]].map(([r,y])=>V2(r,y)),20);
+[-1,1].forEach(s=>{
+bird.add(M(S(0.048,22,18),tm,[-0.026,0.068,s*0.072],[0,s*0.22,0],[1.32,0.86,0.72]),M(S(0.032,18,14),tm,[0.056,0.074,s*0.082],[s*0.2,-s*0.24,-0.22],[1.42,0.64,0.48]),M(S(0.022,16,12),cmT,[0.026,0.052,s*0.088],[s*0.15,s*0.3,0.18],[1.55,0.5,0.36]));
+const lg=new THREE.Group();lg.position.set(-0.052,0.088,s*0.076);lg.rotation.set(-s*0.18,s*0.26,0.88);
+lg.add(M(dmg,tm),M(C(0.0052,0.0062,0.026,12),bMat,[0,0.104,0],0,0,0,0),M(fg,fMat,[0,0.114,0],0,0,1,0),M(C(0.0078,0.0076,0.007,18),fMat,[0,0.1,0],0,0,0,0));bird.add(lg);
+});
+const lrM=Std({color:0xf4cf2a,roughness:0.48}),lfM=Std({map:mkLemonTex(),roughness:0.32}),caM=Phy({color:0xd95f18,roughness:0.28,clearcoat:0.45}),shM=Phy({color:0xb97a32,roughness:0.34,clearcoat:0.38}),rsM=Std({color:0x4b572f,roughness:0.85}),rlM=Std({color:0x2e642b,roughness:0.65});
+const lR=S(0.022,18,12,0,PI2,0,HPI),lF=new THREE.CircleGeometry(0.0218,20),cG=C(0.0042,0.0085,0.054,10),shG=S(0.014,14,12),nG=B(0.0018,0.0012,0.013);
+[[0.125,0.022,0.058,0.42,0.55],[-0.126,0.022,0.056,-0.35,-0.6],[0.088,0.021,-0.078,-0.4,2.4],[-0.092,0.021,-0.076,0.38,-2.35]].forEach(([x,y,z,a,b])=>{const l=new THREE.Group();l.position.set(x,y,z);l.rotation.set(a,b,0.15);l.add(M(lR,lrM,0,[PI,0,0]),M(lF,lfM,0,[-HPI,0,0],0,0,0));root.add(l);});
+[[0.015,0.017,0.098,0.18],[0.058,0.018,0.09,-0.32],[-0.054,0.018,0.094,0.25],[0.022,0.017,-0.096,-0.15],[-0.036,0.018,-0.094,0.35],[0.132,0.018,-0.018,1.32],[-0.136,0.018,-0.014,1.62]].forEach(([x,y,z,w])=>root.add(M(cG,caM,[x,y,z],[HPI,0,w])));
+[[0.098,0.019,0.074],[-0.088,0.019,0.08],[0.118,0.02,-0.052],[-0.118,0.019,-0.046],[-0.004,0.018,0.102],[0.056,0.018,-0.09]].forEach(([x,y,z],i)=>root.add(M(shG,shM,[x,y,z],[0,i*0.9,0],[1.22,0.86,0.92])));
+[[0.068,0.024,0.082,0.45],[-0.068,0.024,0.084,-0.52],[0.126,0.025,0.016,1.48],[-0.128,0.025,0.022,-1.42],[0.012,0.024,-0.096,0.12]].forEach(([x,y,z,w],i)=>{
+const sp=new THREE.Group();sp.position.set(x,y,z);sp.rotation.set(0.18*(i%2?1:-1),w,0.12);sp.add(M(C(0.0012,0.0015,0.068,6),rsM,0,[0,0,HPI],0,0,0));
+for(let n=0;n<14;n++){const t=-0.03+(n/13)*0.06;[-1,1].forEach(d=>sp.add(M(nG,rlM,[t,0.002,d*0.0055],[d*0.25,d*0.45,0.15],0,0,0)));}
+root.add(sp);
+});
+const tg=S(1,48,18,0,PI2,0,HPI),tp=tg.attributes.position;
+for(let i=0;i<tp.count;i++){const vx=tp.getX(i),vy=tp.getY(i),vz=tp.getZ(i),rf=Math.sin(vy*HPI),a=Math.atan2(vz,vx),ck=(Math.sin(a*11+vy*14)*0.0055+Math.cos(a*19-vy*21)*0.0038+Math.sin(vx*29+vz*23)*0.0032)*rf;tp.setXYZ(i,vx*(rx+0.002)+Math.cos(a)*ck,vy*0.156+Math.abs(ck)*0.7,vz*(rz+0.002)+Math.sin(a)*ck);}
+tg.computeVertexNormals();
+const foilMat=Phy({color:0xe6eaf0,metalness:0.88,roughness:0.34,transparent:true,opacity:0.54,clearcoat:0.25,flatShading:true,side:THREE.DoubleSide,depthWrite:false,envMapIntensity:1.25});
+const foil=M(tg,foilMat,[0,ph+0.002,0],0,0,0,0);foil.visible=false;foil.renderOrder=3;foil.userData.ignoreBounds=true;root.add(foil);
+const sTex=mkSteamTex(),sg=new THREE.Group(),ws=[],RS=prng(8821);sg.visible=false;sg.userData.ignoreBounds=true;
+for(let i=0;i<8;i++){const mat=new THREE.SpriteMaterial({map:sTex,color:0xfff5e4,transparent:true,opacity:0,depthWrite:false}),sp=new THREE.Sprite(mat),bx=(RS()-0.5)*0.18,bz=(RS()-0.5)*0.1;sp.position.set(bx,0.16,bz);sp.scale.set(0.06,0.08,1);sp.userData.ignoreBounds=true;sg.add(sp);ws.push({sp,mat,bx,bz,p:i/8,v:0.2+RS()*0.08});}
+root.add(sg);
+return {root,foil,foilMat,foilBaseY:ph+0.002,setWeight(lb){root.scale.setScalar(THREE.MathUtils.clamp(Math.cbrt(lb/14),0.88,1.15));},updateSteam(dt,el,rest){sg.visible=rest;if(!rest)return;for(const w of ws){w.p=(w.p+dt*w.v)%1;const p=w.p,sc=0.055+p*0.095;w.sp.position.set(w.bx+Math.sin(el*1.4+p*5)*0.018*p,0.165+p*0.19,w.bz+Math.cos(el*1.1+p*4.2)*0.014*p);w.sp.scale.set(sc,sc*1.25,1);w.mat.opacity=Math.sin(p*PI)*0.34;}}};
+}
+function mkSharedMats(){
+const st=mkBrushedSteel(),rt=mkBrushedSteel('#b4bac2',20,1.5,1.5),et=mkEnamel(),ct=mkCastIronTex(),kt=mkKnurlTex(),nt=mkNameplateTex();
+return {
+steel:Std({color:0xffffff,map:st.map,roughnessMap:st.roughnessMap,bumpMap:st.bumpMap,bumpScale:0.0005,metalness:0.88,roughness:0.3,envMapIntensity:1.12}),
+trim:Std({color:0xe4e8ed,metalness:0.92,roughness:0.2,envMapIntensity:1.22}),
+chrome:Std({color:0xf4f7fb,metalness:0.96,roughness:0.11,envMapIntensity:1.38}),
+knurl:Std({color:0xd8dce2,bumpMap:kt,bumpScale:0.0022,metalness:0.9,roughness:0.28,envMapIntensity:1.18}),
+champ:Std({color:0xd8be88,metalness:0.89,roughness:0.24,envMapIntensity:1.24}),
+brass:Std({color:0xc29c48,metalness:0.88,roughness:0.3,envMapIntensity:1.12}),
+charc:Std({color:0x1d1f23,metalness:0.22,roughness:0.78,envMapIntensity:0.6}),
+basin:Phy({color:0x16181c,metalness:0.14,roughness:0.36,clearcoat:0.45,clearcoatRoughness:0.28,envMapIntensity:0.85}),
+iron:Std({color:0x1a1c20,bumpMap:ct.bumpMap,bumpScale:0.0018,roughnessMap:ct.roughnessMap,metalness:0.3,roughness:0.84,envMapIntensity:0.65}),
+rubber:Std({color:0x141518,metalness:0.06,roughness:0.88,envMapIntensity:0.35}),
+enamel:Phy({color:0xffffff,map:et.map,bumpMap:et.bumpMap,bumpScale:0.0007,metalness:0.06,roughness:0.16,clearcoat:1,clearcoatRoughness:0.07,reflectivity:0.92,envMapIntensity:1.05}),
+galv:Std({color:0xc2c7ce,map:rt.map,roughnessMap:rt.roughnessMap,metalness:0.78,roughness:0.42,envMapIntensity:0.95}),
+bolt:Std({color:0xd0d5dc,metalness:0.92,roughness:0.24,envMapIntensity:1.15}),
+glass:Phy({color:0xeef6ff,transparent:true,opacity:0.13,metalness:0.05,roughness:0.04,clearcoat:1,clearcoatRoughness:0.03,reflectivity:0.95,depthWrite:false,envMapIntensity:1.25}),
+plate:Std({map:nt,metalness:0.82,roughness:0.3,envMapIntensity:1.1}),
+ceram:Std({color:0xe6e1d6,roughness:0.45,metalness:0.04}),
+slot:Std({color:0x0b0c0e,roughness:0.95}),
+pieAssets:mkPieAssets()
+};
+}
+function buildRange(sh,label='Oven 1'){
+const root=new THREE.Group(),W=0.762,H=0.914,D=0.68,bH=0.102,sT=0.022,brH=0.058,tfH=0.174,cY0=bH+brH,cY1=H-tfH,cH=cY1-cY0,cW=0.62,cD=0.545,fsW=(W-cW)*0.5,ffD=0.046,fZ=D*0.5-ffD*0.5,inW=W-sT*2;
+const lWM=sh.steel.clone(),rWM=sh.steel.clone(),lEM=sh.enamel.clone(),rEM=sh.enamel.clone();
+const cutEdgeMat=new THREE.LineBasicMaterial({color:0x64748b,transparent:true,opacity:0,depthWrite:false});
+const bCM=Std({color:0x2a2d33,metalness:0.78,roughness:0.42,emissive:new THREE.Color(0),emissiveIntensity:0,envMapIntensity:0.9}),brCM=bCM.clone();
+const bez=mkBezelDisplay(label),smG=Phy({map:bez.texture,metalness:0.12,roughness:0.08,clearcoat:1,clearcoatRoughness:0.05,reflectivity:0.95,envMapIntensity:1.2});
+const toeD=D-0.095,toeH=bH-0.016;
+root.add(M(B(W-0.072,toeH,toeD,0.004),sh.charc,[0,0.016+toeH*0.5,-0.016]));
+const tsg=B(0.056,0.008,0.006);for(let i=-3;i<=3;i++)root.add(M(tsg,sh.slot,[i*0.076,0.054,-0.016+toeD*0.5+0.001],0,0,0,0));
+[[-W*0.5+0.054,D*0.5-0.072],[W*0.5-0.054,D*0.5-0.072],[-W*0.5+0.054,-D*0.5+0.068],[W*0.5-0.054,-D*0.5+0.068]].forEach(([x,z])=>{
+root.add(M(C(0.025,0.027,0.01,24),sh.rubber,[x,0.005,z]),M(C(0.021,0.024,0.014,8),sh.charc,[x,0.017,z]),M(B(0.044,0.08,0.044,0.007,3),sh.steel,[x,0.062,z]));
+});
+const basD=0.024,basY=H-basD,subH=tfH-basD-0.004,basW=0.654,bfZ=0.254,brZ=-0.236,stW=fsW-sT+0.003,rH=basD+0.004,rY=H-rH*0.5,srW=(inW-basW)*0.5+0.003,frD=D*0.5-bfZ+0.006,rrD=brZ+D*0.5,rbD=D-ffD-cD;
+root.add(M(B(inW+0.004,brH,ffD,0.006,3),sh.steel,[0,bH+brH*0.5,fZ]),M(B(inW,subH,D-0.008),sh.charc,[0,cY1+subH*0.5,0]),M(B(basW,0.008,bfZ-brZ),sh.basin,[0,basY,(bfZ+brZ)*0.5],0,0,0,1),M(B(inW,rH,frD,0.005,3),sh.steel,[0,rY,D*0.5-frD*0.5+0.002]),M(B(inW,rH,rrD,0.003),sh.steel,[0,rY,-D*0.5+rrD*0.5]),M(B(inW-0.004,brH,D-ffD-0.012),sh.charc,[0,bH+brH*0.5,-ffD*0.5]),M(B(inW-0.006,cH+0.006,Math.max(0.02,rbD-0.014)),sh.charc,[0,cY0+cH*0.5,-D*0.5+(rbD-0.014)*0.5+0.014]));
+const stG=B(stW,cH+0.008,ffD,0.006,3),srG=B(srW,rH,D-0.004,0.003),swG=B(sT,H-bH,D,0.006,4),swEdgeG=new THREE.EdgesGeometry(B(sT,H-bH,D),25),cutEdges=[];
+[-1,1].forEach(d=>{
+const swM=M(swG,d<0?lWM:rWM,[d*(W*0.5-sT*0.5),bH+(H-bH)*0.5,0]);
+const ed=new THREE.LineSegments(swEdgeG,cutEdgeMat);ed.visible=false;swM.add(ed);cutEdges.push(ed);
+root.add(M(stG,sh.steel,[d*(cW*0.5+stW*0.5-0.001),cY0+cH*0.5,fZ]),M(srG,sh.steel,[d*(basW*0.5+srW*0.5-0.002),rY,0]),swM);
+});
+[bfZ,brZ].forEach(z=>root.add(M(B(basW,basD,0.006),sh.basin,[0,basY+basD*0.5,z],0,0,0,0)));
+const eT=0.014,cfZ=D*0.5-ffD+0.004,cbZ=cfZ-cD+eT,cCY=cY0+cH*0.5,cCZ=cfZ-cD*0.5,ihW=cW*0.5-eT,fTY=cY0+eT,cBY=cY1-eT;
+const cav=new THREE.Group();root.add(cav);
+const cfG=B(cW+eT*2,eT,cD),hlG=B(0.048,0.014,cD-0.016),csG=B(eT,cH,cD),csEdgeG=new THREE.EdgesGeometry(csG,25);
+cav.add(M(cfG,sh.enamel,[0,cY0+eT*0.5-0.006,cCZ],0,0,0,1),M(cfG,sh.enamel,[0,cY1-eT*0.5,cCZ],0,0,0,1),M(B(cW,cH,eT),sh.enamel,[0,cCY,cfZ-cD+eT*0.5],0,0,0,1));
+[-1,1].forEach(d=>{
+const csM=M(csG,d<0?lEM:rEM,[d*(cW*0.5-eT*0.5),cCY,cCZ],0,0,0,1);
+const ed=new THREE.LineSegments(csEdgeG,cutEdgeMat);ed.visible=false;csM.add(ed);cutEdges.push(ed);
+cav.add(M(hlG,sh.enamel,[d*(ihW-0.024),fTY+0.001,cCZ],0,0,0,1),csM,M(B(0.008,cH,0.01),sh.trim,[d*(cW*0.5-0.004),cCY,cfZ+0.002],0,0,0,0));
+});
+[cY1-0.004,cY0+0.004].forEach(y=>cav.add(M(B(cW+0.016,0.008,0.01),sh.trim,[0,y,cfZ+0.002],0,0,0,0)));
+const rungs=[0.258,0.326,0.422,0.516,0.606],lfZ=0.238,lrZ=-0.184,lLen=lfZ-lrZ,lMid=(lfZ+lrZ)*0.5;
+const pgL=C(0.0032,0.0032,0.42,10),rgL=C(0.0028,0.0028,lLen+0.006,10);rgL.rotateX(HPI);
+[-1,1].forEach(d=>{
+const wx=d*ihW,rx=d*(ihW-0.013);
+[lfZ,lrZ].forEach(pz=>{cav.add(M(pgL,sh.chrome,[rx,0.432,pz],0,0,1,0));[0.262,0.602].forEach(sy=>cav.add(M(C(0.0036,0.0044,0.014,10),sh.chrome,[wx-d*0.007,sy,pz],[0,0,HPI],0,0,0)));});
+rungs.forEach(ry=>cav.add(M(rgL,sh.chrome,[rx,ry,lMid],0,0,1,0),M(rgL,sh.chrome,[rx,ry+0.013,lMid-0.004],0,[0.75,0.75,0.96],0,0)));
+});
+const rkW=(ihW-0.015)*2,rkBaseZ=0.032,lowRk=mkWireRack('LowerRack',rkW,0.436,sh.chrome),upRk=mkWireRack('UpperRack',rkW,0.436,sh.chrome);
+lowRk.position.set(0,rungs[1]+0.005,rkBaseZ);upRk.position.set(0,rungs[3]+0.005,rkBaseZ);cav.add(lowRk,upRk);
+const conv=new THREE.Group();conv.position.set(0,cCY+0.006,cbZ);cav.add(conv);
+conv.add(M(C(0.106,0.112,0.016,40),sh.charc,[0,0,0.008],[HPI,0,0],0,0,0),M(new THREE.TorusGeometry(0.112,0.011,14,48),sh.steel,[0,0,0.015]),M(new THREE.RingGeometry(0.072,0.114,48),sh.steel,[0,0,0.0215],0,0,0,1));
+const fan=new THREE.Group();fan.position.z=0.012;fan.add(M(C(0.018,0.02,0.008,24),sh.trim,0,[HPI,0,0],0,0,0),M(C(0.007,0.007,0.011,6),sh.chrome,0,[HPI,0,0],0,0,0));
+const bs=new THREE.Shape();bs.moveTo(0.016,-0.008);bs.quadraticCurveTo(0.048,-0.022,0.088,-0.01);bs.quadraticCurveTo(0.095,0.004,0.082,0.022);bs.quadraticCurveTo(0.048,0.016,0.016,0.009);
+const blG=new THREE.ExtrudeGeometry(bs,{depth:0.0022,bevelEnabled:false});blG.translate(0,0,-0.0011);
+for(let b=0;b<6;b++){const h=new THREE.Group();h.rotation.z=(b/6)*PI2;h.add(M(blG,sh.trim,0,[0.36,0,0],0,0,0));fan.add(h);}
+conv.add(fan);
+const csS=B(0.022,0.006,0.0025,0.001);for(let s=0;s<16;s++){const a=(s/16)*PI2;conv.add(M(csS,sh.slot,[Math.cos(a)*0.093,Math.sin(a)*0.093,0.022],[0,0,a],0,0,0));}
+[0.032,0.052,0.072].forEach(r=>conv.add(M(new THREE.TorusGeometry(r,0.0022,8,36),sh.trim,[0,0,0.0215],0,0,0,0)));
+for(let k=0;k<3;k++)conv.add(M(B(0.144,0.0032,0.0025),sh.trim,[0,0,0.0215],[0,0,(k/3)*PI],0,0,0));
+const bkY=fTY+0.004,brY=cBY-0.022;
+cav.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.085,cbZ+0.004],[-0.085,cbZ+0.06],[-0.205,cbZ+0.082],[-0.212,0.186],[-0.145,0.214],[-0.078,0.184],[-0.068,-0.095],[0,-0.118],[0.068,-0.095],[0.078,0.184],[0.145,0.214],[0.212,0.186],[0.205,cbZ+0.082],[0.085,cbZ+0.06],[0.085,cbZ+0.004]].map(([x,z])=>V(x,bkY,z)),false,'catmullrom',0.25),110,0.0052,12,false),bCM,0,0,0,0,0));
+cav.add(M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.165,cbZ+0.004],[-0.185,-0.155],[-0.185,0.168],[-0.13,0.188],[-0.082,0.16],[-0.082,-0.132],[-0.032,-0.154],[0.012,-0.128],[0.012,0.16],[0.062,0.188],[0.112,0.16],[0.112,-0.132],[0.158,-0.154],[0.19,-0.128],[0.19,0.168],[0.165,0.186],[0.152,-0.155],[0.152,cbZ+0.004]].map(([x,z])=>V(x,brY,z)),false,'catmullrom',0.22),130,0.0046,12,false),brCM,0,0,0,0,0));
+[-0.08,0.1].forEach(z=>cav.add(M(B(0.42,0.004,0.012),sh.trim,[0,brY+0.008,z],0,0,0,0)));
+const tmG=C(0.0085,0.0095,0.014,14);tmG.rotateX(HPI);[[-0.085,bkY],[0.085,bkY],[-0.165,brY],[0.152,brY]].forEach(([x,y])=>cav.add(M(tmG,sh.ceram,[x,y,cbZ+0.005],0,0,0,0)));
+const bulbMat=Phy({color:0xfff5e0,emissive:new THREE.Color(0xffd78c),emissiveIntensity:1.5,roughness:0.42,transmission:0.35,thickness:0.012});
+cav.add(M(new THREE.TorusGeometry(0.026,0.0042,12,28),sh.trim,[0.228,cBY-0.062,cbZ+0.006],0,0,0,0),M(S(0.023,24,16,0,PI2,0,PI*0.55),bulbMat,[0.228,cBY-0.062,cbZ+0.008],[HPI,0,0],0,0,0));
+const lampL=new THREE.PointLight(0xffcf82,1.5,1.5,1.45);lampL.position.set(0.16,cBY-0.085,cbZ+0.085);
+const coilL=new THREE.PointLight(0xff5a14,0,1.2,1.65);coilL.position.set(0,cCY-0.06,0.04);cav.add(lampL,coilL);
+const cook=new THREE.Group();root.add(cook);
+const tgB=C(0.0042,0.0048,0.0115,8);
+[[-0.164,0.128,0.056],[0.164,0.128,0.056],[-0.164,-0.106,0.048],[0.164,-0.106,0.043]].forEach(([x,z,r])=>{
+const bg=new THREE.Group();bg.position.set(x,basY+0.004,z);
+bg.add(M(C(r*0.84,r*0.98,0.014,28),sh.charc,[0,0.007,0]),M(C(r*0.88,r*0.82,0.011,32),sh.brass,[0,0.019,0]),M(C(r*0.93,r*1.01,0.008,36),sh.champ,[0,0.028,0]),M(C(r*0.42,r*0.48,0.0045,28),sh.champ,[0,0.033,0]),M(C(0.0032,0.0038,0.02,10),sh.ceram,[r*0.96,0.01,-r*0.35],0,0,0,0));
+for(let s=0;s<20;s++){const a=(s/20)*PI2;bg.add(M(tgB,sh.brass,[Math.cos(a)*r*0.88,0.019,Math.sin(a)*r*0.88],0,0,0,0));}
+cook.add(bg);
+});
+const gY=H+0.014,gW=0.318,gD=0.236,bHt=0.016,bTh=0.013,gTopY=gY+bHt*0.5,fH=gY-basY-bHt*0.5;
+const ghG=B(gW,bHt,bTh,0.003),gvG=B(bTh,bHt,gD,0.003),gfG=B(0.015,fH,0.015,0.003),grG=new THREE.TorusGeometry(0.068,0.0065,10,32);
+const dAng=Math.atan2(gD*0.5-0.008,gW*0.5-0.008),dRch=Math.hypot(gW*0.5-0.01,gD*0.5-0.01);
+[[-0.164,0.128],[0.164,0.128],[-0.164,-0.106],[0.164,-0.106]].forEach(([gx,gz])=>{
+const gr=new THREE.Group();gr.position.set(gx,gY,gz);gr.add(M(grG,sh.iron,[0,0.001,0],[HPI,0,0]));
+[-1,1].forEach(d=>gr.add(M(ghG,sh.iron,[0,0,d*(gD*0.5-bTh*0.5)]),M(gvG,sh.iron,[d*(gW*0.5-bTh*0.5),0,0])));
+[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([fx,fz])=>gr.add(M(gfG,sh.iron,[fx*(gW*0.5-0.014),-bHt*0.5-fH*0.5,fz*(gD*0.5-0.014)])));
+[[0,gW*0.5-0.008],[PI,gW*0.5-0.008],[HPI,gD*0.5-0.008],[-HPI,gD*0.5-0.008],[dAng,dRch],[PI-dAng,dRch],[-dAng,dRch],[-PI+dAng,dRch]].forEach(([a,rc])=>{const l=rc-0.044;gr.add(M(B(l,bHt*0.92,0.01,0.0025),sh.iron,[Math.cos(a)*(0.044+l*0.5),0.001,Math.sin(a)*(0.044+l*0.5)],[0,-a,0]));});
+cook.add(gr);
+});
+const lTriv=mkTrivet(sh.chrome),rTriv=mkTrivet(sh.chrome),rrTriv=mkTrivet(sh.chrome);
+lTriv.position.set(-0.164,gTopY,0.124);rTriv.position.set(0.164,gTopY,0.124);rrTriv.position.set(0.164,gTopY,-0.104);rrTriv.visible=false;cook.add(lTriv,rTriv,rrTriv);
+const bg=new THREE.Group();bg.position.set(0,H,-D*0.5+0.049);bg.add(M(B(W,0.088,0.098,0.007,4),sh.steel,[0,0.044,0]));
+const slG=B(W-0.118,0.0045,0.007,0.001);
+[1,-1].forEach(z=>{bg.add(M(B(W-0.11,0.042,0.004),sh.charc,[0,0.0458,z*0.049-z*0.001],0,0,0,0));for(let s=0;s<4;s++)bg.add(M(slG,sh.trim,[0,0.0308+s*0.01,z*0.049+z*0.0015],[z*0.32,0,0],0,0,1));});
+cook.add(bg);
+const cCY2=cY1+tfH*0.5-0.002,cFace=new THREE.Group();cFace.position.set(0,cCY2+0.002,D*0.5+0.022);cFace.rotation.x=-0.2;
+root.add(M(B(W-0.004,tfH-0.006,0.056,0.007,3),sh.steel,[0,cCY2,D*0.5-0.004]),M(B(inW,0.006,0.022),sh.charc,[0,cY1+0.001,D*0.5+0.004],0,0,0,0),cFace);
+cFace.add(M(B(W-0.002,tfH-0.01,0.026,0.008,4),sh.steel,[0,0,-0.006]),M(B(0.18,0.084,0.01,0.003,3),sh.champ,[0,0.002,0.008]),M(B(0.168,0.072,0.008,0.002),smG,[0,0.002,0.011],0,0,0,0));
+const tkG=B(0.0022,0.0065,0.0018);
+[-0.312,-0.226,-0.14,0.14,0.226,0.312].forEach(kx=>{
+const k=new THREE.Group();k.position.set(kx,0.002,0.008);
+k.add(M(C(0.029,0.032,0.008,36),sh.champ,[0,0,0.004],[HPI,0,0]),M(new THREE.RingGeometry(0.025,0.0285,32),sh.charc,[0,0,0.0082],0,0,0,0),M(C(0.0235,0.0245,0.026,48),sh.knurl,[0,0,0.02],[HPI,0,0]),M(C(0.0212,0.0238,0.006,36),sh.champ,[0,0,0.035],[HPI,0,0]),M(C(0.0192,0.021,0.004,32),sh.trim,[0,0,0.039],[HPI,0,0]),M(B(0.0038,0.014,0.0038,0.001),sh.champ,[0,0.0095,0.0415],0,0,0,0),M(C(0.003,0.003,0.0015,16),sh.charc,[0,0,0.0412],[HPI,0,0],0,0,0));
+[0,0.65,1.35,2.1,-0.65,-1.35,-2.1].forEach((a,i)=>k.add(M(tkG,i===0?sh.champ:sh.trim,[Math.sin(a)*0.0355,Math.cos(a)*0.0355,0.0015],[0,0,-a],0,0,0)));
+cFace.add(k);
+});
+const dW=0.712,dH=0.588,dT=0.044,wW=0.516,wH=0.332,wB=0.116,wT=wB+wH,wCY=wB+wH*0.5,sfW=(dW-wW)*0.5,tfH2=dH-wT,oT=0.03,oZ=dT-oT*0.5;
+const door=new THREE.Group();door.position.set(0,0.146,D*0.5+0.004);root.add(door);
+[-0.265,0.265].forEach(x=>door.add(M(C(0.0075,0.0075,0.032,16),sh.charc,[x,0.003,0.002],[0,0,HPI])));
+door.add(M(B(dW,tfH2,oT,0.007,4),sh.steel,[0,wT+tfH2*0.5,oZ]),M(B(dW,wB,oT,0.007,4),sh.steel,[0,wB*0.5,oZ]),M(B(dW-0.02,tfH2-0.01,0.014,0.003),sh.enamel,[0,wT+(tfH2-0.01)*0.5,0.007]),M(B(dW-0.02,wB-0.01,0.014,0.003),sh.enamel,[0,0.01+(wB-0.01)*0.5,0.007]));
+[-1,1].forEach(d=>door.add(M(B(sfW,wH+0.012,oT,0.006,4),sh.steel,[d*(wW*0.5+sfW*0.5),wCY,oZ]),M(B(0.016,wH+0.004,0.01,0.002),sh.charc,[d*(wW*0.5+0.006),wCY,dT-0.0038],0,0,0,0),M(B(sfW-0.01,wH+0.008,0.014,0.003),sh.enamel,[d*(wW*0.5+(sfW-0.01)*0.5),wCY,0.007])));
+[wT+0.006,wB-0.006].forEach(y=>door.add(M(B(wW+0.032,0.016,0.01,0.002),sh.charc,[0,y,dT-0.0038],0,0,0,0)));
+const pnG=new THREE.PlaneGeometry(wW-0.004,wH-0.004),oP=M(pnG,sh.glass,[0,wCY,dT-0.006],0,0,0,0),iPM=sh.glass.clone();iPM.side=THREE.DoubleSide;const iP=M(pnG,iPM,[0,wCY,0.012],0,0,0,0);oP.renderOrder=2;iP.renderOrder=1;door.add(oP,iP);
+const hY=wT+tfH2*0.54,hZ=dT+0.062,bR=0.0142;
+door.add(M(C(bR,bR,0.612,32),sh.steel,[0,hY,hZ],[0,0,HPI]));
+[-1,1].forEach(d=>door.add(M(C(bR+0.0014,bR+0.0014,0.012,32),sh.champ,[d*0.31,hY,hZ],[0,0,HPI]),M(C(bR-0.0018,bR+0.0008,0.007,28),sh.trim,[d*0.319,hY,hZ],[0,0,HPI])));
+[-0.252,0.252].forEach(sx=>{
+const p0=V(sx,hY-0.014,dT+0.005),p1=V(sx,hY,hZ-0.006),v=V().subVectors(p1,p0),arm=M(C(0.0095,0.0115,v.length(),20),sh.steel);
+arm.position.copy(p0).addScaledVector(v,0.5);arm.quaternion.setFromUnitVectors(V(0,1,0),v.clone().normalize());
+door.add(M(C(0.016,0.0185,0.006,28),sh.champ,[sx,hY-0.014,dT+0.003],[HPI,0,0]),arm,M(C(bR+0.0022,bR+0.0022,0.018,32),sh.champ,[sx,hY,hZ],[0,0,HPI]));
+});
+const rZ=-D*0.5,plY=bH+0.34,plW=0.58,plH=0.44;
+root.add(M(B(inW,H-bH-0.004,0.014),sh.galv,[0,bH+(H-bH)*0.5,rZ+0.009]),M(B(plW+0.01,plH+0.01,0.004),sh.charc,[0,plY,rZ+0.001],0,0,0,0),M(B(plW,plH,0.01,0.003),sh.galv,[0,plY,rZ+0.001]),M(B(0.112,0.056,0.003,0.001),sh.plate,[-0.22,bH+0.61,rZ-0.002],[0,PI,0],0,0,1));
+for(let i=-2;i<=2;i++)root.add(M(B(plW-0.09,0.012,0.007,0.003),sh.galv,[0,plY+i*0.068,rZ-0.0045],0,0,0,1));
+const hxG=C(0.0048,0.0048,0.0045,6);hxG.rotateX(HPI);const wsG=C(0.0068,0.0068,0.0015,16);wsG.rotateX(HPI);
+const bxE=plW*0.5-0.016,byT=plY+plH*0.5-0.016,byB=plY-plH*0.5+0.016,blts=[];
+for(let i=0;i<5;i++){const x=-bxE+(i/4)*bxE*2;blts.push([x,byT],[x,byB]);}for(let i=1;i<=3;i++){const y=byB+(i/4)*(byT-byB);blts.push([-bxE,y],[bxE,y]);}
+blts.forEach(([x,y])=>root.add(M(wsG,sh.bolt,[x,y,rZ-0.0045],0,0,0,0),M(hxG,sh.bolt,[x,y,rZ-0.007],0,0,0,0)));
+[-0.175,0.175].forEach(lx=>{root.add(M(B(0.25,0.125,0.006),sh.charc,[lx,H-0.135,rZ+0.001],0,0,0,0));for(let s=0;s<7;s++)root.add(M(B(0.238,0.011,0.007),sh.galv,[lx,H-0.1835+s*0.01616,rZ-0.003],[-0.42,0,0]));});
+const cab=new THREE.Group();cab.position.set(-0.245,bH+0.068,rZ);cab.add(M(C(0.013,0.016,0.018,18),sh.rubber,[0,0,-0.008],[HPI,0,0]),M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0,0,-0.014],[0.012,-0.004,-0.032],[0.036,0.012,-0.038],[0.044,0.038,-0.03],[0.022,0.048,-0.022],[-0.004,0.032,-0.024],[0.006,0.008,-0.026],[0.03,-0.006,-0.022]].map(([x,y,z])=>V(x,y,z))),40,0.0065,12,false),sh.rubber));root.add(cab);
+const gas=new THREE.Group();gas.position.set(0.242,bH+0.072,rZ);gas.add(M(C(0.022,0.024,0.008,20),sh.charc,[0,0,-0.003],[HPI,0,0]),M(C(0.01,0.01,0.024,16),sh.brass,[0,0,-0.016],[HPI,0,0]),M(C(0.0145,0.0145,0.01,6),sh.brass,[0,0,-0.013],[HPI,0,0]),M(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(0,0,-0.025),V(0,0,-0.042),V(0,-0.02,-0.042)),16,0.0105,14,false),sh.brass),M(C(0.0125,0.0125,0.009,16),sh.brass,[0,-0.024,-0.042]));root.add(gas);
+return {root,dims:{W,H,D,rkBaseZ,gTopY},parts:{lWM,rWM,lEM,rEM,cutEdgeMat,cutEdges,upRk,lowRk,fan,bCM,brCM,lampL,bulbMat,coilL,bez,door,cook,lTriv,rTriv,rrTriv},st:{tTemp:72,cTemp:72,dAng:0,dVel:0,tDAng:0,upOcc:0,lowOcc:0,upSl:0,lowSl:0}};
+}
+function attachConflictBox(m){
+m.updateWorldMatrix(true,true);
+const box=new THREE.Box3(),tmp=new THREE.Box3();
+m.traverse(o=>{
+if(!o.isMesh||o.userData.ignoreBounds||o.userData.isConflictBox)return;
+if(o.parent&&o.parent.userData&&o.parent.userData.ignoreBounds)return;
+tmp.setFromObject(o);if(!tmp.isEmpty())box.union(tmp);
+});
+if(box.isEmpty())box.setFromObject(m);
+const sz=V(),ct=V();box.getSize(sz);box.getCenter(ct);sz.addScalar(0.014);
+const g=new THREE.Group();g.position.copy(ct);
+const fill=new THREE.Mesh(new THREE.BoxGeometry(sz.x,sz.y,sz.z),new THREE.MeshBasicMaterial({color:0xe11d48,transparent:true,opacity:0.12,depthWrite:false}));
+const wire=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(sz.x,sz.y,sz.z)),new THREE.LineBasicMaterial({color:0xe11d48,transparent:true,opacity:0.9}));
+fill.userData.isConflictBox=wire.userData.isConflictBox=g.userData.isConflictBox=true;
+g.add(fill,wire);g.visible=false;g.userData.fill=fill;g.userData.wire=wire;m.add(g);m.userData.cBox=g;
+}
+function initStudio(){
+const $=id=>document.getElementById(id),cont=$('canvas-container');
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});}
+catch(err){$('webgl-error').classList.remove('hidden');$('webgl-error-message').textContent=`WebGL error: ${err.message}`;return;}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setSize(cont.clientWidth,cont.clientHeight);
+renderer.setClearColor(0,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.06;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;cont.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),pmrem=new THREE.PMREMGenerator(renderer);pmrem.compileEquirectangularShader();
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;pmrem.dispose();
+const CAM1={pos:V(0.84,1.22,2.82),tgt:V(0,0.34,0.02)},CAM2={pos:V(0.94,1.34,3.68),tgt:V(0,0.32,0.02)};
+const camera=new THREE.PerspectiveCamera(34,cont.clientWidth/cont.clientHeight,0.05,28);camera.position.copy(CAM1.pos);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.copy(CAM1.tgt);controls.enableDamping=true;controls.dampingFactor=0.055;controls.enablePan=false;
+controls.minDistance=0.95;controls.maxDistance=5.8;controls.minPolarAngle=0.14;controls.maxPolarAngle=PI*0.488;controls.rotateSpeed=0.78;controls.zoomSpeed=0.85;controls.update();
+const key=new THREE.DirectionalLight(0xffffff,1.85);key.position.set(1.15,3.25,1.5);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.near=0.5;key.shadow.camera.far=8.5;key.shadow.camera.left=key.shadow.camera.bottom=-1.75;key.shadow.camera.right=key.shadow.camera.top=1.75;key.shadow.bias=-0.00035;key.shadow.radius=5.5;
+const fill=new THREE.DirectionalLight(0xf6f8fc,0.65);fill.position.set(-2.2,1.6,1.2);
+const rim=new THREE.DirectionalLight(0xfffaf2,0.75);rim.position.set(-0.9,1.8,-2.1);
+const flr=M(new THREE.PlaneGeometry(12,12),new THREE.ShadowMaterial({color:0x0f131a,opacity:0.14}),0,[-HPI,0,0],0,0,1);
+scene.add(key,fill,rim,new THREE.HemisphereLight(0xffffff,0xeaecef,0.45),flr);
+const sh=mkSharedMats(),ov1=buildRange(sh,'Oven 1'),ov2=buildRange(sh,'Oven 2'),ovens=[ov1,ov2];
+ov2.root.visible=false;ov2.root.position.x=0.43;scene.add(ov1.root,ov2.root);
+const turkey=mkRoastTurkey(sh.chrome,sh.champ);
+const meshes={roastTurkey:turkey.root,pumpkinPie:mkPumpkinPie(sh.pieAssets),pecanPie:mkPecanPie(sh.pieAssets),applePie:mkApplePie(sh.pieAssets),herbStuffing:mkHerbStuffing(),macAndCheese:mkMacCheese(),greenBeanCasserole:mkGreenBeans(),sweetPotatoCasserole:mkSweetPotato(),brusselsSprouts:mkBrussels(),skilletCornbread:mkCornbread(sh.iron),dinnerRolls:mkDinnerRolls()};
+const registerMesh=(id,m)=>{m.visible=false;m.userData.dishId=id;m.traverse(o=>{if(!o.userData.isConflictBox)o.userData.dishId=id;});attachConflictBox(m);meshes[id]=m;};
+Object.entries(meshes).forEach(([id,m])=>registerMesh(id,m));
+const S0={serveTime:960,turkeyWeight:14,ovenCount:1,minute:795,enabledIds:DISH_CATALOG.filter(d=>d.defaultEnabled).map(d=>d.id),overrides:{},doorOpen:false,autoDoor:false,cutaway:false,cutAlpha:1,playing:false,tkRest:false,tkHov:false,selectedId:null,sch:null,camLerp:0,camDest:CAM1.pos.clone(),tgtDest:CAM1.tgt.clone()};
+const maxDA=THREE.MathUtils.degToRad(78),crackDA=THREE.MathUtils.degToRad(44);
+let toastTimer=0,customSeq=1;
+const showToast=(msg)=>{const t=$('dish-toast');t.textContent=msg;t.style.opacity='1';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.style.opacity='0';},2400);};
+const flyCam=(preset)=>{S0.camDest.copy(preset.pos);S0.tgtDest.copy(preset.tgt);S0.camLerp=1;};
+const place=(m,p,x,y,z,ry=0)=>{if(m.parent!==p)p.add(m);m.position.set(x,y,z);m.rotation.set(0,ry,0);m.visible=true;};
+const styleSegBtn=(el,active)=>{
+el.className=`rounded-full px-2.5 py-1 text-xs font-medium transition ${active?'bg-neutral-900 text-white':'bg-white text-neutral-700 hover:text-neutral-950'}`;
+el.style.backgroundColor=active?'#171717':'#ffffff';
+el.style.color=active?'#ffffff':'#404040';
+};
+function updateHeaderAndChips(){
+const sch=S0.sch,m=S0.minute,ts=fmtTime(m),t1=ov1.st.tTemp,t2=ov2.st.tTemp;
+const tStr=S0.ovenCount===2?`Oven 1 ${t1<=80?'Off':t1+'°'} · Oven 2 ${t2<=80?'Off':t2+'°'}`:(t1<=80?'Standby':`${t1}°`);
+const cN=sch.conflicts.length;
+$('studio-readout').textContent=`${ts} · ${tStr} · ${S0.turkeyWeight} lb · ${cN} ${cN===1?'Conflict':'Conflicts'}`;
+$('status-dot').className=`inline-block h-2 w-2 rounded-full shrink-0 ${cN>0?'bg-rose-500':t1>95||t2>95?'bg-amber-500':'bg-emerald-500'}`;
+$('clock-readout').textContent=ts;
+$('temp-chip').textContent=S0.ovenCount===2?`${t1<=80?'Off':t1+'°'} / ${t2<=80?'Off':t2+'°'}`:(t1<=80?'Standby':`${t1}°`);
+$('wt-readout').textContent=`${S0.turkeyWeight} lb`;
+$('chip-dinner').textContent=`Dinner ${fmtTime(S0.serveTime)}`;
+$('btn-snap-safe').className=`rounded-full border px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap ${cN>0?'border-rose-400 bg-rose-600 text-white shadow-xs hover:bg-rose-700':'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-300 hover:text-neutral-900'}`;
+const cb=$('conflict-banner');
+if(cN>0){cb.classList.remove('hidden');$('conflict-banner-text').textContent=cN===1?sch.conflicts[0].message:`${cN} Conflicts · ${sch.conflicts[0].message}`;}
+else cb.classList.add('hidden');
+const bd=$('btn-door');
+bd.textContent=S0.doorOpen?'Close Door':'Open Door';
+bd.className=`rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-xs transition active:scale-[0.98] ${S0.doorOpen?'border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800':'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-300 hover:bg-neutral-50'}`;
+const bc=$('btn-cutaway');
+bc.className=`rounded-full border px-3.5 py-1.5 text-xs font-medium shadow-xs transition active:scale-[0.98] ${S0.cutaway?'border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800':'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-300 hover:bg-neutral-50'}`;
+styleSegBtn($('btn-oven-1'),S0.ovenCount===1);
+styleSegBtn($('btn-oven-2'),S0.ovenCount===2);
+const pct=THREE.MathUtils.clamp((m-sch.timelineStart)/Math.max(1,sch.timelineEnd-sch.timelineStart),0,1)*100;
+$('playhead').style.left=`${pct}%`;
+}
+function renderInspector(){
+const card=$('dish-inspector'),id=S0.selectedId;
+if(!id){card.classList.add('hidden');return;}
+const cat=dishById(id),it=S0.sch.items.find(x=>x.id===id);
+if(!cat){S0.selectedId=null;card.classList.add('hidden');return;}
+card.classList.remove('hidden');
+$('insp-title').textContent=it?it.name:cat.name;
+const m=S0.minute,on=S0.enabledIds.includes(id),ovd=!!S0.overrides[id];
+const confs=S0.sch.conflicts.filter(c=>c.dishIds.includes(id));
+const chips=[];
+if(!on)chips.push(['Off','bg-neutral-100 text-neutral-500 border-neutral-200']);
+else if(it&&it.start<=m&&m<it.end)chips.push(['Baking Now','bg-amber-50 text-amber-800 border-amber-200']);
+else if(id==='roastTurkey'&&S0.tkRest)chips.push(['Resting · Foil Tented','bg-amber-50 text-amber-800 border-amber-200']);
+else if(it&&m>=it.end)chips.push([cat.category==='pie'?'Cooling on Grate':'Finished','bg-emerald-50 text-emerald-700 border-emerald-200']);
+else chips.push(['Queued','bg-neutral-100 text-neutral-600 border-neutral-200']);
+if(confs.length)chips.push(['Conflict','bg-rose-50 text-rose-700 border-rose-200']);
+if(ovd)chips.push(['Manual','bg-blue-50 text-blue-700 border-blue-200']);
+if(cat.fullCavity)chips.push(['Full Cavity','bg-neutral-100 text-neutral-600 border-neutral-200']);
+if(cat.custom)chips.push(['Custom','bg-purple-50 text-purple-700 border-purple-200']);
+$('insp-chips').innerHTML=chips.map(([t,cl])=>`<span class="rounded-full border px-2 py-0.5 text-[10px] font-medium ${cl}">${t}</span>`).join('');
+$('insp-rack').textContent=it?`${S0.ovenCount===2?`Oven ${it.oven+1} · `:''}${it.fullCavity?'Lower Rack (Full Cavity)':`${it.rack==='upper'?'Upper':'Lower'} Rack`}`:'Not Scheduled';
+$('insp-window').textContent=it?`${fmtTime(it.start)} – ${fmtTime(it.end)} (${fmtDur(it.duration)})`:'—';
+$('insp-temp').textContent=it?(it.ovenTemp===it.idealTemp?`${it.ovenTemp}°`:`${it.ovenTemp}° (Ideal ${it.idealTemp}°)`):`${cat.idealTemp}°`;
+const nEl=$('insp-note');
+if(it&&it.compromiseNote){nEl.textContent=it.compromiseNote;nEl.classList.remove('hidden');}else nEl.classList.add('hidden');
+const cEl=$('insp-conflict');
+if(confs.length){cEl.textContent=confs[0].message;cEl.classList.remove('hidden');}else cEl.classList.add('hidden');
+const act=$('insp-actions');act.innerHTML='';
+const addBtn=(txt,cls,fn)=>{const b=document.createElement('button');b.className=`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${cls}`;b.textContent=txt;b.onclick=fn;act.appendChild(b);};
+if(confs.length)addBtn('Snap Safe','border-rose-500 bg-rose-600 text-white hover:bg-rose-700',()=>{S0.overrides={};recompute();showToast('Schedule snapped to zero conflicts');});
+if(it)addBtn('View Inside Oven','border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800',()=>{S0.playing=false;updatePlayUI();S0.doorOpen=true;syncScene(Math.round((it.start+it.end)*0.5));});
+if(ovd)addBtn('Reset Move','border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50',()=>{delete S0.overrides[id];recompute();showToast(`Reset ${cat.short} position`);});
+if(id!=='roastTurkey')addBtn(on?'Turn Off':'Turn On','border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50',()=>{const s=new Set(S0.enabledIds);if(on)s.delete(id);else s.add(id);S0.enabledIds=[...s];delete S0.overrides[id];recompute();renderPresetList();});
+if(cat.custom)addBtn('Remove','border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100',()=>{const idx=DISH_CATALOG.findIndex(d=>d.id===id);if(idx>=0)DISH_CATALOG.splice(idx,1);S0.enabledIds=S0.enabledIds.filter(x=>x!==id);delete S0.overrides[id];if(meshes[id]&&meshes[id].parent)meshes[id].parent.remove(meshes[id]);delete meshes[id];S0.selectedId=null;recompute();});
+}
+function syncScene(min=S0.minute){
+S0.minute=min;const sch=S0.sch;if(!sch)return;
+Object.values(meshes).forEach(m=>{m.visible=false;if(m.userData.cBox)m.userData.cBox.visible=false;});
+ovens.forEach((ov,i)=>{ov.root.visible=i<S0.ovenCount;ov.parts.upRk.visible=true;ov.parts.lTriv.visible=ov.parts.rTriv.visible=ov.parts.rrTriv.visible=false;ov.st.upOcc=ov.st.lowOcc=0;});
+turkey.setWeight(S0.turkeyWeight);turkey.foil.visible=false;S0.tkRest=false;
+const activeConfDishes=new Set(),crackedOvens=new Set();
+sch.conflicts.forEach(c=>{
+if(c.start<=min&&min<=c.end){
+crackedOvens.add(c.oven);
+c.dishIds.forEach(id=>activeConfDishes.add(id));
+}
+});
+const activeItems=sch.items.filter(it=>it.start<=min&&min<it.end);
+activeItems.forEach(it=>{
+const m=meshes[it.id],ov=ovens[it.oven]||ov1;if(!m||!ov)return;
+const rk=it.rack==='upper'?ov.parts.upRk:ov.parts.lowRk;
+if(it.rack==='upper')ov.st.upOcc=1;else ov.st.lowOcc=1;
+if(it.fullCavity&&!activeItems.some(o=>o.oven===it.oven&&o.id!==it.id&&o.rack==='upper'))ov.parts.upRk.visible=false;
+place(m,rk,0,0.003,it.id==='roastTurkey'?0:0.004,it.id==='skilletCornbread'?-0.55:0);
+if(activeConfDishes.has(it.id)&&m.userData.cBox)m.userData.cBox.visible=true;
+});
+const tkIt=sch.items.find(i=>i.id==='roastTurkey'),tkRest=tkIt&&min>=tkIt.end&&min<=sch.serveTime;
+if(tkRest){S0.tkRest=true;turkey.foil.visible=true;place(turkey.root,ov1.parts.cook,-0.164,ov1.dims.gTopY,0.012,0);}
+const cooledPies=sch.items.filter(i=>i.category==='pie'&&min>=i.end);
+const spots=tkRest?[[ov1,ov1.parts.rTriv],[ov1,ov1.parts.rrTriv],[ov2,ov2.parts.lTriv]]:[[ov1,ov1.parts.lTriv],[ov1,ov1.parts.rTriv],[ov1,ov1.parts.rrTriv]];
+cooledPies.forEach((pi,idx)=>{
+const sp=spots[idx],m=meshes[pi.id];if(!sp||!m)return;
+const tov=(sp[0]===ov2&&S0.ovenCount<2)?ov1:sp[0],tr=sp[1];
+if(tr.parent===tov.parts.cook){tr.visible=true;place(m,tr,0,tr.userData.topY,0,0);}
+});
+const ts=fmtTime(min);
+const nearDoorEvent=S0.playing&&sch.items.some(it=>Math.abs(min-it.start)<4||Math.abs(min-it.end)<4);
+S0.autoDoor=nearDoorEvent;
+ovens.forEach((ov,i)=>{
+const tf=i<S0.ovenCount?getTempAt(sch,i,min):72;
+ov.st.tTemp=tf;
+ov.st.tDAng=(S0.doorOpen||S0.autoDoor)?maxDA:(crackedOvens.has(i)?crackDA:0);
+ov.parts.bez.update(tf,ts);
+});
+updateHeaderAndChips();
+renderInspector();
+}
+function renderTimeline(){
+const sch=S0.sch,span=Math.max(1,sch.timelineEnd-sch.timelineStart);
+const pct=m=>((m-sch.timelineStart)/span)*100;
+const rows=S0.ovenCount===1?[{o:0,r:'upper',l:'Upper Rack'},{o:0,r:'lower',l:'Lower Rack'}]:[{o:0,r:'upper',l:'Oven 1 Upper'},{o:0,r:'lower',l:'Oven 1 Lower'},{o:1,r:'upper',l:'Oven 2 Upper'},{o:1,r:'lower',l:'Oven 2 Lower'}];
+const rowH=S0.ovenCount===1?28:22,gap=5,step=rowH+gap,totalH=rows.length*step-gap;
+$('rack-labels').innerHTML=rows.map(r=>`<div style="height:${rowH}px;line-height:${rowH}px" class="truncate">${r.l}</div>`).join('');
+const tEl=$('timeline-ticks');tEl.innerHTML='';
+const firstHr=Math.ceil(sch.timelineStart/60)*60;
+for(let h=firstHr;h<=sch.timelineEnd;h+=60){
+const x=pct(h),d=document.createElement('div');
+d.className='absolute top-0 -translate-x-1/2 whitespace-nowrap';d.style.left=`${x}%`;d.textContent=fmtTime(h).replace(':00 ',' ');
+tEl.appendChild(d);
+}
+const trEl=$('timeline-tracks');trEl.innerHTML='';trEl.style.height=`${totalH}px`;
+rows.forEach((rw,ri)=>{
+const bg=document.createElement('div');
+bg.className='absolute left-0 right-0 rounded-lg bg-neutral-100/80 border border-neutral-200/50';
+bg.style.top=`${ri*step}px`;bg.style.height=`${rowH}px`;
+trEl.appendChild(bg);
+});
+for(let h=firstHr;h<=sch.timelineEnd;h+=60){
+const gl=document.createElement('div');gl.className='pointer-events-none absolute top-0 bottom-0 w-px bg-neutral-200/70';gl.style.left=`${pct(h)}%`;trEl.appendChild(gl);
+}
+sch.ramps.forEach(rp=>{
+const rIdx=rows.findIndex(r=>r.o===rp.oven&&r.r==='upper');if(rIdx<0)return;
+const el=document.createElement('div');
+el.className='pointer-events-none absolute rounded-md bg-amber-100/65 border border-amber-200/60';
+el.style.left=`${pct(rp.start)}%`;el.style.width=`${Math.max(0.6,pct(rp.end)-pct(rp.start))}%`;
+el.style.top=`${rIdx*step}px`;el.style.height=`${rowH*2+gap}px`;el.title=rp.label;
+trEl.appendChild(el);
+});
+sch.conflicts.forEach(c=>{
+const rIdx=rows.findIndex(r=>r.o===c.oven&&r.r==='upper');if(rIdx<0)return;
+const el=document.createElement('div');
+el.className='pointer-events-none absolute rounded-md bg-rose-200/55 border border-rose-300/80 z-[5]';
+el.style.left=`${pct(c.start)}%`;el.style.width=`${Math.max(1.2,pct(c.end)-pct(c.start))}%`;
+el.style.top=`${rIdx*step}px`;el.style.height=`${rowH*2+gap}px`;
+trEl.appendChild(el);
+});
+const conflictIds=new Set(sch.conflicts.flatMap(c=>c.dishIds));
+sch.items.forEach(it=>{
+const cat=dishById(it.id)||{},rIdx=rows.findIndex(r=>r.o===it.oven&&r.r===(it.fullCavity?'upper':it.rack));
+if(rIdx<0)return;
+const bar=document.createElement('div');
+const isConf=conflictIds.has(it.id),isSel=S0.selectedId===it.id,hPx=it.fullCavity?(rowH*2+gap):rowH;
+const wPct=Math.max(3,pct(it.end)-pct(it.start));
+const tkOverlapped=it.fullCavity&&sch.items.some(o=>o.id!==it.id&&o.oven===it.oven&&o.start<it.end&&o.end>it.start);
+bar.className=`absolute rounded-lg border px-1.5 flex ${tkOverlapped?'items-end pb-1':'items-center'} justify-between gap-1 overflow-hidden cursor-grab active:cursor-grabbing shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition-shadow hover:shadow-sm ${it.fullCavity?'z-[6]':'z-10'} ${isConf?'ring-1.5 ring-rose-500':isSel?'ring-2 ring-neutral-900':''}`;
+bar.style.left=`${pct(it.start)}%`;bar.style.width=`${wPct}%`;
+bar.style.top=`${rIdx*step}px`;bar.style.height=`${hPx}px`;
+bar.style.background=isConf?'#ffe4e6':cat.bg;bar.style.borderColor=isConf?'#f43f5e':cat.bd;bar.style.color=isConf?'#9f1239':cat.color;
+if(it.fullCavity){
+bar.innerHTML=`<div class="flex flex-col justify-center min-w-0 leading-tight"><span class="text-[11px] font-semibold whitespace-nowrap">${it.name}</span><span class="text-[10px] font-mono tabular opacity-85 whitespace-nowrap">${fmtDur(it.duration)} · ${it.ovenTemp}° · Full Cavity</span></div>`;
+}else if(wPct<14||it.category==='side'||it.category==='bread'){
+const lbl=it.compromiseNote?`${it.short}*`:it.short;
+const dot=it.compromiseNote?`<span class="inline-block h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>`:'';
+bar.innerHTML=`<span class="text-[11px] font-medium whitespace-nowrap leading-none">${lbl}</span>${dot}`;
+}else{
+const dot=it.compromiseNote?`<span class="inline-block h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0"></span>`:'';
+bar.innerHTML=`<span class="text-[11px] font-medium whitespace-nowrap">${it.short}</span><span class="flex items-center gap-1 shrink-0 text-[10px] font-mono tabular opacity-75">${dot}${it.duration}m</span>`;
+}
+bar.title=`${it.name} (${fmtTime(it.start)} – ${fmtTime(it.end)} at ${it.ovenTemp}°)${it.compromiseNote?' · '+it.compromiseNote:''}`;
+bar.addEventListener('pointerdown',e=>{
+e.stopPropagation();
+const rect=trEl.getBoundingClientRect(),startX=e.clientX,startY=e.clientY,origStart=it.start,origOven=it.oven,origRack=it.rack;
+let moved=false;
+const onMove=ev=>{
+const dx=ev.clientX-startX,dy=ev.clientY-startY;
+if(Math.hypot(dx,dy)>3)moved=true;if(!moved)return;
+const dm=Math.round((dx/rect.width)*span/5)*5;
+const tRowIdx=Math.max(0,Math.min(rows.length-1,Math.floor((ev.clientY-rect.top)/step)));
+const tRow=rows[tRowIdx];
+S0.overrides[it.id]={start:origStart+dm,oven:tRow?tRow.o:origOven,rack:it.fullCavity?'lower':(tRow?tRow.r:origRack)};
+recompute();
+const c=S0.sch.conflicts.find(x=>x.dishIds.includes(it.id));
+if(c&&(S0.minute<c.start||S0.minute>c.end))syncScene(Math.round((c.start+c.end)*0.5));
+};
+const onUp=()=>{
+window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);
+if(!moved){
+S0.playing=false;updatePlayUI();
+S0.selectedId=it.id;
+syncScene(Math.round((it.start+it.end)*0.5));
+renderTimeline();
+}
+};
+window.addEventListener('pointermove',onMove);window.addEventListener('pointerup',onUp);
+});
+trEl.appendChild(bar);
+});
+}
+function renderPresetList(){
+const el=$('preset-list');el.innerHTML='';
+DISH_CATALOG.filter(d=>d.preset).forEach(d=>{
+const on=S0.enabledIds.includes(d.id),b=document.createElement('button');
+b.type='button';
+b.className=`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-medium transition flex items-center justify-between gap-1.5 ${on?'border-neutral-900 bg-neutral-900 text-white':'border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'}`;
+b.innerHTML=`<span class="whitespace-nowrap">${d.name}</span><span class="text-[10px] opacity-75 shrink-0">${on?'✓':'+'}</span>`;
+b.onclick=()=>{
+const s=new Set(S0.enabledIds);if(on)s.delete(d.id);else s.add(d.id);
+S0.enabledIds=[...s];S0.overrides={};recompute();renderPresetList();
+if(!on){S0.selectedId=d.id;renderInspector();renderTimeline();showToast(`Added ${d.name}`);}
+};
+el.appendChild(b);
+});
+}
+function recompute(){
+S0.sch=buildSchedule({serveTime:S0.serveTime,turkeyWeight:S0.turkeyWeight,ovenCount:S0.ovenCount,enabledIds:S0.enabledIds,overrides:S0.overrides});
+renderTimeline();syncScene(S0.minute);
+}
+function updatePlayUI(){
+$('icon-play').classList.toggle('hidden',S0.playing);$('icon-pause').classList.toggle('hidden',!S0.playing);
+$('label-play').textContent=S0.playing?'Pause':'Play';
+}
+const doSnapSafe=()=>{S0.overrides={};recompute();showToast('Schedule snapped to zero conflicts');};
+$('btn-door').onclick=()=>{S0.doorOpen=!S0.doorOpen;syncScene(S0.minute);};
+$('btn-cutaway').onclick=()=>{S0.cutaway=!S0.cutaway;updateHeaderAndChips();};
+$('btn-oven-1').onclick=()=>{if(S0.ovenCount===1)return;S0.ovenCount=1;S0.overrides={};recompute();flyCam(CAM1);};
+$('btn-oven-2').onclick=()=>{if(S0.ovenCount===2)return;S0.ovenCount=2;S0.overrides={};recompute();flyCam(CAM2);};
+$('btn-reset').onclick=()=>{flyCam(S0.ovenCount===2?CAM2:CAM1);};
+$('btn-play').onclick=()=>{S0.playing=!S0.playing;if(S0.playing&&S0.minute>=S0.sch.timelineEnd)S0.minute=S0.sch.timelineStart;updatePlayUI();};
+$('select-dinner').onchange=e=>{S0.serveTime=Number(e.target.value);S0.overrides={};recompute();const tk=S0.sch.items.find(i=>i.id==='roastTurkey');if(tk)syncScene(Math.round((tk.start+tk.end)*0.5));};
+$('btn-wt-minus').onclick=()=>{S0.turkeyWeight=Math.max(10,S0.turkeyWeight-1);S0.overrides={};recompute();};
+$('btn-wt-plus').onclick=()=>{S0.turkeyWeight=Math.min(24,S0.turkeyWeight+1);S0.overrides={};recompute();};
+$('btn-snap-safe').onclick=doSnapSafe;
+$('btn-banner-snap').onclick=doSnapSafe;
+$('insp-close').onclick=()=>{S0.selectedId=null;renderInspector();renderTimeline();};
+$('btn-add-dish').onclick=e=>{e.stopPropagation();renderPresetList();$('add-dish-menu').classList.toggle('hidden');};
+window.addEventListener('click',()=>$('add-dish-menu').classList.add('hidden'));
+$('add-dish-menu').onclick=e=>e.stopPropagation();
+$('custom-dish-form').onsubmit=e=>{
+e.preventDefault();
+const nm=$('cd-name').value.trim(),tp=Number($('cd-temp').value),du=Number($('cd-dur').value),sp=$('cd-span').value,ea=$('cd-early').checked,er=$('cd-err');
+if(nm.length<2||nm.length>28){er.textContent='Enter a dish name (2–28 characters).';er.classList.remove('hidden');return;}
+if(!Number.isFinite(tp)||tp<250||tp>450){er.textContent='Temperature must be between 250° and 450°.';er.classList.remove('hidden');return;}
+if(!Number.isFinite(du)||du<10||du>240){er.textContent='Duration must be between 10 and 240 minutes.';er.classList.remove('hidden');return;}
+er.classList.add('hidden');
+const id=`customDish_${customSeq++}`,pal=[[0x4f6d7a,'#1e3a8a','#dbeafe','#60a5fa'],[0x7c5a82,'#581c87','#f3e8ff','#c084fc'],[0x8f5b3c,'#7c2d12','#ffedd5','#fb923c']][customSeq%3];
+DISH_CATALOG.push({id,name:nm,short:nm.length>14?nm.slice(0,13)+'…':nm,category:'side',earlyBake:ea,idealTemp:tp,baseDuration:du,fullCavity:sp==='full',defaultEnabled:false,custom:true,color:pal[1],bg:pal[2],bd:pal[3]});
+registerMesh(id,mkCustomDishMesh(pal[0]));
+S0.enabledIds.push(id);S0.overrides={};S0.selectedId=id;
+$('cd-name').value='';$('add-dish-menu').classList.add('hidden');
+recompute();showToast(`Added ${nm}`);
+};
+document.querySelectorAll('.phase-chip').forEach(btn=>btn.onclick=()=>{
+S0.playing=false;updatePlayUI();const sch=S0.sch,tk=sch.items.find(i=>i.id==='roastTurkey'),pie=sch.items.find(i=>i.category==='pie'),side=sch.items.find(i=>i.category==='side');
+const p=btn.dataset.phase;
+if(p==='pies'&&pie)syncScene(Math.round((pie.start+pie.end)*0.5));
+else if(p==='turkey'&&tk)syncScene(Math.round((tk.start+tk.end)*0.5));
+else if(p==='sides'&&side)syncScene(side.start+10);
+else syncScene(sch.serveTime);
+});
+$('btn-fridge').onclick=()=>{
+const sch=S0.sch,list=getChecklist(sch);
+$('fridge-subtitle').textContent=`Dinner ${fmtTime(S0.serveTime)} · ${S0.turkeyWeight} lb Turkey · ${S0.ovenCount} ${S0.ovenCount===1?'Oven':'Ovens'} · ${fmtDur(sch.totalSpanMin)} Total Span · ${sch.conflicts.length} ${sch.conflicts.length===1?'Conflict':'Conflicts'}`;
+const bCls={Preheat:'bg-amber-50 text-amber-800 border-amber-200',Vent:'bg-sky-50 text-sky-800 border-sky-200',Load:'bg-neutral-900 text-white border-neutral-900',Pull:'bg-neutral-100 text-neutral-700 border-neutral-200',Rest:'bg-amber-50 text-amber-800 border-amber-200',Serve:'bg-emerald-50 text-emerald-800 border-emerald-200'};
+$('fridge-list').innerHTML=list.map(ev=>`<div class="flex items-start gap-3 py-2.5"><span class="font-mono tabular font-medium text-neutral-900 w-16 shrink-0 pt-0.5">${ev.time}</span><span class="rounded-full border px-2 py-0.5 text-[10px] font-medium shrink-0 ${bCls[ev.badge]||'bg-neutral-100 text-neutral-700 border-neutral-200'}">${ev.badge}</span><div class="flex-1 min-w-0"><div class="text-neutral-900 font-medium leading-snug">${ev.action}</div>${ev.detail?`<div class="text-[11px] text-neutral-500 mt-0.5">${ev.detail}</div>`:''}${ev.note?`<div class="text-[11px] text-amber-700 mt-0.5">${ev.note}</div>`:''}</div><div class="text-right shrink-0 pl-2"><div class="text-[11px] font-medium text-neutral-700">${ev.rack}</div><div class="text-[10px] font-mono tabular text-neutral-400">${ev.temp}</div></div></div>`).join('');
+const notes=sch.items.filter(i=>i.compromiseNote).map(i=>`${i.name}: ${i.compromiseNote}`);
+const fn=$('fridge-notes');
+if(notes.length){fn.innerHTML=`<span class="font-semibold">Temperature Compromise Notes:</span> ${notes.join(' · ')}`;fn.classList.remove('hidden');}else fn.classList.add('hidden');
+$('fridge-modal').classList.remove('hidden');
+};
+$('btn-print-sheet').onclick=()=>window.print();
+$('btn-close-fridge').onclick=()=>$('fridge-modal').classList.add('hidden');
+$('fridge-modal').onclick=e=>{if(e.target===$('fridge-modal'))$('fridge-modal').classList.add('hidden');};
+$('btn-copy-sheet').onclick=()=>{
+const txt=getChecklist(S0.sch).map(e=>`${e.time} [${e.badge}] ${e.action} (${e.rack}, ${e.temp})${e.note?` - ${e.note}`:''}`).join('\n');
+const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);
+showToast('Checklist copied to clipboard');
+};
+window.addEventListener('keydown',e=>{
+if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.target.tagName==='TEXTAREA'))return;
+if(e.code==='Space'){e.preventDefault();$('btn-play').click();}
+else if(e.code==='Escape'){$('fridge-modal').classList.add('hidden');$('add-dish-menu').classList.add('hidden');if(S0.selectedId){S0.selectedId=null;renderInspector();renderTimeline();}}
+});
+const scrubAt=clientX=>{
+const rect=$('timeline-tracks').getBoundingClientRect(),t=THREE.MathUtils.clamp((clientX-rect.left)/Math.max(1,rect.width),0,1);
+syncScene(Math.round(S0.sch.timelineStart+t*(S0.sch.timelineEnd-S0.sch.timelineStart)));
+};
+$('timeline-canvas').addEventListener('pointerdown',e=>{
+S0.playing=false;updatePlayUI();scrubAt(e.clientX);
+const mv=ev=>scrubAt(ev.clientX),up=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);};
+window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);
+});
+controls.addEventListener('start',()=>{S0.camLerp=0;const h=$('orbit-hint');if(h)h.style.opacity='0';});
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();
+const pickDish=e=>{
+const r=renderer.domElement.getBoundingClientRect();ptr.x=((e.clientX-r.left)/r.width)*2-1;ptr.y=-((e.clientY-r.top)/r.height)*2+1;
+ray.setFromCamera(ptr,camera);
+const vis=Object.values(meshes).filter(m=>m.visible);
+const hits=ray.intersectObjects(vis,true).filter(h=>!h.object.userData.isConflictBox);
+return hits.length?hits[0].object.userData.dishId:null;
+};
+let downPos=[0,0];
+renderer.domElement.addEventListener('pointerdown',e=>{downPos=[e.clientX,e.clientY];});
+renderer.domElement.addEventListener('pointermove',e=>{
+const h=pickDish(e);S0.tkHov=h==='roastTurkey';
+cont.style.cursor=h?'pointer':'grab';
+});
+renderer.domElement.addEventListener('click',e=>{
+if(Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>5)return;
+const id=pickDish(e);
+if(!id){if(S0.selectedId){S0.selectedId=null;renderInspector();renderTimeline();}return;}
+S0.selectedId=id;renderInspector();renderTimeline();
+});
+window.ovenStudio={scene,camera,controls,renderer,ovens,getState:()=>({...S0}),getSchedule:()=>S0.sch,getChecklist:()=>getChecklist(S0.sch),setMinute:m=>syncScene(m),setOvenCount:n=>{S0.ovenCount=n===2?2:1;recompute();},setDoorOpen:o=>{S0.doorOpen=!!o;syncScene(S0.minute);},setCutaway:c=>{S0.cutaway=!!c;updateHeaderAndChips();}};
+recompute();ovens.forEach(ov=>{ov.st.cTemp=ov.st.tTemp;});
+window.addEventListener('resize',()=>{const w=cont.clientWidth||window.innerWidth,h=cont.clientHeight||window.innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);});
+const cCold=new THREE.Color(0),cCher=new THREE.Color(0xc82406),cAmb=new THREE.Color(0xff6b1a),wCol=new THREE.Color(),clk=new THREE.Clock();
+const animate=()=>{
+requestAnimationFrame(animate);
+const dt=Math.min(clk.getDelta(),0.05),el=clk.elapsedTime;
+if(S0.camLerp>0){
+const k=Math.min(1,dt*6);camera.position.lerp(S0.camDest,k);controls.target.lerp(S0.tgtDest,k);
+if(camera.position.distanceTo(S0.camDest)<0.005&&controls.target.distanceTo(S0.tgtDest)<0.005)S0.camLerp=0;
+}
+controls.update();
+if(S0.playing){
+S0.minute+=dt*22;
+if(S0.minute>=S0.sch.timelineEnd){S0.minute=S0.sch.timelineEnd;S0.playing=false;updatePlayUI();}
+syncScene(S0.minute);
+}
+ov1.root.position.x+=((S0.ovenCount===2?-0.42:0)-ov1.root.position.x)*Math.min(1,dt*6);
+ov2.root.position.x+=(0.42-ov2.root.position.x)*Math.min(1,dt*6);
+S0.cutAlpha+=((S0.cutaway?0.15:1)-S0.cutAlpha)*Math.min(1,dt*7);
+const isCut=S0.cutAlpha<0.99;
+for(const ov of ovens){
+if(!ov.root.visible)continue;
+const st=ov.st,p=ov.parts;
+[p.lWM,p.rWM,p.lEM,p.rEM].forEach(m=>{
+if(m.transparent!==isCut){m.transparent=isCut;m.needsUpdate=true;}
+m.opacity=S0.cutAlpha;m.depthWrite=!isCut;
+});
+p.cutEdgeMat.opacity=isCut?(1-S0.cutAlpha)*0.32:0;
+p.cutEdges.forEach(ed=>{ed.visible=isCut;});
+st.dVel+=((st.tDAng-st.dAng)*58-st.dVel*11.5)*dt;st.dAng=THREE.MathUtils.clamp(st.dAng+st.dVel*dt,0,maxDA+0.04);p.door.rotation.x=st.dAng;
+const clr=st.dAng>0.72;
+st.upSl+=(((clr&&st.upOcc)?0.145:0)-st.upSl)*Math.min(1,dt*7);st.lowSl+=(((clr&&st.lowOcc)?0.145:0)-st.lowSl)*Math.min(1,dt*7);
+p.upRk.position.z=ov.dims.rkBaseZ+st.upSl;p.lowRk.position.z=ov.dims.rkBaseZ+st.lowSl;
+st.cTemp+=(st.tTemp-st.cTemp)*Math.min(1,dt*2.8);
+const hn=THREE.MathUtils.clamp((st.cTemp-90)/360,0,1);
+if(st.cTemp>92)p.fan.rotation.z-=(2.4+hn*10.5)*dt;
+const br=0.88+0.12*Math.sin(el*2.2),bbr=0.86+0.14*Math.sin(el*2.2+0.7);
+p.lampL.intensity=0.75+hn*1.15;p.bulbMat.emissiveIntensity=0.9+hn*1.1;
+if(hn>0.005){
+wCol.copy(cCold).lerp(cCher,Math.min(1,hn*1.4));if(hn>0.45)wCol.lerp(cAmb,(hn-0.45)/0.55);
+p.bCM.emissive.copy(wCol);p.bCM.emissiveIntensity=hn*2.35*br;p.brCM.emissive.copy(wCol);p.brCM.emissiveIntensity=hn*2.1*bbr;p.coilL.intensity=hn*1.45*br;
+}else{p.bCM.emissive.copy(cCold);p.bCM.emissiveIntensity=0;p.brCM.emissive.copy(cCold);p.brCM.emissiveIntensity=0;p.coilL.intensity=0;}
+}
+const pulse=0.5+0.5*Math.sin(el*5.5);
+Object.values(meshes).forEach(m=>{
+const cb=m.userData.cBox;if(!cb||!cb.visible)return;
+cb.userData.fill.material.opacity=0.07+0.11*pulse;cb.userData.wire.material.opacity=0.6+0.4*pulse;
+});
+const lift=turkey.foil.visible&&(S0.tkHov||S0.selectedId==='roastTurkey');
+turkey.foil.position.y+=(turkey.foilBaseY+(lift?0.032:0)-turkey.foil.position.y)*0.12;
+turkey.foilMat.opacity+=((lift?0.2:0.54)-turkey.foilMat.opacity)*0.12;
+turkey.updateSteam(dt,el,S0.tkRest);
+renderer.render(scene,camera);
+};
+animate();
+}
+window.onload=()=>initStudio();
+</script>
+</body>
+</html>
