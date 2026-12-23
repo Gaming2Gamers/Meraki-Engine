@@ -4,7 +4,14 @@ import {
   CaliperPoint3D,
   computeCaliperMeasurement,
 } from './calibration/isoCalibration';
-import { CoDesignerBar } from './components/CoDesignerBar';
+import {
+  CoDesignerBar,
+  DEFAULT_SYNC_GAME_URLS,
+  SyncGamesState,
+  SyncTargetId,
+  SyncTargetStatus,
+  SyncTargetUrls,
+} from './components/CoDesignerBar';
 import { ControlDock } from './components/ControlDock';
 import { InteractiveAssetHud } from './components/InteractiveAssetHud';
 import { IsoCalibrationPanel } from './components/IsoCalibrationPanel';
@@ -129,6 +136,81 @@ function clampParam(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+const SYNC_GAME_URLS_STORAGE_KEY = 'meraki_sync_game_urls_v1';
+
+function loadSyncGameUrls(): SyncTargetUrls {
+  if (typeof window === 'undefined') return { ...DEFAULT_SYNC_GAME_URLS };
+  try {
+    const raw = window.localStorage.getItem(SYNC_GAME_URLS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SYNC_GAME_URLS };
+    const parsed = JSON.parse(raw) as Partial<SyncTargetUrls>;
+    const validHttp = (val: unknown, fallback: string) => {
+      if (typeof val !== 'string' || !val.trim()) return fallback;
+      try {
+        const u = new URL(val.trim());
+        return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : fallback;
+      } catch {
+        return fallback;
+      }
+    };
+    return {
+      elysium: validHttp(parsed.elysium, DEFAULT_SYNC_GAME_URLS.elysium),
+      prism: validHttp(parsed.prism, DEFAULT_SYNC_GAME_URLS.prism),
+    };
+  } catch {
+    return { ...DEFAULT_SYNC_GAME_URLS };
+  }
+}
+
+function deriveStatusUrl(syncUrl: string): string {
+  try {
+    const u = new URL(syncUrl);
+    if (u.pathname.endsWith('/sync')) {
+      u.pathname = `${u.pathname.slice(0, -'/sync'.length)}/status`;
+    }
+    return u.toString();
+  } catch {
+    return syncUrl.replace(/\/sync(?:\?.*)?$/, '/status');
+  }
+}
+
+function parseSyncPayloadToStatus(payload: Record<string, unknown>): SyncTargetStatus {
+  const commitSha = typeof payload.commitSha === 'string' ? payload.commitSha : null;
+  const shortSha =
+    typeof payload.shortSha === 'string' && payload.shortSha
+      ? payload.shortSha
+      : commitSha
+        ? commitSha.slice(0, 8)
+        : null;
+  const changedCount = Array.isArray(payload.changedFiles)
+    ? payload.changedFiles.length
+    : typeof payload.changedFiles === 'number'
+      ? payload.changedFiles
+      : 0;
+  const webGpuHazardCount = Array.isArray(payload.webGpuHazards)
+    ? payload.webGpuHazards.length
+    : typeof payload.webGpuHazards === 'number'
+      ? payload.webGpuHazards
+      : 0;
+  const forbiddenImportCount = Array.isArray(payload.forbiddenImports)
+    ? payload.forbiddenImports.length
+    : typeof payload.forbiddenImports === 'number'
+      ? payload.forbiddenImports
+      : 0;
+  return {
+    state: 'synced',
+    commitSha,
+    shortSha,
+    assetCount: typeof payload.assetCount === 'number' ? payload.assetCount : 0,
+    changedCount,
+    webGpuHazardCount,
+    forbiddenImportCount,
+    pullStatus: typeof payload.pullStatus === 'string' ? payload.pullStatus : undefined,
+    syncedAt: typeof payload.syncedAt === 'string' ? payload.syncedAt : new Date().toISOString(),
+    error: null,
+  };
+}
+
 export default function App() {
   const [recipe, setRecipe] = useState<ProceduralRecipe>(() => getDefaultCustomAssetRecipe('maker_prusa_mk4s_v1'));
   const [lookDev, setLookDev] = useState<LookDevState>({
@@ -174,6 +256,12 @@ export default function App() {
   const [pbrPreviews, setPbrPreviews] = useState<PbrPreviewDataUrls | null>(null);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
   const [coDesignError, setCoDesignError] = useState<string | null>(null);
+  const [syncGameUrls, setSyncGameUrls] = useState<SyncTargetUrls>(() => loadSyncGameUrls());
+  const [isSyncingGames, setIsSyncingGames] = useState(false);
+  const [syncGamesState, setSyncGamesState] = useState<SyncGamesState>({
+    elysium: { state: 'idle' },
+    prism: { state: 'idle' },
+  });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [interactiveState, setInteractiveState] = useState<AssetInteractiveOverlayState | null>(null);
   const [inspectedPart, setInspectedPart] = useState<InteractivePartMetadata | null>(null);
@@ -1425,6 +1513,143 @@ export default function App() {
     }
   }, [showToast]);
 
+  const handleSaveSyncGameUrls = useCallback(
+    (nextUrls: SyncTargetUrls) => {
+      setSyncGameUrls(nextUrls);
+      try {
+        window.localStorage.setItem(SYNC_GAME_URLS_STORAGE_KEY, JSON.stringify(nextUrls));
+      } catch {
+        // Ignore storage quota restrictions
+      }
+      showToast('Saved custom ELYSIUM & PRISM sync URLs');
+    },
+    [showToast],
+  );
+
+  const handleResetSyncGameUrls = useCallback(() => {
+    const defaults = { ...DEFAULT_SYNC_GAME_URLS };
+    setSyncGameUrls(defaults);
+    try {
+      window.localStorage.removeItem(SYNC_GAME_URLS_STORAGE_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
+    showToast('Restored default local sync URLs (:5199 & :3000)');
+  }, [showToast]);
+
+  const handleProbeSyncStatus = useCallback(async () => {
+    const probeOne = async (id: SyncTargetId, syncUrl: string) => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 3500);
+      try {
+        const resp = await fetch(deriveStatusUrl(syncUrl), {
+          method: 'GET',
+          mode: 'cors',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!resp.ok) {
+          setSyncGamesState((prev) =>
+            prev[id].state === 'syncing'
+              ? prev
+              : { ...prev, [id]: { state: 'error', error: `HTTP ${resp.status}` } },
+          );
+          return;
+        }
+        const payload = (await resp.json()) as Record<string, unknown>;
+        if (payload.synced === true) {
+          const parsed = parseSyncPayloadToStatus(payload);
+          setSyncGamesState((prev) =>
+            prev[id].state === 'syncing' ? prev : { ...prev, [id]: parsed },
+          );
+        } else {
+          setSyncGamesState((prev) =>
+            prev[id].state === 'syncing' ? prev : { ...prev, [id]: { state: 'idle' } },
+          );
+        }
+      } catch {
+        setSyncGamesState((prev) =>
+          prev[id].state === 'syncing' ? prev : { ...prev, [id]: { state: 'offline' } },
+        );
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
+    await Promise.all([
+      probeOne('elysium', syncGameUrls.elysium),
+      probeOne('prism', syncGameUrls.prism),
+    ]);
+  }, [syncGameUrls.elysium, syncGameUrls.prism]);
+
+  const handleSyncGames = useCallback(async () => {
+    if (isSyncingGames) return;
+    setIsSyncingGames(true);
+    setSyncGamesState((prev) => ({
+      elysium: { ...prev.elysium, state: 'syncing', error: null },
+      prism: { ...prev.prism, state: 'syncing', error: null },
+    }));
+
+    const syncOne = async (id: SyncTargetId, url: string): Promise<SyncTargetStatus> => {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 35_000);
+      try {
+        const resp = await fetch(url, {
+          method: 'POST',
+          mode: 'cors',
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        let payload: Record<string, unknown> = {};
+        try {
+          payload = (await resp.json()) as Record<string, unknown>;
+        } catch {
+          payload = {};
+        }
+        if (!resp.ok || payload.ok !== true) {
+          const errStatus: SyncTargetStatus = {
+            state: 'error',
+            error:
+              typeof payload.error === 'string' && payload.error
+                ? payload.error
+                : `Sync failed (HTTP ${resp.status})`,
+          };
+          setSyncGamesState((prev) => ({ ...prev, [id]: errStatus }));
+          return errStatus;
+        }
+        const okStatus = parseSyncPayloadToStatus(payload);
+        setSyncGamesState((prev) => ({ ...prev, [id]: okStatus }));
+        return okStatus;
+      } catch (err) {
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        const offlineStatus: SyncTargetStatus = {
+          state: isAbort ? 'error' : 'offline',
+          error: isAbort ? 'Sync request timed out' : null,
+        };
+        setSyncGamesState((prev) => ({ ...prev, [id]: offlineStatus }));
+        return offlineStatus;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+
+    try {
+      const [elysiumRes, prismRes] = await Promise.all([
+        syncOne('elysium', syncGameUrls.elysium),
+        syncOne('prism', syncGameUrls.prism),
+      ]);
+      const fmt = (label: string, st: SyncTargetStatus) =>
+        st.state === 'synced'
+          ? `${label} ✓ (${st.shortSha ?? 'ok'})`
+          : st.state === 'offline'
+            ? `${label} Offline`
+            : `${label} Error`;
+      showToast(`Sync Games: ${fmt('ELYSIUM', elysiumRes)} · ${fmt('PRISM', prismRes)}`);
+    } finally {
+      setIsSyncingGames(false);
+    }
+  }, [isSyncingGames, syncGameUrls.elysium, syncGameUrls.prism, showToast]);
+
   const handleToggleVr = useCallback(async () => {
     if (!viewportApiRef.current) return;
     const res = await viewportApiRef.current.toggleVr();
@@ -1995,6 +2220,9 @@ export default function App() {
         kitCount={kitBlueprints.length}
         isSynthesizing={isSynthesizing}
         coDesignError={coDesignError}
+        syncGamesState={syncGamesState}
+        syncGameUrls={syncGameUrls}
+        isSyncingGames={isSyncingGames}
         onSelectProfession={handleSelectProfession}
         onToggleUiMode={() => setUiMode((m) => (m === 'simple' ? 'pro' : 'simple'))}
         onCoDesignSubmit={handleCoDesignSubmit}
@@ -2014,6 +2242,10 @@ export default function App() {
           setQuickJumpOpen(false);
           setPortDrawerOpen(true);
         }}
+        onSyncGames={handleSyncGames}
+        onProbeSyncStatus={handleProbeSyncStatus}
+        onSaveSyncGameUrls={handleSaveSyncGameUrls}
+        onResetSyncGameUrls={handleResetSyncGameUrls}
         onExportElysium={handleExportElysium}
         onExportGlb={handleExportGlb}
         onExportAtlas={handleExportAtlas}

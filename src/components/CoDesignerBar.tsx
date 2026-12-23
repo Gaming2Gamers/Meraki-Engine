@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Briefcase,
@@ -11,9 +11,11 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Search,
   Send,
+  Settings,
   ShieldCheck,
   Sliders,
   X,
@@ -27,6 +29,33 @@ import {
 } from '../config/professions';
 import { SanityGateReport } from '../types/recipe';
 
+export type SyncTargetId = 'elysium' | 'prism';
+
+export interface SyncTargetUrls {
+  elysium: string;
+  prism: string;
+}
+
+export interface SyncTargetStatus {
+  state: 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
+  commitSha?: string | null;
+  shortSha?: string | null;
+  assetCount?: number;
+  changedCount?: number;
+  webGpuHazardCount?: number;
+  forbiddenImportCount?: number;
+  pullStatus?: string;
+  syncedAt?: string | null;
+  error?: string | null;
+}
+
+export type SyncGamesState = Record<SyncTargetId, SyncTargetStatus>;
+
+export const DEFAULT_SYNC_GAME_URLS: SyncTargetUrls = {
+  elysium: 'http://127.0.0.1:5199/api/meraki-forge/sync',
+  prism: 'http://127.0.0.1:3000/api/meraki-forge/sync',
+};
+
 interface CoDesignerBarProps {
   assetName: string;
   profession: ProfessionProfile;
@@ -37,6 +66,9 @@ interface CoDesignerBarProps {
   kitCount: number;
   isSynthesizing: boolean;
   coDesignError: string | null;
+  syncGamesState: SyncGamesState;
+  syncGameUrls: SyncTargetUrls;
+  isSyncingGames: boolean;
   onSelectProfession: (professionId: ProfessionId) => void;
   onToggleUiMode: () => void;
   onCoDesignSubmit: (prompt: string, imageFile: File | null) => void;
@@ -44,6 +76,10 @@ interface CoDesignerBarProps {
   onOpenLibrary: () => void;
   onOpenQuickJump: () => void;
   onOpenEnginePort: () => void;
+  onSyncGames: () => void;
+  onProbeSyncStatus: () => void;
+  onSaveSyncGameUrls: (urls: SyncTargetUrls) => void;
+  onResetSyncGameUrls: () => void;
   onExportElysium: () => void;
   onExportGlb: () => void;
   onExportAtlas: () => void;
@@ -110,6 +146,9 @@ export function CoDesignerBar({
   kitCount,
   isSynthesizing,
   coDesignError,
+  syncGamesState,
+  syncGameUrls,
+  isSyncingGames,
   onSelectProfession,
   onToggleUiMode,
   onCoDesignSubmit,
@@ -117,6 +156,10 @@ export function CoDesignerBar({
   onOpenLibrary,
   onOpenQuickJump,
   onOpenEnginePort,
+  onSyncGames,
+  onProbeSyncStatus,
+  onSaveSyncGameUrls,
+  onResetSyncGameUrls,
   onExportElysium,
   onExportGlb,
   onExportAtlas,
@@ -125,8 +168,100 @@ export function CoDesignerBar({
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [auditOpen, setAuditOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncConfigOpen, setSyncConfigOpen] = useState(false);
+  const [elysiumUrlDraft, setElysiumUrlDraft] = useState(syncGameUrls.elysium);
+  const [prismUrlDraft, setPrismUrlDraft] = useState(syncGameUrls.prism);
+  const [syncUrlError, setSyncUrlError] = useState<string | null>(null);
   const [professionMenuOpen, setProfessionMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setElysiumUrlDraft(syncGameUrls.elysium);
+    setPrismUrlDraft(syncGameUrls.prism);
+  }, [syncGameUrls.elysium, syncGameUrls.prism]);
+
+  const handleSaveUrls = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextElysium = elysiumUrlDraft.trim();
+    const nextPrism = prismUrlDraft.trim();
+    for (const [label, candidate] of [
+      ['ELYSIUM', nextElysium],
+      ['PRISM', nextPrism],
+    ] as const) {
+      try {
+        const parsed = new URL(candidate);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          setSyncUrlError(`${label} URL must start with http:// or https://`);
+          return;
+        }
+      } catch {
+        setSyncUrlError(`${label} URL is not a valid URL`);
+        return;
+      }
+    }
+    setSyncUrlError(null);
+    onSaveSyncGameUrls({ elysium: nextElysium, prism: nextPrism });
+    setSyncConfigOpen(false);
+  };
+
+  const renderTargetBadge = (id: SyncTargetId, label: string) => {
+    const st = syncGamesState[id];
+    const hasHazards = (st.webGpuHazardCount ?? 0) > 0 || (st.forbiddenImportCount ?? 0) > 0;
+    if (st.state === 'syncing') {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#241d11] border border-[#4f3d1c] text-[#f0b44c]">
+          <Loader2 className="w-2.5 h-2.5 animate-spin" />
+          <span>{label}</span>
+        </span>
+      );
+    }
+    if (st.state === 'synced' && !hasHazards) {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#13221c] border border-[#264b3b] text-[#3dd68c]">
+          <span>{label} ✓</span>
+        </span>
+      );
+    }
+    if (st.state === 'synced' && hasHazards) {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#241d11] border border-[#5a4320] text-[#f0b44c]">
+          <span>{label} ⚠</span>
+        </span>
+      );
+    }
+    if (st.state === 'offline') {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#1d212b] border border-[#32394a] text-[#98a2b3]">
+          <span>{label} Offline</span>
+        </span>
+      );
+    }
+    if (st.state === 'error') {
+      return (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#261314] border border-[#522426] text-[#f46b6b]">
+          <span>{label} Error</span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#181d27] border border-[#2a3140] text-[#8d96a8]">
+        <span>{label}</span>
+      </span>
+    );
+  };
+
+  const getTargetDotColor = (st: SyncTargetStatus) => {
+    if (st.state === 'syncing') return 'bg-[#f0b44c] animate-pulse';
+    if (st.state === 'synced') {
+      return (st.webGpuHazardCount ?? 0) > 0 || (st.forbiddenImportCount ?? 0) > 0
+        ? 'bg-[#f0b44c]'
+        : 'bg-[#3dd68c]';
+    }
+    if (st.state === 'error') return 'bg-[#f46b6b]';
+    if (st.state === 'offline') return 'bg-[#667085]';
+    return 'bg-[#3b4559]';
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -163,6 +298,7 @@ export function CoDesignerBar({
                 setProfessionMenuOpen((v) => !v);
                 setAuditOpen(false);
                 setExportOpen(false);
+                setSyncOpen(false);
               }}
               className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-md bg-[#1a1f2b] border border-[#313b4f] hover:border-[#536486] text-[#eef1f7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -295,6 +431,7 @@ export function CoDesignerBar({
               onClick={() => {
                 setAuditOpen((v) => !v);
                 setExportOpen(false);
+                setSyncOpen(false);
                 setProfessionMenuOpen(false);
               }}
               aria-expanded={auditOpen}
@@ -315,6 +452,7 @@ export function CoDesignerBar({
               onClick={() => {
                 setAuditOpen(false);
                 setExportOpen(false);
+                setSyncOpen(false);
                 setProfessionMenuOpen(false);
                 onOpenLibrary();
               }}
@@ -338,6 +476,7 @@ export function CoDesignerBar({
               onClick={() => {
                 setAuditOpen(false);
                 setExportOpen(false);
+                setSyncOpen(false);
                 setProfessionMenuOpen(false);
                 onOpenQuickJump();
               }}
@@ -356,6 +495,7 @@ export function CoDesignerBar({
               onClick={() => {
                 setAuditOpen(false);
                 setExportOpen(false);
+                setSyncOpen(false);
                 setProfessionMenuOpen(false);
                 onOpenEnginePort();
               }}
@@ -372,12 +512,249 @@ export function CoDesignerBar({
             </button>
           )}
 
+          {/* One-Click Sync Games Split Button (ELYSIUM :5199 + PRISM :3000) */}
+          <div className="relative">
+            <div className="flex items-center rounded-md border border-[#2b4c42] bg-[#13221d] overflow-hidden shrink-0">
+              <button
+                type="button"
+                data-testid="sync-games-button"
+                disabled={isSyncingGames}
+                onClick={() => {
+                  setAuditOpen(false);
+                  setExportOpen(false);
+                  setProfessionMenuOpen(false);
+                  setSyncOpen(true);
+                  onSyncGames();
+                }}
+                title="Pull latest Meraki-Engine main into local ELYSIUM (:5199) and PRISM (:3000)"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-[#d8f8e9] hover:bg-[#193028] disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isSyncingGames ? (
+                  <Loader2 className="w-3.5 h-3.5 text-[#3dd68c] animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5 text-[#3dd68c]" />
+                )}
+                <span>Sync Games</span>
+                <span className="flex items-center gap-1 ml-0.5" aria-hidden="true">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${getTargetDotColor(syncGamesState.elysium)}`}
+                    title={`ELYSIUM: ${syncGamesState.elysium.state}`}
+                  />
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${getTargetDotColor(syncGamesState.prism)}`}
+                    title={`PRISM: ${syncGamesState.prism.state}`}
+                  />
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="sync-games-popover-toggle"
+                aria-expanded={syncOpen}
+                aria-label="Sync Games Status and Endpoint Settings"
+                title="View ELYSIUM & PRISM sync status and configure local URLs"
+                onClick={() => {
+                  const willOpen = !syncOpen;
+                  setSyncOpen(willOpen);
+                  setAuditOpen(false);
+                  setExportOpen(false);
+                  setProfessionMenuOpen(false);
+                  if (
+                    willOpen &&
+                    syncGamesState.elysium.state === 'idle' &&
+                    syncGamesState.prism.state === 'idle'
+                  ) {
+                    onProbeSyncStatus();
+                  }
+                }}
+                className="px-1.5 py-1.5 sm:py-2 bg-[#101c18] border-l border-[#26463b] text-[#9ad9bc] hover:text-white hover:bg-[#193028] transition-colors cursor-pointer"
+              >
+                <ChevronDown className="w-3 h-3" />
+              </button>
+            </div>
+
+            {syncOpen && (
+              <div
+                data-testid="sync-games-popover"
+                className="absolute right-0 top-full mt-2 w-[372px] bg-[#141820] border border-[#2a303d] rounded-lg p-3.5 shadow-2xl z-30"
+              >
+                <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#242a36]">
+                  <div>
+                    <div className="text-xs font-semibold text-[#f2f4f8]">
+                      Sync Games Bridge
+                    </div>
+                    <div className="text-[10.5px] text-[#8d96a8]">
+                      Parallel pull to local ELYSIUM &amp; PRISM dev servers
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="sync-games-config-toggle"
+                      onClick={() => {
+                        setSyncConfigOpen((v) => !v);
+                        setSyncUrlError(null);
+                      }}
+                      title="Configure custom local sync URLs"
+                      className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
+                        syncConfigOpen
+                          ? 'bg-[#222a3a] border-[#4b5b7a] text-white'
+                          : 'bg-[#1a1f2b] border-[#2d3546] text-[#98a2b3] hover:text-white'
+                      }`}
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSyncingGames}
+                      onClick={onSyncGames}
+                      className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-[#1d3b30] border border-[#2f6652] text-[#d8f8e9] hover:bg-[#244a3c] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {isSyncingGames ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3 h-3" />
+                      )}
+                      <span>{isSyncingGames ? 'Syncing…' : 'Sync Now'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Per-Target Status Cards */}
+                <div className="space-y-2">
+                  {(
+                    [
+                      { id: 'elysium' as const, label: 'ELYSIUM', sub: 'CrysisAI WebGPU (:5199)' },
+                      { id: 'prism' as const, label: 'PRISM', sub: 'GemmaOS Companion (:3000)' },
+                    ]
+                  ).map((target) => {
+                    const st = syncGamesState[target.id];
+                    const hazards = (st.webGpuHazardCount ?? 0) + (st.forbiddenImportCount ?? 0);
+                    return (
+                      <div
+                        key={target.id}
+                        data-testid={`sync-status-${target.id}`}
+                        className="rounded-md bg-[#0f131a] border border-[#232a36] px-2.5 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[11.5px] font-semibold text-[#eef1f7] leading-tight">
+                              {target.label}{' '}
+                              <span className="font-normal text-[10.5px] text-[#7c869a]">
+                                · {target.sub}
+                              </span>
+                            </div>
+                          </div>
+                          {renderTargetBadge(target.id, target.label)}
+                        </div>
+
+                        {st.state === 'synced' && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono-tabular text-[10.5px] text-[#9aa5b8]">
+                            <span>SHA {st.shortSha || (st.commitSha ? st.commitSha.slice(0, 8) : '—')}</span>
+                            <span>{st.assetCount ?? 0} assets</span>
+                            <span>{st.changedCount ?? 0} changed</span>
+                            <span className={hazards > 0 ? 'text-[#f0b44c]' : 'text-[#3dd68c]'}>
+                              {hazards} hazards
+                            </span>
+                          </div>
+                        )}
+
+                        {st.state === 'offline' && (
+                          <div className="mt-1 text-[10.5px] text-[#8d96a8] leading-snug">
+                            Offline — start local dev server at{' '}
+                            <span className="font-mono text-[#b7c0d1] break-all">
+                              {syncGameUrls[target.id]}
+                            </span>
+                          </div>
+                        )}
+
+                        {st.state === 'error' && (
+                          <div className="mt-1 text-[10.5px] text-[#f47b7f] leading-snug">
+                            {st.error || 'Sync endpoint returned an error'}
+                          </div>
+                        )}
+
+                        {st.state === 'idle' && (
+                          <div className="mt-1 text-[10.5px] text-[#7c869a]">
+                            Ready · click Sync Games to pull latest GitHub commit
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* AI Studio GitHub Push Reminder */}
+                <div className="mt-2.5 rounded-md bg-[#1c1811] border border-[#45361c] px-2.5 py-2 text-[10.5px] text-[#e6c98e] leading-snug">
+                  <span className="font-semibold text-[#f0b44c]">AI Studio tip:</span> Push changes in
+                  Google AI Studio&apos;s GitHub panel (<span className="font-mono">origin/main</span>)
+                  first, then click <span className="font-semibold">Sync Games</span> to pull locally.
+                </div>
+
+                {/* Custom Local URL Configuration (persisted in localStorage) */}
+                {syncConfigOpen && (
+                  <form
+                    onSubmit={handleSaveUrls}
+                    data-testid="sync-games-url-form"
+                    className="mt-2.5 pt-2.5 border-t border-[#242a36] space-y-2"
+                  >
+                    <div>
+                      <label className="block text-[10.5px] font-medium text-[#b5bfd1] mb-1">
+                        ELYSIUM Sync URL
+                      </label>
+                      <input
+                        type="url"
+                        value={elysiumUrlDraft}
+                        onChange={(e) => setElysiumUrlDraft(e.target.value)}
+                        placeholder={DEFAULT_SYNC_GAME_URLS.elysium}
+                        className="w-full bg-[#0c0e12] border border-[#2a3140] focus:border-[#3dd68c] rounded px-2 py-1.5 text-[11px] font-mono text-[#eceef2] outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] font-medium text-[#b5bfd1] mb-1">
+                        PRISM Sync URL
+                      </label>
+                      <input
+                        type="url"
+                        value={prismUrlDraft}
+                        onChange={(e) => setPrismUrlDraft(e.target.value)}
+                        placeholder={DEFAULT_SYNC_GAME_URLS.prism}
+                        className="w-full bg-[#0c0e12] border border-[#2a3140] focus:border-[#3dd68c] rounded px-2 py-1.5 text-[11px] font-mono text-[#eceef2] outline-none"
+                      />
+                    </div>
+                    {syncUrlError && (
+                      <div className="text-[10.5px] text-[#f47b7f]">{syncUrlError}</div>
+                    )}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSyncUrlError(null);
+                          onResetSyncGameUrls();
+                        }}
+                        className="px-2 py-1 text-[10.5px] font-medium rounded bg-[#1a1f2b] border border-[#2d3546] text-[#9aa5b8] hover:text-white cursor-pointer"
+                      >
+                        Reset Defaults
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 text-[10.5px] font-semibold rounded bg-[#224538] border border-[#35735d] text-[#d8f8e9] hover:bg-[#2a5545] cursor-pointer"
+                      >
+                        Save URLs
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             data-testid="ui-mode-toggle"
             onClick={() => {
               setAuditOpen(false);
               setExportOpen(false);
+              setSyncOpen(false);
               setProfessionMenuOpen(false);
               onToggleUiMode();
             }}
@@ -394,6 +771,7 @@ export function CoDesignerBar({
               onClick={() => {
                 setExportOpen((v) => !v);
                 setAuditOpen(false);
+                setSyncOpen(false);
                 setProfessionMenuOpen(false);
               }}
               aria-expanded={exportOpen}
