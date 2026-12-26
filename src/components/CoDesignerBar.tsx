@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Briefcase,
   CheckCircle2,
   ChevronDown,
   Clock,
   Code2,
+  Cpu,
   Download,
   Grid2x2,
   Image as ImageIcon,
@@ -84,6 +86,10 @@ interface CoDesignerBarProps {
   onExportGlb: () => void;
   onExportAtlas: () => void;
   onExportPdf?: () => void;
+  onExportFmu?: () => void;
+  onOpenFmuInspector?: () => void;
+  fmuInspectorOpen?: boolean;
+  isExportingFmu?: boolean;
 }
 
 interface CodesignNotice {
@@ -165,6 +171,10 @@ export function CoDesignerBar({
   onExportGlb,
   onExportAtlas,
   onExportPdf,
+  onExportFmu,
+  onOpenFmuInspector,
+  fmuInspectorOpen = false,
+  isExportingFmu = false,
 }: CoDesignerBarProps) {
   const [prompt, setPrompt] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -835,6 +845,54 @@ export function CoDesignerBar({
             )}
           </div>
 
+          {/* Gemmai ∞ FMI 3.0 NeuralFMU Compact Split Action Pill (Obsidian #0b0d19 · Cyan #0095ff · Gold #d4af37) */}
+          {(onExportFmu || onOpenFmuInspector) && (
+            <div className="flex items-center rounded-lg border border-[#d4af37]/65 bg-[#0b0d19] overflow-hidden shrink-0 shadow-[0_0_12px_rgba(0,149,255,0.14)]">
+              {onExportFmu && (
+                <button
+                  type="button"
+                  data-testid="export-fmu-topbar-button"
+                  disabled={isExportingFmu}
+                  onClick={() => {
+                    closeAllMenus();
+                    onExportFmu();
+                  }}
+                  title="Export .FMU (Neural Co-Sim) — Gemmai ∞ FMI 3.0 + FMI-LS-WASM package"
+                  className="flex items-center gap-1 px-1.5 sm:px-2 py-1.5 text-[11px] sm:text-xs font-semibold text-[#f3e5ab] hover:bg-[#13182e] hover:text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {isExportingFmu ? (
+                    <Loader2 className="w-3.5 h-3.5 text-[#0095ff] animate-spin" />
+                  ) : (
+                    <Cpu className="w-3.5 h-3.5 text-[#d4af37]" />
+                  )}
+                  <span className="hidden md:inline">.FMU</span>
+                </button>
+              )}
+              {onOpenFmuInspector && (
+                <button
+                  type="button"
+                  data-testid="open-fmu-inspector-topbar-button"
+                  aria-pressed={fmuInspectorOpen}
+                  onClick={() => {
+                    closeAllMenus();
+                    onOpenFmuInspector();
+                  }}
+                  title="Open Drop .FMU / Live 144 Hz Co-Sim Inspector (Gemmai ∞)"
+                  className={`flex items-center gap-1 px-1.5 sm:px-2 py-1.5 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    onExportFmu ? 'border-l border-[#d4af37]/40 ' : ''
+                  }${
+                    fmuInspectorOpen
+                      ? 'bg-[#0095ff] text-[#0b0d19]'
+                      : 'bg-[#0e1224] text-[#5cc2ff] hover:bg-[#14203d] hover:text-white'
+                  }`}
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Co-Sim</span>
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Primary Export CTA */}
           <div className="relative">
             <button
@@ -856,7 +914,7 @@ export function CoDesignerBar({
             </button>
 
             {exportOpen && (
-              <div className="absolute right-0 mt-2 w-72 bg-[#141820] border border-[#2a303d] rounded-lg p-1.5 shadow-xl z-30">
+              <div className="absolute right-0 mt-2 w-80 bg-[#141820] border border-[#2a303d] rounded-lg p-1.5 shadow-xl z-30">
                 <button
                   type="button"
                   data-testid="export-elysium-lods"
@@ -888,6 +946,7 @@ export function CoDesignerBar({
                 </button>
                 <button
                   type="button"
+                  data-testid="export-glb-json-button"
                   onClick={() => {
                     setExportOpen(false);
                     onExportGlb();
@@ -897,6 +956,45 @@ export function CoDesignerBar({
                   <span className="font-medium">Export .GLB + .JSON</span>
                   <span className="font-mono-tabular text-[10px] text-[#8d96a8]">Mesh + Sidecar</span>
                 </button>
+                {(onExportFmu || onOpenFmuInspector) && (
+                  <div className="my-1 border-t border-[#d4af37]/35 pt-1 space-y-1">
+                    {onExportFmu && (
+                      <button
+                        type="button"
+                        data-testid="export-fmu-menu-button"
+                        disabled={isExportingFmu}
+                        onClick={() => {
+                          setExportOpen(false);
+                          onExportFmu();
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs bg-[#0b0d19] border border-[#d4af37]/50 hover:border-[#0095ff] text-[#f5ecd0] hover:text-white rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <span className="font-semibold flex items-center gap-1.5">
+                          <Cpu className="w-3.5 h-3.5 text-[#d4af37]" />
+                          <span>Export .FMU (Neural Co-Sim)</span>
+                        </span>
+                        <span className="font-mono-tabular text-[10px] text-[#0095ff]">FMI 3.0 · WASM</span>
+                      </button>
+                    )}
+                    {onOpenFmuInspector && (
+                      <button
+                        type="button"
+                        data-testid="open-fmu-inspector-menu-button"
+                        onClick={() => {
+                          setExportOpen(false);
+                          onOpenFmuInspector();
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs bg-[#0b0d19] border border-[#0095ff]/45 hover:border-[#d4af37] text-[#bfe5ff] hover:text-white rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <span className="font-medium flex items-center gap-1.5">
+                          <Activity className="w-3.5 h-3.5 text-[#0095ff]" />
+                          <span>Drop .FMU / Co-Sim Inspector</span>
+                        </span>
+                        <span className="font-mono-tabular text-[10px] text-[#d4af37]">144 Hz</span>
+                      </button>
+                    )}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {

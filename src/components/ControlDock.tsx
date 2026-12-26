@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import {
+  Activity,
   ArrowDownToLine,
   Box,
   ChevronDown,
   ChevronUp,
   Clock,
   Copy,
+  Cpu,
   Crosshair,
   Download,
   Eye,
@@ -97,6 +99,10 @@ interface ControlDockProps {
   onOpenAssemblyBay?: () => void;
   onCopyRobotSpec?: () => void;
   onDownloadRobotSpec?: () => void;
+  onExportFmu?: () => void;
+  onOpenFmuInspector?: () => void;
+  fmuInspectorOpen?: boolean;
+  isExportingFmu?: boolean;
   onSelectFamily: (familyId: AssetFamilyId) => void;
   onSelectCustomAsset: (assetId: string) => void;
   onOpenLibrary: () => void;
@@ -194,6 +200,10 @@ export function ControlDock({
   onOpenAssemblyBay,
   onCopyRobotSpec,
   onDownloadRobotSpec,
+  onExportFmu,
+  onOpenFmuInspector,
+  fmuInspectorOpen = false,
+  isExportingFmu = false,
   onSelectFamily,
   onSelectCustomAsset,
   onOpenLibrary,
@@ -566,6 +576,27 @@ export function ControlDock({
             </div>
           )}
         </div>
+
+        {onOpenFmuInspector && (
+          <button
+            type="button"
+            onClick={() => {
+              setToolsOpen(false);
+              onOpenFmuInspector();
+            }}
+            aria-pressed={fmuInspectorOpen}
+            data-testid="dock-toolbar-fmu-inspector"
+            title="Open Drop .FMU / Live 144 Hz Gemmai ∞ Neural Co-Sim Inspector"
+            className={`flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              fmuInspectorOpen
+                ? 'bg-[#0095ff] text-[#0b0d19] border-[#0095ff]'
+                : 'bg-[#0b0d19] text-[#bfe5ff] border-[#d4af37]/60 hover:border-[#0095ff] hover:text-white'
+            }`}
+          >
+            <Activity className={`w-3.5 h-3.5 sm:w-3 sm:h-3 ${fmuInspectorOpen ? 'text-[#0b0d19]' : 'text-[#0095ff]'}`} />
+            <span className="hidden sm:inline">.FMU Co-Sim</span>
+          </button>
+        )}
 
         <span aria-hidden="true" className="h-4 w-px bg-[#262c38] mx-0.5 shrink-0" />
 
@@ -1517,6 +1548,36 @@ export function ControlDock({
                       className="p-1.5 rounded-md bg-[#132234] border border-[#284b70] text-[#7dd3fc] hover:border-[#38bdf8] hover:text-white transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  {onExportFmu && (
+                    <button
+                      type="button"
+                      data-testid="dock-export-fmu-button"
+                      disabled={isExportingFmu}
+                      onClick={onExportFmu}
+                      title="Export active asset as FMI 3.0 + FMI-LS-WASM NeuralFMU (.fmu)"
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-[#0b0d19] border border-[#d4af37]/70 text-[#f5e7ba] hover:border-[#0095ff] hover:text-white disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Cpu className="w-3.5 h-3.5 text-[#d4af37]" />
+                      <span>Export .FMU (Neural Co-Sim)</span>
+                    </button>
+                  )}
+                  {onOpenFmuInspector && (
+                    <button
+                      type="button"
+                      data-testid="dock-open-fmu-inspector-button"
+                      aria-pressed={fmuInspectorOpen}
+                      onClick={onOpenFmuInspector}
+                      title="Open Drop .FMU / Co-Sim Inspector (144 Hz live Gemmai ∞ NeuralFMU)"
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                        fmuInspectorOpen
+                          ? 'bg-[#0095ff] text-[#0b0d19] border-[#0095ff]'
+                          : 'bg-[#0b0d19] border-[#0095ff]/60 text-[#66c2ff] hover:border-[#d4af37] hover:text-white'
+                      }`}
+                    >
+                      <Activity className="w-3.5 h-3.5" />
+                      <span>Drop .FMU / Co-Sim</span>
                     </button>
                   )}
                   <button

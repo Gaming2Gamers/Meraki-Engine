@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { runSanityGateAudit } from '../audit/sanityGate';
 import { foleySynth } from '../audio/foleySynth';
 import {
@@ -35,6 +36,7 @@ import {
   exportElysiumMultiLodBundle,
   exportFourPanelPbrAtlas,
   exportGlbAndSidecar,
+  serializeCleanGlbBytes,
 } from '../export/exporter';
 import { triggerEngineeringPdfDownload } from '../export/engineeringPdfReport';
 import { generateAssetForRecipe } from '../families';
@@ -74,6 +76,12 @@ import {
   buildCaliperGizmoGroup,
   buildIsoDimensionCageGroup,
 } from '../viewport/calibrationGizmos';
+import {
+  buildFmuHardwareDigitalTwinFallback,
+  buildFmuKintsugiTurntableStage,
+  type FmuExplicitJointMeta,
+  type FmuMountVisualHint,
+} from '../viewport/fmuDigitalTwins';
 import { AovOverrideManager, createStudioRig, StudioRig } from '../viewport/lookdev';
 import { SpatialRealityPreviewManager } from '../viewport/spatialRealities';
 import {
@@ -120,6 +128,19 @@ export interface ViewportApi {
   }>;
   exportPbrAtlas: () => Promise<string>;
   exportEngineeringPdf: () => Promise<{ filename: string; pageCount: number; byteLength: number }>;
+  captureCleanGlbBytes: () => Promise<Uint8Array>;
+  loadExternalGlbBytes: (
+    glbBytes: Uint8Array,
+    label?: string,
+    fmuHint?: FmuMountVisualHint,
+  ) => Promise<{
+    meshCount: number;
+    jointCount: number;
+    usedProceduralFallback: boolean;
+    boundsM: { w: number; h: number; d: number };
+  }>;
+  unloadExternalGlb: () => void;
+  applyFmuLivePose: (qPos: ArrayLike<number>, qVel: ArrayLike<number>, impulse?: number) => void;
   dispatchInteractiveAction: (action: string, payload?: string) => void;
   exitSpatialBubble: () => void;
   armPlaceAnother: () => void;
@@ -275,21 +296,69 @@ function applySimVisualFxToObject(
   });
 }
 
+const DISPOSABLE_MATERIAL_TEXTURE_SLOTS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+  'bumpMap',
+  'alphaMap',
+  'lightMap',
+  'displacementMap',
+  'clearcoatMap',
+  'clearcoatNormalMap',
+  'clearcoatRoughnessMap',
+  'sheenColorMap',
+  'sheenRoughnessMap',
+  'transmissionMap',
+  'thicknessMap',
+  'specularIntensityMap',
+  'specularColorMap',
+  'iridescenceMap',
+  'iridescenceThicknessMap',
+  'anisotropyMap',
+] as const;
+
 function disposeObjectTree(group: THREE.Object3D): void {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+  const disposedTextures = new Set<THREE.Texture>();
+
   group.traverse((obj) => {
-    const m = obj as THREE.Mesh;
-    if (m.geometry) m.geometry.dispose();
-    if (m.material) {
+    const inst = obj as THREE.InstancedMesh;
+    if (inst.isInstancedMesh && typeof inst.dispose === 'function') {
+      inst.dispose();
+    }
+    const renderable = obj as THREE.Mesh | THREE.Line | THREE.Points | THREE.Sprite;
+    if (renderable.geometry && !disposedGeos.has(renderable.geometry)) {
+      disposedGeos.add(renderable.geometry);
+      renderable.geometry.dispose();
+    }
+    if (renderable.material) {
       const disposeMat = (mat: THREE.Material) => {
-        const std = mat as THREE.MeshStandardMaterial;
-        if (std.map) std.map.dispose();
-        if (std.normalMap) std.normalMap.dispose();
-        if (std.roughnessMap) std.roughnessMap.dispose();
-        if (std.aoMap) std.aoMap.dispose();
+        if (disposedMats.has(mat)) return;
+        disposedMats.add(mat);
+        const record = mat as unknown as Record<string, unknown>;
+        for (const slot of DISPOSABLE_MATERIAL_TEXTURE_SLOTS) {
+          const candidate = record[slot];
+          if (
+            candidate &&
+            typeof candidate === 'object' &&
+            typeof (candidate as THREE.Texture).dispose === 'function'
+          ) {
+            const tex = candidate as THREE.Texture;
+            if (!disposedTextures.has(tex)) {
+              disposedTextures.add(tex);
+              tex.dispose();
+            }
+          }
+        }
         mat.dispose();
       };
-      if (Array.isArray(m.material)) m.material.forEach(disposeMat);
-      else disposeMat(m.material);
+      if (Array.isArray(renderable.material)) renderable.material.forEach(disposeMat);
+      else disposeMat(renderable.material);
     }
   });
 }
@@ -367,6 +436,135 @@ function clonePlacedAssetSnapshot(sourceRoot: THREE.Group): THREE.Group {
   });
 
   return snapshot;
+}
+
+interface FmuJointBinding {
+  obj: THREE.Object3D;
+  basePos: THREE.Vector3;
+  baseRot: THREE.Euler;
+  dofIndex: number;
+  axis: 'x' | 'y' | 'z';
+  mode: 'rot' | 'linear_y' | 'linear_x';
+  scale: number;
+  offset: number;
+  minDelta: number;
+  maxDelta: number;
+  explicit: boolean;
+}
+
+const FMU_JOINT_NAME_RE =
+  /(joint|j\d+|arm|leg|foot|hand|link|spine|lift|carriage|rail|rotor|spin|hinge|door|lid|wheel|axle|boom|bucket|blade|lever|turret|pivot|fan|pulley|wrist|elbow|shoulder|gripper)/i;
+const FMU_LINEAR_NAME_RE = /(lift|carriage|rail|piston|slider|linear|prismatic)/i;
+const FMU_EXPLICIT_REVOLUTE_RE = /(?:^|_)(pitch|roll|yaw)$/i;
+
+function discoverFmuJointBindings(root: THREE.Object3D): FmuJointBinding[] {
+  const bindings: FmuJointBinding[] = [];
+  const seen = new Set<THREE.Object3D>();
+  const axesCycle: Array<'x' | 'y' | 'z'> = ['y', 'x', 'z'];
+
+  // Pass 1: Explicit multi-DOF hardware digital twin joint tags (`userData.fmuJoint`)
+  root.traverse((obj) => {
+    if (obj === root || seen.has(obj)) return;
+    const explicitMeta = obj.userData?.fmuJoint as FmuExplicitJointMeta | undefined;
+    if (!explicitMeta) return;
+    seen.add(obj);
+    bindings.push({
+      obj,
+      basePos: obj.position.clone(),
+      baseRot: obj.rotation.clone(),
+      dofIndex: Math.max(0, Math.floor(explicitMeta.dofIndex)),
+      axis: explicitMeta.axis,
+      mode: explicitMeta.mode,
+      scale: typeof explicitMeta.scale === 'number' ? explicitMeta.scale : 1.0,
+      offset: typeof explicitMeta.offset === 'number' ? explicitMeta.offset : 0.0,
+      minDelta: typeof explicitMeta.minDelta === 'number' ? explicitMeta.minDelta : -Math.PI,
+      maxDelta: typeof explicitMeta.maxDelta === 'number' ? explicitMeta.maxDelta : Math.PI,
+      explicit: true,
+    });
+  });
+
+  if (bindings.length > 0) {
+    return bindings;
+  }
+
+  // Pass 2: Named articulated nodes in external GLB scenes
+  root.traverse((obj) => {
+    if (obj === root || seen.has(obj)) return;
+    if (
+      obj.name === 'VRM_Anchors' ||
+      obj.name === 'Part_Sockets' ||
+      obj.name.startsWith('VRM_ANCHOR_') ||
+      obj.name.startsWith('PART_SOCKET_') ||
+      obj.userData.vrmAnchorContainer ||
+      obj.userData.partSocketContainer ||
+      obj.userData.isDialProxy ||
+      obj.userData.isHitProxy
+    ) {
+      return;
+    }
+    if (obj.name && FMU_JOINT_NAME_RE.test(obj.name)) {
+      seen.add(obj);
+      const lower = obj.name.toLowerCase();
+      const isRevolute = FMU_EXPLICIT_REVOLUTE_RE.test(lower);
+      const isLinear =
+        !isRevolute && (FMU_LINEAR_NAME_RE.test(lower) || lower.includes('hgr20') || lower.endsWith('_m'));
+      const axis: 'x' | 'y' | 'z' =
+        lower.includes('yaw') || lower.includes('turret')
+          ? 'y'
+          : lower.includes('pitch') || lower.includes('elbow')
+            ? 'x'
+            : lower.includes('roll')
+              ? 'z'
+              : axesCycle[bindings.length % axesCycle.length];
+      bindings.push({
+        obj,
+        basePos: obj.position.clone(),
+        baseRot: obj.rotation.clone(),
+        dofIndex: bindings.length,
+        axis,
+        mode: isLinear ? 'linear_y' : 'rot',
+        scale: isLinear ? 0.45 : 0.6,
+        offset: 0,
+        minDelta: isLinear ? -0.35 : -Math.PI,
+        maxDelta: isLinear ? 0.68 : Math.PI,
+        explicit: false,
+      });
+    }
+  });
+
+  // Pass 3: Fallback top-level child groups/meshes for untagged multi-part GLBs
+  if (bindings.length === 0) {
+    const firstLevel =
+      root.children.length === 1 && root.children[0].children.length > 0
+        ? root.children[0].children
+        : root.children;
+    for (const child of firstLevel) {
+      if (
+        child.name === 'VRM_Anchors' ||
+        child.name === 'Part_Sockets' ||
+        child.userData.vrmAnchorContainer ||
+        child.userData.partSocketContainer
+      ) {
+        continue;
+      }
+      if (bindings.length >= 8) break;
+      bindings.push({
+        obj: child,
+        basePos: child.position.clone(),
+        baseRot: child.rotation.clone(),
+        dofIndex: bindings.length,
+        axis: axesCycle[bindings.length % axesCycle.length],
+        mode: 'rot',
+        scale: 0.55,
+        offset: 0,
+        minDelta: -Math.PI,
+        maxDelta: Math.PI,
+        explicit: false,
+      });
+    }
+  }
+
+  return bindings;
 }
 
 function buildPlacementRingHelper(): THREE.Group {
@@ -813,6 +1011,19 @@ export function ViewportCanvas({
     placedBubbleAssetsGroup.name = 'PlacedSpatialBubbleAssets';
     placedBubbleAssetsGroup.visible = false;
 
+    // External `.fmu` Co-Sim mounted GLB state (isolated cleanly from assetRoot)
+    let fmuExternalGroup: THREE.Group | null = null;
+    let fmuExternalActive = false;
+    let fmuHasExplicitDofRig = false;
+    let fmuExternalLoadGen = 0;
+    let fmuJointBindings: FmuJointBinding[] = [];
+    const fmuMountedBounds = { w: 0.6, h: 1.2, d: 0.6 };
+    const fmuCoSimRingGroup = buildFmuKintsugiTurntableStage();
+    const fmuExternalBoundsBox = new THREE.Box3();
+    const fmuExternalSizeScratch = new THREE.Vector3();
+    const fmuRingOuter = fmuCoSimRingGroup.getObjectByName('FmuRingOuterCyan') as THREE.Mesh | undefined;
+    const fmuRingInner = fmuCoSimRingGroup.getObjectByName('FmuRingInnerGold') as THREE.Mesh | undefined;
+
     const spatialGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const spatialTablePlane = new THREE.Plane(
       new THREE.Vector3(0, 1, 0),
@@ -1137,6 +1348,7 @@ export function ViewportCanvas({
       studioRig.contextRoot.add(placementRingGroup);
       studioRig.contextRoot.add(spatialBubbleStageGroup);
       studioRig.contextRoot.add(placedBubbleAssetsGroup);
+      studioRig.contextRoot.add(fmuCoSimRingGroup);
 
       aovManager = new AovOverrideManager();
       realityManager = new SpatialRealityPreviewManager(studioRig.contextRoot);
@@ -1517,6 +1729,10 @@ export function ViewportCanvas({
         if (frameKey !== lastCameraFrameKey && controls) {
           lastCameraFrameKey = frameKey;
           frameCameraToAudit(audit, nextRecipe);
+        }
+
+        if (fmuExternalActive) {
+          assetRoot.visible = false;
         }
 
         callbacksRef.current.onAuditUpdate(
@@ -2887,6 +3103,71 @@ export function ViewportCanvas({
       domEl.addEventListener('wheel', onWheel, { passive: false });
       domEl.addEventListener('dblclick', onDblClick);
 
+      // Viewport-aware damped framing for mounted `.fmu` digital twins alongside the right Co-Sim Inspector drawer
+      const frameMountedFmuCamera = (w: number, h: number, d: number, immediate = false) => {
+        if (!controls) return;
+        const cw = Math.max(320, container.clientWidth || window.innerWidth || 1440);
+        const ch = Math.max(240, container.clientHeight || window.innerHeight || 900);
+        const drawerReservePx = cw >= 720 ? Math.min(484, cw * 0.44) : 0;
+        const availHorizFrac = Math.max(0.42, (cw - drawerReservePx) / cw);
+        const availVertFrac = Math.max(0.55, (ch - 118) / ch);
+
+        const halfFovRad = THREE.MathUtils.degToRad(camera.fov * 0.5);
+        const tanHalfY = Math.max(0.18, Math.tan(halfFovRad));
+        const tanHalfX = Math.max(0.22, camera.aspect * tanHalfY);
+
+        const turntableSpan = THREE.MathUtils.clamp(Math.max(w, d) * 0.76, 0.3, 6.0) * 2.02;
+        const halfHeightSpan = Math.max(0.22, h * 0.61);
+        const halfWidthSpan = Math.max(0.24, Math.max(turntableSpan * 0.5, Math.hypot(w, d) * 0.58));
+
+        const distForHeight = halfHeightSpan / (availVertFrac * tanHalfY * 0.85);
+        const distForWidth = halfWidthSpan / (availHorizFrac * tanHalfX * 0.85);
+        const diagRadius = Math.max(0.2, Math.hypot(w, h, d) * 0.5);
+        const dist = THREE.MathUtils.clamp(
+          Math.max(distForHeight, distForWidth, diagRadius * 2.85),
+          0.85,
+          Math.max(16.0, diagRadius * 4.5),
+        );
+
+        const targetNear = Math.max(w, h, d) > 12 ? 0.25 : 0.04;
+        const targetFar = Math.max(360, dist * 9.0);
+        if (camera.near !== targetNear || camera.far !== targetFar) {
+          camera.near = targetNear;
+          camera.far = targetFar;
+          camera.updateProjectionMatrix();
+        }
+
+        controls.minDistance = 0.22;
+        controls.maxDistance = Math.max(14.0, dist * 3.2);
+        controls.maxPolarAngle = Math.PI * 0.495;
+
+        // Unit viewing offset uEye = (0.54, 0.30, 0.786) (||uEye|| ~= 1.0) & exact orthogonal camera-right vector rCam
+        const uEyeX = 0.54;
+        const uEyeY = 0.3;
+        const uEyeZ = 0.786;
+        const rCamLen = Math.hypot(uEyeZ, uEyeX);
+        const rCamX = uEyeZ / rCamLen;
+        const rCamZ = -uEyeX / rCamLen;
+
+        // Shift camera & look-target along +rCam so origin (0, targetY, 0) centers inside [0, cw - drawerReservePx]
+        const targetY = Math.max(0.08, h * 0.47);
+        const rightShift = (drawerReservePx / cw) * dist * tanHalfX;
+        const shiftX = rightShift * rCamX;
+        const shiftZ = rightShift * rCamZ;
+
+        camGoalTarget.set(shiftX, targetY, shiftZ);
+        camGoalPos.set(dist * uEyeX + shiftX, targetY + dist * uEyeY, dist * uEyeZ + shiftZ);
+
+        if (isSoftwareGl || immediate) {
+          camera.position.copy(camGoalPos);
+          controls.target.copy(camGoalTarget);
+          controls.update();
+          camTransitionActive = false;
+        } else {
+          camTransitionActive = true;
+        }
+      };
+
       // Build initial asset & apply look-dev
       rebuildAsset(recipeRef.current);
       applyLookDev(lookDevRef.current);
@@ -2906,7 +3187,9 @@ export function ViewportCanvas({
           requestRender();
         },
         resetCamera: () => {
-          if (currentAudit) {
+          if (fmuExternalActive && fmuExternalGroup) {
+            frameMountedFmuCamera(fmuMountedBounds.w, fmuMountedBounds.h, fmuMountedBounds.d);
+          } else if (currentAudit) {
             frameCameraToAudit(currentAudit, recipeRef.current);
           } else {
             camGoalPos.set(1.82, 1.24, 2.28);
@@ -3015,6 +3298,284 @@ export function ViewportCanvas({
             pageCount: report.pageCount,
             byteLength: report.byteLength,
           };
+        },
+        captureCleanGlbBytes: async () => {
+          if (!aovManager) {
+            throw new Error('Asset viewport not ready for GLB serialization');
+          }
+          const prevAssetVisible = assetRoot.visible;
+          assetRoot.visible = true;
+          applyCutawayPlane(lookDevRef.current, true);
+          aovManager.restore(assetRoot);
+          realityManager?.restore(assetRoot);
+          try {
+            return await serializeCleanGlbBytes(
+              assetRoot,
+              recipeRef.current,
+              currentGroundedAnchors,
+              currentGroundedPartSockets,
+            );
+          } finally {
+            assetRoot.visible = prevAssetVisible;
+            applyLookDev(lookDevRef.current);
+          }
+        },
+        loadExternalGlbBytes: async (
+          glbBytes: Uint8Array,
+          label?: string,
+          fmuHint?: FmuMountVisualHint,
+        ) => {
+          if (!studioRig) {
+            throw new Error('Viewport studio rig is not initialized');
+          }
+
+          const loadGen = ++fmuExternalLoadGen;
+
+          // Dispose any previously mounted FMU external asset cleanly
+          if (fmuExternalGroup) {
+            physicsPivot.remove(fmuExternalGroup);
+            disposeObjectTree(fmuExternalGroup);
+            fmuExternalGroup = null;
+          }
+          fmuJointBindings = [];
+          fmuHasExplicitDofRig = false;
+
+          const wrapper = new THREE.Group();
+          wrapper.name = `FmuCoSimExternalRoot_${label ?? 'fmu'}`;
+          let usedProceduralFallback = false;
+
+          const hasGlbMagic =
+            glbBytes.byteLength >= 12 &&
+            glbBytes[0] === 0x67 &&
+            glbBytes[1] === 0x6c &&
+            glbBytes[2] === 0x54 &&
+            glbBytes[3] === 0x46;
+
+          if (hasGlbMagic) {
+            try {
+              const loader = new GLTFLoader();
+              const cleanCopy = new Uint8Array(glbBytes.byteLength);
+              cleanCopy.set(glbBytes);
+              const cleanBuffer: ArrayBuffer = cleanCopy.buffer;
+              const parsedGltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+                loader.parse(
+                  cleanBuffer,
+                  '',
+                  (gltf) => resolve({ scene: gltf.scene }),
+                  (err) => reject(err instanceof Error ? err : new Error(String(err))),
+                );
+              });
+              if (disposed || loadGen !== fmuExternalLoadGen) {
+                disposeObjectTree(parsedGltf.scene);
+                disposeObjectTree(wrapper);
+                return {
+                  meshCount: 0,
+                  jointCount: 0,
+                  usedProceduralFallback: false,
+                  boundsM: { w: 0, h: 0, d: 0 },
+                };
+              }
+              wrapper.add(parsedGltf.scene);
+            } catch {
+              if (disposed || loadGen !== fmuExternalLoadGen) {
+                disposeObjectTree(wrapper);
+                return {
+                  meshCount: 0,
+                  jointCount: 0,
+                  usedProceduralFallback: false,
+                  boundsM: { w: 0, h: 0, d: 0 },
+                };
+              }
+              usedProceduralFallback = true;
+              wrapper.add(buildFmuHardwareDigitalTwinFallback(label, fmuHint));
+            }
+          } else {
+            usedProceduralFallback = true;
+            wrapper.add(buildFmuHardwareDigitalTwinFallback(label, fmuHint));
+          }
+
+          if (disposed || loadGen !== fmuExternalLoadGen) {
+            disposeObjectTree(wrapper);
+            return {
+              meshCount: 0,
+              jointCount: 0,
+              usedProceduralFallback: false,
+              boundsM: { w: 0, h: 0, d: 0 },
+            };
+          }
+
+          let meshCount = 0;
+          wrapper.traverse((obj) => {
+            const m = obj as THREE.Mesh;
+            if (m.isMesh) {
+              meshCount += 1;
+              m.castShadow = true;
+              m.receiveShadow = true;
+            }
+          });
+          if (meshCount === 0) {
+            usedProceduralFallback = true;
+            disposeObjectTree(wrapper);
+            wrapper.clear();
+            wrapper.add(buildFmuHardwareDigitalTwinFallback(label, fmuHint));
+            wrapper.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) meshCount += 1;
+            });
+          }
+
+          groundAssetRootWithOffset(wrapper, 0);
+          wrapper.updateMatrixWorld(true);
+          fmuExternalBoundsBox.setFromObject(wrapper);
+          fmuExternalBoundsBox.getSize(fmuExternalSizeScratch);
+          const w = Math.max(0.05, fmuExternalSizeScratch.x);
+          const h = Math.max(0.05, fmuExternalSizeScratch.y);
+          const d = Math.max(0.05, fmuExternalSizeScratch.z);
+          const maxExt = Math.max(w, h, d);
+          fmuMountedBounds.w = w;
+          fmuMountedBounds.h = h;
+          fmuMountedBounds.d = d;
+
+          if (fmuExternalGroup) {
+            physicsPivot.remove(fmuExternalGroup);
+            disposeObjectTree(fmuExternalGroup);
+            fmuExternalGroup = null;
+          }
+          fmuJointBindings = discoverFmuJointBindings(wrapper);
+          fmuHasExplicitDofRig = fmuJointBindings.some((b) => b.explicit);
+          fmuExternalGroup = wrapper;
+          fmuExternalActive = true;
+
+          // Hide active studio asset cleanly while external FMU is mounted
+          playground.reset(physicsPivot);
+          assetRoot.visible = false;
+          selectedPartHelper.visible = false;
+          physicsPivot.add(wrapper);
+
+          // Fit studio rig & position reflective obsidian/gold Kintsugi turntable around the mounted FMU
+          studioRig.fitToAssetBounds(maxExt, scene);
+          const ringScale = THREE.MathUtils.clamp(Math.max(w, d) * 0.76, 0.3, 6.0);
+          fmuCoSimRingGroup.scale.set(ringScale, 1, ringScale);
+          fmuCoSimRingGroup.position.set(0, 0, 0);
+          fmuCoSimRingGroup.visible = true;
+
+          const footScale = Math.max(0.75, Math.max(w, d) * 0.68);
+          currentContactFootScale = footScale;
+          studioRig.contactShadowMesh.scale.set(footScale, 1, footScale);
+
+          // Smoothly frame camera inside the open viewport left of the Co-Sim Inspector drawer
+          frameMountedFmuCamera(w, h, d);
+
+          requestRender(true);
+          return {
+            meshCount,
+            jointCount: fmuJointBindings.length,
+            usedProceduralFallback,
+            boundsM: {
+              w: Number(w.toFixed(4)),
+              h: Number(h.toFixed(4)),
+              d: Number(d.toFixed(4)),
+            },
+          };
+        },
+        unloadExternalGlb: () => {
+          fmuExternalLoadGen += 1;
+          if (!fmuExternalActive && !fmuExternalGroup) return;
+          if (fmuExternalGroup) {
+            physicsPivot.remove(fmuExternalGroup);
+            disposeObjectTree(fmuExternalGroup);
+            fmuExternalGroup = null;
+          }
+          fmuExternalActive = false;
+          fmuHasExplicitDofRig = false;
+          fmuJointBindings = [];
+          fmuCoSimRingGroup.visible = false;
+          playground.reset(physicsPivot);
+          assetRoot.visible = spatialPhase !== 'placed';
+          if (studioRig) {
+            studioRig.fitToAssetBounds(currentMaxExtent, scene);
+            if (currentAudit) {
+              const footScale = Math.max(
+                0.75,
+                Math.max(currentAudit.boundsM.w, currentAudit.boundsM.d) * 0.62,
+              );
+              currentContactFootScale = footScale;
+              studioRig.contactShadowMesh.scale.set(footScale, 1, footScale);
+              frameCameraToAudit(currentAudit, recipeRef.current);
+            }
+          }
+          applyLookDev(lookDevRef.current);
+          requestRender(true);
+        },
+        applyFmuLivePose: (qPos: ArrayLike<number>, qVel: ArrayLike<number>, impulse = 0) => {
+          if (!fmuExternalActive || !fmuExternalGroup) return;
+          const dofCount = qPos.length;
+          if (dofCount === 0) return;
+
+          const q0 = Number.isFinite(qPos[0]) ? qPos[0] : 0;
+          const v0 = Number.isFinite(qVel[0]) ? qVel[0] : 0;
+
+          if (fmuJointBindings.length > 0 && (fmuHasExplicitDofRig || dofCount > 1 || fmuJointBindings.length >= 2)) {
+            for (let i = 0; i < fmuJointBindings.length; i += 1) {
+              const b = fmuJointBindings[i];
+              const mappedIdx = b.dofIndex < dofCount ? b.dofIndex : i % dofCount;
+              const rawQ = Number.isFinite(qPos[mappedIdx]) ? qPos[mappedIdx] : 0;
+              const delta = THREE.MathUtils.clamp(
+                (rawQ - b.offset) * b.scale,
+                b.minDelta,
+                b.maxDelta,
+              );
+              if (b.mode === 'linear_y') {
+                b.obj.position.set(b.basePos.x, b.basePos.y + delta, b.basePos.z);
+              } else if (b.mode === 'linear_x') {
+                b.obj.position.set(b.basePos.x + delta, b.basePos.y, b.basePos.z);
+              } else if (b.axis === 'x') {
+                b.obj.rotation.set(b.baseRot.x + delta, b.baseRot.y, b.baseRot.z);
+              } else if (b.axis === 'y') {
+                b.obj.rotation.set(b.baseRot.x, b.baseRot.y + delta, b.baseRot.z);
+              } else {
+                b.obj.rotation.set(b.baseRot.x, b.baseRot.y, b.baseRot.z + delta);
+              }
+            }
+          }
+
+          let maxSpeedAbs = Math.abs(v0);
+          for (let i = 1; i < dofCount; i += 1) {
+            const vi = qVel[i];
+            if (Number.isFinite(vi)) {
+              const av = Math.abs(vi);
+              if (av > maxSpeedAbs) maxSpeedAbs = av;
+            }
+          }
+
+          if (fmuHasExplicitDofRig) {
+            // Keep pedestal-grounded multi-DOF digital twins flush on the turntable (zero floor tilt)
+            fmuExternalGroup.rotation.set(0, 0, 0);
+            fmuExternalGroup.position.y = 0;
+            fmuCoSimRingGroup.rotation.y = THREE.MathUtils.clamp(q0 * 0.28, -Math.PI, Math.PI);
+          } else {
+            // Smooth macro body response so monolithic 1-mesh forged GLBs visibly track fmi3DoStep
+            const rootYaw = THREE.MathUtils.clamp(q0 * 0.45, -Math.PI, Math.PI);
+            const rootPitch = THREE.MathUtils.clamp(v0 * 0.035, -0.22, 0.22);
+            const rootRoll =
+              dofCount > 1 && Number.isFinite(qPos[1])
+                ? THREE.MathUtils.clamp(qPos[1] * 0.14, -0.24, 0.24)
+                : THREE.MathUtils.clamp(Math.sin(q0) * 0.06, -0.14, 0.14);
+            fmuExternalGroup.rotation.set(rootPitch, rootYaw, rootRoll);
+            fmuExternalGroup.position.y = Math.max(0, Math.abs(Math.sin(q0 * 0.5)) * 0.025);
+            fmuCoSimRingGroup.rotation.y = rootYaw * 0.65;
+          }
+
+          if (fmuRingOuter) {
+            const mat = fmuRingOuter.material as THREE.MeshBasicMaterial;
+            const speedNorm = Math.min(1, maxSpeedAbs / 8);
+            mat.opacity = 0.48 + speedNorm * 0.48;
+          }
+          if (fmuRingInner) {
+            const mat = fmuRingInner.material as THREE.MeshBasicMaterial;
+            mat.opacity = impulse > 0.05 ? 1.0 : 0.66;
+          }
+
+          requestRender(false);
         },
         dispatchInteractiveAction: (action: string, payload?: string) => {
           const bridge = currentAsset?.interactiveBridge;
@@ -3126,6 +3687,9 @@ export function ViewportCanvas({
         camera.fov = aspect < 0.85 ? 54 : 40;
         camera.updateProjectionMatrix();
         renderer.setSize(cw, ch);
+        if (fmuExternalActive && fmuExternalGroup) {
+          frameMountedFmuCamera(fmuMountedBounds.w, fmuMountedBounds.h, fmuMountedBounds.d);
+        }
         requestRender();
       };
       window.addEventListener('resize', onResize);
@@ -3190,6 +3754,7 @@ export function ViewportCanvas({
 
     return () => {
       disposed = true;
+      fmuExternalLoadGen += 1;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(pollTimerId);
       window.clearTimeout(cooldownTimerId);
@@ -3218,6 +3783,11 @@ export function ViewportCanvas({
       disposeObjectTree(placementRingGroup);
       disposeObjectTree(spatialBubbleStageGroup);
       disposeObjectTree(placedBubbleAssetsGroup);
+      if (fmuExternalGroup) {
+        disposeObjectTree(fmuExternalGroup);
+        fmuExternalGroup = null;
+      }
+      disposeObjectTree(fmuCoSimRingGroup);
       selectedPartHelper.dispose();
     };
   }, []);

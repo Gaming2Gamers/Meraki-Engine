@@ -74,3 +74,9 @@ export {
   type TrainedFmuPresetMeta,
 } from './trainedPresets';
 export { verifyFmuRoundtrip } from './verifyFmuRoundtrip';
+export {
+  packageGlbAndRecipeAsFmu,
+  exportAssetAsFmu,
+  type ExportFmuOptions,
+  type ExportFmuSummary,
+} from './fmuExporter';
