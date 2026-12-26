@@ -13,6 +13,10 @@ import {
   SyncTargetUrls,
 } from './components/CoDesignerBar';
 import { ControlDock } from './components/ControlDock';
+import {
+  FmuCoSimInspectorDrawer,
+  IncomingFmuPayload,
+} from './components/FmuCoSimInspectorDrawer';
 import { InteractiveAssetHud } from './components/InteractiveAssetHud';
 import { IsoCalibrationPanel } from './components/IsoCalibrationPanel';
 import {
@@ -68,6 +72,12 @@ import {
   togglePinnedAssetId,
 } from './config/libraryPrefs';
 import { InteractivePartMetadata } from './export/elysiumSchema';
+import { packageGlbAndRecipeAsFmu } from './export/exporter';
+import {
+  createSyntheticFrictionResidualSafetensors,
+  derivePhysicsParamsFromRecipe,
+  type FmuPhysicsPresetId,
+} from './fmu';
 import { AssetInteractiveOverlayState } from './families/types';
 import { CUSTOM_PARAMETRIC_ASSETS, getCustomParametricAsset, getDefaultCustomAssetRecipe } from './customAssets';
 import { B747_CAMERA_VIEWS } from './customAssets/aircraft/b747Math';
@@ -244,6 +254,18 @@ export default function App() {
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [libraryPrefs, setLibraryPrefs] = useState<LibraryPrefsState>(() => loadLibraryPrefs());
   const [portDrawerOpen, setPortDrawerOpen] = useState(false);
+  const [fmuInspectorOpen, setFmuInspectorOpen] = useState(false);
+  const [isExportingFmu, setIsExportingFmu] = useState(false);
+  const [incomingFmuPayload, setIncomingFmuPayload] = useState<IncomingFmuPayload | null>(null);
+  const [lastExportedFmu, setLastExportedFmu] = useState<{
+    bytes: Uint8Array;
+    filename: string;
+    packagingMs: number;
+    dof: number;
+  } | null>(null);
+  const [windowFmuDragOver, setWindowFmuDragOver] = useState(false);
+  const fmuSeqRef = useRef<number>(1);
+  const fmuBannerTimerRef = useRef<number>(0);
   const activeProfession = getProfessionProfile(professionId);
   const [pokeMode, setPokeMode] = useState(true);
   const [muted, setMuted] = useState(false);
@@ -372,6 +394,7 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPortDrawerOpen(false);
+        setFmuInspectorOpen(false);
         setQuickJumpOpen(false);
         setLibraryDrawerOpen(false);
         setInspectedPart(null);
@@ -528,6 +551,7 @@ export default function App() {
       if (growTimelapseTimerRef.current !== null) {
         window.clearInterval(growTimelapseTimerRef.current);
       }
+      window.clearTimeout(fmuBannerTimerRef.current);
     };
   }, []);
 
@@ -1513,6 +1537,121 @@ export default function App() {
     }
   }, [showToast]);
 
+  const handleBuildCurrentAssetFmu = useCallback(
+    async (options: {
+      preset?: FmuPhysicsPresetId;
+      useSyntheticResidual?: boolean;
+      download?: boolean;
+    }) => {
+      if (!viewportApiRef.current) {
+        throw new Error('3D Studio Viewport not ready for FMU export');
+      }
+      const glbBytes = await viewportApiRef.current.captureCleanGlbBytes();
+      const derived = derivePhysicsParamsFromRecipe(recipe, options.preset);
+      const neuralResidualBytes = options.useSyntheticResidual
+        ? createSyntheticFrictionResidualSafetensors(derived.dof, 1.15, 0.55)
+        : undefined;
+      const summary = packageGlbAndRecipeAsFmu(glbBytes, recipe, {
+        preset: options.preset,
+        neuralResidualBytes,
+        download: options.download ?? false,
+      });
+      return {
+        bytes: summary.result.fmuBytes,
+        filename: summary.result.filename,
+        packagingMs: summary.result.packagingMs,
+        dof: summary.dof,
+      };
+    },
+    [recipe],
+  );
+
+  const handleExportFmu = useCallback(async () => {
+    if (isExportingFmu) return;
+    setIsExportingFmu(true);
+    try {
+      const built = await handleBuildCurrentAssetFmu({ download: true });
+      setLastExportedFmu(built);
+      window.clearTimeout(fmuBannerTimerRef.current);
+      fmuBannerTimerRef.current = window.setTimeout(() => setLastExportedFmu(null), 10_000);
+      showToast(
+        `Exported ${built.filename} (${(built.bytes.byteLength / 1024).toFixed(1)} KB · ${built.dof}-DOF · ${built.packagingMs.toFixed(1)} ms)`,
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'FMU export failed');
+    } finally {
+      setIsExportingFmu(false);
+    }
+  }, [handleBuildCurrentAssetFmu, isExportingFmu, showToast]);
+
+  const handleOpenFmuInspector = useCallback(() => {
+    setPortDrawerOpen(false);
+    setQuickJumpOpen(false);
+    setFmuInspectorOpen((v) => !v);
+  }, []);
+
+  const handleInspectLastExportedFmu = useCallback(() => {
+    if (!lastExportedFmu) return;
+    setPortDrawerOpen(false);
+    setQuickJumpOpen(false);
+    fmuSeqRef.current += 1;
+    setIncomingFmuPayload({
+      bytes: lastExportedFmu.bytes,
+      filename: lastExportedFmu.filename,
+      seq: fmuSeqRef.current,
+    });
+    setFmuInspectorOpen(true);
+    setLastExportedFmu(null);
+  }, [lastExportedFmu]);
+
+  const handleWindowDragOver = useCallback((e: React.DragEvent<HTMLElement>) => {
+    const items = e.dataTransfer?.items;
+    const files = e.dataTransfer?.files;
+    let mayBeFile = false;
+    if (files && files.length > 0) {
+      mayBeFile = Array.from(files).some((f) => f.name.toLowerCase().endsWith('.fmu'));
+    } else if (items && items.length > 0) {
+      mayBeFile = Array.from(items).some((it) => it.kind === 'file');
+    }
+    if (mayBeFile) {
+      e.preventDefault();
+      if (!fmuInspectorOpen) {
+        setWindowFmuDragOver(true);
+      }
+    }
+  }, [fmuInspectorOpen]);
+
+  const handleWindowDragLeave = useCallback((e: React.DragEvent<HTMLElement>) => {
+    if (e.currentTarget === e.target) {
+      setWindowFmuDragOver(false);
+    }
+  }, []);
+
+  const handleWindowDrop = useCallback(
+    async (e: React.DragEvent<HTMLElement>) => {
+      setWindowFmuDragOver(false);
+      const file = e.dataTransfer?.files?.[0];
+      if (!file || !file.name.toLowerCase().endsWith('.fmu')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        const buf = await file.arrayBuffer();
+        fmuSeqRef.current += 1;
+        setPortDrawerOpen(false);
+        setQuickJumpOpen(false);
+        setIncomingFmuPayload({
+          bytes: new Uint8Array(buf),
+          filename: file.name,
+          seq: fmuSeqRef.current,
+        });
+        setFmuInspectorOpen(true);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not read dropped .fmu archive');
+      }
+    },
+    [showToast],
+  );
+
   const handleSaveSyncGameUrls = useCallback(
     (nextUrls: SyncTargetUrls) => {
       setSyncGameUrls(nextUrls);
@@ -1980,6 +2119,9 @@ export default function App() {
 
   return (
     <main
+      onDragOver={handleWindowDragOver}
+      onDragLeave={handleWindowDragLeave}
+      onDrop={(e) => void handleWindowDrop(e)}
       className={`relative w-screen h-screen overflow-hidden transition-colors duration-200 ${mainBgClass}`}
       data-family={recipe.family}
       data-profession={professionId}
@@ -2198,7 +2340,7 @@ export default function App() {
 
       {/* Live Interactive Asset HUD (Emergency Trainers / Photo Frame / Keypad Lock / Harvest / Vehicle Controls) */}
       <InteractiveAssetHud
-        state={interactiveState}
+        state={fmuInspectorOpen ? null : interactiveState}
         onDispatch={handleInteractiveDispatch}
         onUploadFramePhoto={handleUploadFramePhoto}
         isGrowTimelapseRunning={isGrowTimelapseRunning}
@@ -2249,6 +2391,10 @@ export default function App() {
         onExportElysium={handleExportElysium}
         onExportGlb={handleExportGlb}
         onExportAtlas={handleExportAtlas}
+        onExportFmu={() => void handleExportFmu()}
+        onOpenFmuInspector={handleOpenFmuInspector}
+        fmuInspectorOpen={fmuInspectorOpen}
+        isExportingFmu={isExportingFmu}
       />
 
       {/* Keep-Open Live Left Side Shelf Library (non-dimming so 3D viewport stays interactive!) */}
@@ -2330,8 +2476,81 @@ export default function App() {
             onLoadFromKit={handleLoadFromKit}
             onDeleteFromKit={handleDeleteFromKit}
             onToast={showToast}
+            onExportFmu={() => void handleExportFmu()}
+            onOpenFmuInspector={handleOpenFmuInspector}
+            isExportingFmu={isExportingFmu}
           />
         </Suspense>
+      )}
+
+      {/* Gemmai ∞ FMI 3.0 + FMI-LS-WASM Live Co-Sim Inspector Drawer */}
+      <FmuCoSimInspectorDrawer
+        open={fmuInspectorOpen}
+        recipe={recipe}
+        muted={muted}
+        incomingPayload={incomingFmuPayload}
+        onClose={() => setFmuInspectorOpen(false)}
+        onBuildCurrentAssetFmu={handleBuildCurrentAssetFmu}
+        onMountExternalGlb={async (glbBytes, label, fmuHint) => {
+          if (!viewportApiRef.current) {
+            throw new Error('3D Studio Viewport not initialized');
+          }
+          return viewportApiRef.current.loadExternalGlbBytes(glbBytes, label, fmuHint);
+        }}
+        onUnloadExternalGlb={() => {
+          viewportApiRef.current?.unloadExternalGlb();
+        }}
+        onApplyLivePose={(qPos, qVel, impulse) => {
+          viewportApiRef.current?.applyFmuLivePose(qPos, qVel, impulse);
+        }}
+        onToggleMute={handleToggleMute}
+        onToast={showToast}
+      />
+
+      {/* Window-Level .FMU Drop Overlay */}
+      {windowFmuDragOver && !fmuInspectorOpen && (
+        <div
+          data-testid="fmu-window-drop-overlay"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#0b0d19]/82"
+        >
+          <div className="rounded-xl bg-[#0b0d19] border-2 border-dashed border-[#0095ff] px-8 py-6 text-center shadow-[0_0_40px_rgba(0,149,255,0.28)]">
+            <div className="text-sm font-bold text-[#f7f2df]">
+              Drop <span className="text-[#d4af37]">.FMU</span> Archive for Gemmai ∞ Live Co-Sim
+            </div>
+            <div className="text-xs text-[#72c8ff] mt-1 font-mono-tabular">
+              Unpacks FMI 3.0 + FMI-LS-WASM + GLB at 144 Hz in memory
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1-Click "Inspect in Live Co-Sim" Action Banner After .FMU Export */}
+      {lastExportedFmu && !fmuInspectorOpen && (
+        <div
+          role="status"
+          data-testid="fmu-export-inspect-banner"
+          className="fixed top-[104px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-[#0b0d19] border border-[#d4af37]/70 text-[#f5ecd0] text-xs px-3.5 py-2 rounded-lg shadow-[0_10px_34px_rgba(0,0,0,0.65),0_0_18px_rgba(0,149,255,0.2)]"
+        >
+          <span className="font-mono-tabular text-[11px] text-[#72c8ff]">
+            {lastExportedFmu.filename} ({lastExportedFmu.packagingMs.toFixed(1)} ms)
+          </span>
+          <button
+            type="button"
+            data-testid="fmu-inspect-exported-btn"
+            onClick={handleInspectLastExportedFmu}
+            className="px-2.5 py-1 text-[11px] font-semibold rounded bg-[#0095ff] text-[#0b0d19] hover:bg-[#33abff] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            Inspect in Live Co-Sim
+          </button>
+          <button
+            type="button"
+            onClick={() => setLastExportedFmu(null)}
+            aria-label="Dismiss FMU inspect prompt"
+            className="text-[#8a9ab8] hover:text-white text-xs px-1 cursor-pointer"
+          >
+            ×
+          </button>
+        </div>
       )}
 
       {/* Quiet Transient Feedback Toast (Bottom-Top edge, never blocks subject) */}
@@ -2425,6 +2644,10 @@ export default function App() {
           onOpenAssemblyBay={handleOpenAssemblyBay}
           onCopyRobotSpec={handleCopyRobotSpec}
           onDownloadRobotSpec={handleDownloadRobotSpec}
+          onExportFmu={() => void handleExportFmu()}
+          onOpenFmuInspector={handleOpenFmuInspector}
+          fmuInspectorOpen={fmuInspectorOpen}
+          isExportingFmu={isExportingFmu}
           onSelectFamily={handleSelectFamily}
           onSelectCustomAsset={handleSelectCustomAsset}
           onOpenLibrary={() => {

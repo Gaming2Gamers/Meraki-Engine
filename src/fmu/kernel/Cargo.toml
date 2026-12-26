@@ -1,0 +1,16 @@
+[package]
+name = "meraki_neural_cosim"
+version = "1.0.0"
+edition = "2021"
+description = "Meraki Genesis Forge ∞ / Gemmai Co-Sim FMI 3.0 + FMI-LS-WASM NeuralFMU Kernel"
+
+[lib]
+name = "meraki_neural_cosim"
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

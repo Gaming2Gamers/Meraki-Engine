@@ -29,13 +29,13 @@ export const STUDIO_LIGHTING_PRESETS: readonly StudioLightingPresetSpec[] = [
   {
     id: 'cinematic_3point',
     label: '3-Point Cinematic',
-    description: 'Warm 45° key light, cool slate fill & crisp edge rim',
-    key: { position: [3.4, 5.2, 3.8], color: 0xfff1df, intensity: 2.75 },
-    fill: { position: [-4.2, 2.8, 2.2], color: 0xbcd8ff, intensity: 0.92 },
-    rim: { position: [-1.3, 3.6, -4.4], color: 0xffe6c7, intensity: 1.65 },
-    hemi: { skyColor: 0xd8e8ff, groundColor: 0x242830, intensity: 0.6 },
+    description: 'Warm 45° key light, sculpted cyan-slate fill & crisp Kintsugi edge rim',
+    key: { position: [3.5, 5.3, 3.9], color: 0xfff3e2, intensity: 2.88 },
+    fill: { position: [-4.3, 3.0, 2.5], color: 0xb4dcff, intensity: 1.14 },
+    rim: { position: [-1.6, 4.1, -4.6], color: 0xffe8c2, intensity: 2.22 },
+    hemi: { skyColor: 0xd8ebff, groundColor: 0x202636, intensity: 0.68 },
     environmentStyle: 'softbox',
-    environmentIntensity: 1.0,
+    environmentIntensity: 1.08,
     contactShadowMultiplier: 1.0,
   },
   {
@@ -67,11 +67,11 @@ export const STUDIO_LIGHTING_PRESETS: readonly StudioLightingPresetSpec[] = [
     label: 'Warm Golden Key',
     description: 'Low golden-hour directional key paired with cool twilight fill',
     key: { position: [5.2, 2.5, 3.0], color: 0xffb969, intensity: 3.25 },
-    fill: { position: [-4.2, 3.5, 1.8], color: 0x7aa6eb, intensity: 0.78 },
-    rim: { position: [-2.5, 2.9, -4.2], color: 0xffcf94, intensity: 2.15 },
-    hemi: { skyColor: 0xffdcb5, groundColor: 0x1e2636, intensity: 0.52 },
+    fill: { position: [-4.2, 3.5, 1.8], color: 0x7aa6eb, intensity: 0.86 },
+    rim: { position: [-2.5, 2.9, -4.2], color: 0xffcf94, intensity: 2.28 },
+    hemi: { skyColor: 0xffdcb5, groundColor: 0x1e2636, intensity: 0.56 },
     environmentStyle: 'softbox',
-    environmentIntensity: 0.94,
+    environmentIntensity: 1.0,
     contactShadowMultiplier: 1.08,
   },
 ] as const;
@@ -95,6 +95,7 @@ export interface StudioRig {
   setStudioBackdropVisible: (visible: boolean, scene: THREE.Scene, preset: CycloramaPresetId) => void;
   applyColorGrade: (grade: ColorGradeId, renderer: THREE.WebGLRenderer | unknown, canvas: HTMLCanvasElement) => void;
   fitToAssetBounds: (maxExtent: number, scene: THREE.Scene) => void;
+  rebuildEnvironment: (pmrem: PmremGeneratorLike, scene: THREE.Scene) => void;
   dispose: () => void;
 }
 
@@ -130,15 +131,17 @@ function buildStudioSoftboxEnvScene(): THREE.Scene {
   };
 
   // Overhead hero softbox strip (warm studio daylight)
-  addSoftbox(8.5, 2.4, [0, 4.7, 0.5], [0, 0, 0], 0xfff8ee, 4.2);
+  addSoftbox(8.8, 2.6, [0, 4.7, 0.5], [0, 0, 0], 0xfff8ee, 4.4);
   // Key right vertical strip softbox (crisp specular bevel ribbon)
-  addSoftbox(2.2, 6.2, [6.2, 2.2, 4.0], [0, 0.6, 0], 0xffeedb, 5.2);
-  // Cool left fill softbox strip (color temperature contrast)
-  addSoftbox(2.4, 5.6, [-6.4, 2.0, 3.2], [0, 0.6, 0], 0xc8e4ff, 3.6);
-  // High-contrast rear rim strip (silhouettes chrome & glass edges)
-  addSoftbox(9.5, 1.3, [0, 3.4, -6.5], [0, 0.4, 0], 0xffffff, 5.8);
-  // Subtle amber floor bounce strip
-  addSoftbox(6.0, 6.0, [0, -4.6, 0], [0, 0, 0], 0x262933, 0.9);
+  addSoftbox(2.3, 6.4, [6.2, 2.2, 4.0], [0, 0.6, 0], 0xffeedb, 5.4);
+  // Cool electric-cyan left fill softbox strip (lifts deep obsidian contours cleanly)
+  addSoftbox(2.6, 5.8, [-6.4, 2.1, 3.2], [0, 0.6, 0], 0xbfe4ff, 3.95);
+  // Subtle 24k Gold Kintsugi low-grazing accent kicker (enriches metallic collars & turntable bevels)
+  addSoftbox(3.8, 1.1, [4.6, 0.9, -4.8], [0, 0.5, 0], 0xd4af37, 2.45);
+  // High-contrast rear rim strip (silhouettes obsidian, chrome & glass edges)
+  addSoftbox(9.8, 1.4, [0, 3.5, -6.5], [0, 0.4, 0], 0xffffff, 6.1);
+  // Subtle obsidian/gold turntable floor bounce strip
+  addSoftbox(6.4, 6.4, [0, -4.6, 0], [0, 0, 0], 0x2c3040, 1.08);
 
   return envScene;
 }
@@ -261,23 +264,30 @@ export function createStudioRig(
   scene.add(contextRoot);
 
   // High-Contrast Studio Softbox + Soft Overcast Dome PMREM Environments
-  const softboxEnvScene = buildStudioSoftboxEnvScene();
-  const softboxEnvRt = pmrem.fromScene(softboxEnvScene, 0.02);
-  const softboxEnvTexture = softboxEnvRt.texture;
-  disposeTempScene(softboxEnvScene);
+  const buildEnvRenderTargets = (gen: PmremGeneratorLike) => {
+    const softboxEnvScene = buildStudioSoftboxEnvScene();
+    const softRt = gen.fromScene(softboxEnvScene, 0.02);
+    disposeTempScene(softboxEnvScene);
 
-  const overcastEnvScene = buildOvercastDomeEnvScene();
-  const overcastEnvRt = pmrem.fromScene(overcastEnvScene, 0.04);
-  const overcastEnvTexture = overcastEnvRt.texture;
-  disposeTempScene(overcastEnvScene);
+    const overcastEnvScene = buildOvercastDomeEnvScene();
+    const overRt = gen.fromScene(overcastEnvScene, 0.04);
+    disposeTempScene(overcastEnvScene);
+
+    return { softRt, overRt };
+  };
+
+  let { softRt: softboxEnvRt, overRt: overcastEnvRt } = buildEnvRenderTargets(pmrem);
+  let softboxEnvTexture = softboxEnvRt.texture;
+  let overcastEnvTexture = overcastEnvRt.texture;
 
   scene.environment = softboxEnvTexture;
 
   // 3-Point Warm/Cool Studio Rig (only 1 shadow caster for crisp performance)
-  const keyLight = new THREE.DirectionalLight(0xfff1df, 2.75);
-  keyLight.position.set(3.4, 5.2, 3.8);
+  const keyLight = new THREE.DirectionalLight(0xfff3e2, 2.88);
+  keyLight.position.set(3.5, 5.3, 3.9);
   keyLight.castShadow = !isSoftwareGl;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  const shadowMapRes = isSoftwareGl ? 1024 : 2048;
+  keyLight.shadow.mapSize.set(shadowMapRes, shadowMapRes);
   keyLight.shadow.camera.near = 0.5;
   keyLight.shadow.camera.far = 16;
   const d = 2.6;
@@ -285,27 +295,27 @@ export function createStudioRig(
   keyLight.shadow.camera.right = d;
   keyLight.shadow.camera.top = d;
   keyLight.shadow.camera.bottom = -d;
-  keyLight.shadow.bias = -0.0005;
-  keyLight.shadow.normalBias = 0.02;
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.018;
   contextRoot.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xbcd8ff, 0.92);
-  fillLight.position.set(-4.2, 2.8, 2.2);
+  const fillLight = new THREE.DirectionalLight(0xb4dcff, 1.14);
+  fillLight.position.set(-4.3, 3.0, 2.5);
   contextRoot.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0xffe6c7, 1.65);
-  rimLight.position.set(-1.3, 3.6, -4.4);
+  const rimLight = new THREE.DirectionalLight(0xffe8c2, 2.22);
+  rimLight.position.set(-1.6, 4.1, -4.6);
   contextRoot.add(rimLight);
 
-  const hemiLight = new THREE.HemisphereLight(0xd8e8ff, 0x242830, 0.6);
+  const hemiLight = new THREE.HemisphereLight(0xd8ebff, 0x202636, 0.68);
   contextRoot.add(hemiLight);
 
   // Seamless Infinite Cyclorama Backdrop
   const cycGeo = buildCycloramaGeometry();
   const cycMat = new THREE.MeshStandardMaterial({
-    color: 0x161920,
-    roughness: 0.92,
-    metalness: 0.02,
+    color: 0x111526,
+    roughness: 0.88,
+    metalness: 0.06,
   });
   const cycloramaMesh = new THREE.Mesh(cycGeo, cycMat);
   cycloramaMesh.name = 'StudioCyclorama';
@@ -424,12 +434,12 @@ export function createStudioRig(
       baseContactShadowOpacity = 0.46;
       (floorGrid.material as THREE.Material).opacity = 0.24;
     } else {
-      // dark_broadcast
-      targetScene.background = new THREE.Color(0x0f1218);
-      targetScene.fog = new THREE.Fog(0x0f1218, 9.5, 22);
-      mat.color.setHex(0x151922);
-      baseContactShadowOpacity = 0.62;
-      (floorGrid.material as THREE.Material).opacity = 0.42;
+      // dark_broadcast — deep obsidian Kintsugi studio stage (#0b0d19)
+      targetScene.background = new THREE.Color(0x0b0d19);
+      targetScene.fog = new THREE.Fog(0x0b0d19, 10.5, 24);
+      mat.color.setHex(0x111626);
+      baseContactShadowOpacity = 0.64;
+      (floorGrid.material as THREE.Material).opacity = 0.38;
     }
     syncLightingToStage(targetScene);
     syncFogForScale(targetScene);
@@ -491,6 +501,19 @@ export function createStudioRig(
     }
   };
 
+  const rebuildEnvironment = (nextPmrem: PmremGeneratorLike, targetScene: THREE.Scene) => {
+    const prevSoftRt = softboxEnvRt;
+    const prevOverRt = overcastEnvRt;
+    const rebuilt = buildEnvRenderTargets(nextPmrem);
+    softboxEnvRt = rebuilt.softRt;
+    overcastEnvRt = rebuilt.overRt;
+    softboxEnvTexture = softboxEnvRt.texture;
+    overcastEnvTexture = overcastEnvRt.texture;
+    syncLightingToStage(targetScene);
+    prevSoftRt.dispose();
+    prevOverRt.dispose();
+  };
+
   applyCyclorama('dark_broadcast', scene);
 
   return {
@@ -502,22 +525,31 @@ export function createStudioRig(
     cycloramaMesh,
     floorGrid,
     contactShadowMesh,
-    envTexture: softboxEnvTexture,
+    get envTexture() {
+      return softboxEnvTexture;
+    },
     applyCyclorama,
     applyLightingPreset,
     setStudioBackdropVisible,
     applyColorGrade,
     fitToAssetBounds,
+    rebuildEnvironment,
     dispose: () => {
       softboxEnvRt.dispose();
       overcastEnvRt.dispose();
+      keyLight.shadow.map?.dispose();
       cycGeo.dispose();
       cycMat.dispose();
       contactTex.dispose();
       contactGeo.dispose();
       contactMat.dispose();
       floorGrid.geometry.dispose();
-      (floorGrid.material as THREE.Material).dispose();
+      const gridMat = floorGrid.material;
+      if (Array.isArray(gridMat)) {
+        gridMat.forEach((m) => m.dispose());
+      } else {
+        gridMat.dispose();
+      }
     },
   };
 }
@@ -622,13 +654,17 @@ export class AovOverrideManager {
     });
   }
 
+  public clearCache(): void {
+    this.roughnessCache.forEach((m) => m.dispose());
+    this.roughnessCache.clear();
+  }
+
   public dispose(): void {
     this.normalMat.dispose();
     this.wireMat.dispose();
     this.depthMat.dispose();
     this.uvTex.dispose();
     this.uvMat.dispose();
-    this.roughnessCache.forEach((m) => m.dispose());
-    this.roughnessCache.clear();
+    this.clearCache();
   }
 }

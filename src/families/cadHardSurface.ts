@@ -213,6 +213,7 @@ export const generateCadHardSurface: FamilyGeneratorFn = (recipe, materials) => 
   disposables.push(capGeo);
   const capCount = 8;
   const capInst = new THREE.InstancedMesh(capGeo, materials.accent, capCount);
+  disposables.push(capInst);
   capInst.name = 'CAD_CapacitorBank';
   const dummy = new THREE.Object3D();
   for (let i = 0; i < capCount; i++) {
@@ -457,6 +458,7 @@ export const generateCadHardSurface: FamilyGeneratorFn = (recipe, materials) => 
     [0, -height * 0.38],
   ];
   const boltInst = new THREE.InstancedMesh(boltGeo, materials.accent, boltPositions.length);
+  disposables.push(boltInst);
   boltInst.name = 'CAD_HexFasteners';
   boltPositions.forEach(([bx, by], idx) => {
     dummy.position.set(bx, by, frontSurfaceZ + 0.005);

@@ -188,6 +188,7 @@ export const generateBiomeTerrain: FamilyGeneratorFn = (recipe, materials, isSof
   disposables.push(rockGeo, rockMat);
 
   const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+  disposables.push(rockInst);
   rockInst.name = 'Biome_BasaltBoulders';
   const dummy = new THREE.Object3D();
   const baseRockColor = new THREE.Color('#3c424b');
@@ -238,6 +239,7 @@ export const generateBiomeTerrain: FamilyGeneratorFn = (recipe, materials, isSof
   const halfCount = Math.ceil(foliageDensity / 2);
   const grassA = new THREE.InstancedMesh(bladeGeoA, foliageMat, halfCount);
   const grassB = new THREE.InstancedMesh(bladeGeoB, foliageMat, halfCount);
+  disposables.push(grassA, grassB);
   grassA.name = 'Biome_MossGrass_A';
   grassB.name = 'Biome_MossGrass_B';
 
@@ -296,6 +298,7 @@ export const generateBiomeTerrain: FamilyGeneratorFn = (recipe, materials, isSof
   const moteGeo = new THREE.SphereGeometry(0.014, 8, 6);
   disposables.push(moteGeo);
   const moteInst = new THREE.InstancedMesh(moteGeo, materials.emissive, moteCount);
+  disposables.push(moteInst);
   moteInst.name = 'Biome_ThermalUpdraftMotes';
   moteInst.userData.ignoreCollider = true;
   moteInst.frustumCulled = false;

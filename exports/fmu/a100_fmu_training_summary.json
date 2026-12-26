@@ -1,0 +1,110 @@
+{
+  "gpu": "Tesla T4",
+  "cuda_available": true,
+  "torch_version": "2.14.1+cu130",
+  "trainer": "Gemmai NeuralFMU Trainer v1.0",
+  "models": {
+    "gemmai_openarm_7dof": {
+      "fmu_filename": "gemmai_openarm_7dof_a100_trained.fmu",
+      "fmu_bytes": 71004,
+      "train_seconds": 41.498,
+      "peak_cuda_memory_mb": 20.814,
+      "pos_rmse_reduction_pct": 98.442,
+      "vel_rmse_reduction_pct": 98.014,
+      "metrics": {
+        "dof": 7,
+        "d_in": 21,
+        "d_out": 7,
+        "steps_total": 3000,
+        "train_samples": 2400,
+        "val_samples": 600,
+        "epochs": 600,
+        "best_epoch": 599,
+        "baseline_val_mse": 1033.5032958984375,
+        "train_mse": 7.9606428146362305,
+        "val_mse": 11.440169334411621,
+        "val_mse_reduction_pct": 98.89306890652279,
+        "rollout_pos_rmse_analytical": 0.38097117477397446,
+        "rollout_pos_rmse_hybrid": 0.005935283716487693,
+        "rollout_vel_rmse_analytical": 3.173875415437545,
+        "rollout_vel_rmse_hybrid": 0.06302963578746251,
+        "lipschitz_bound_target": 8.0,
+        "layer_spectral_limit": 1.8768729371933948,
+        "layer_spectral_norms": [
+          1.813190684245834,
+          1.8011129768725416,
+          1.7906139328206363
+        ],
+        "weight_spectral_product": 5.847717633010431,
+        "spectral_bound_achieved": 7.0757383359426225,
+        "physical_lipschitz_estimate": 1543.3023332261114
+      },
+      "repack": {
+        "model_identifier": "gemmai_openarm_7dof_a100_trained",
+        "old_version": "1.0.0",
+        "new_version": "1.0.1",
+        "entry_paths": [
+          "modelDescription.xml",
+          "extra/org.modelica.fmi-ls-wasm/manifest.xml",
+          "binaries/wasm32-wasip2/gemmai_openarm_7dof_a100_trained.wasm",
+          "resources/meraki_recipe.json",
+          "resources/gemmai_openarm_7dof_a100_trained.glb",
+          "resources/physics_params.json",
+          "resources/neural_residual.safetensors"
+        ],
+        "validation_valid": true
+      }
+    },
+    "gemmai_hgr20_spine_1220mm": {
+      "fmu_filename": "gemmai_hgr20_spine_1220mm_a100_trained.fmu",
+      "fmu_bytes": 63626,
+      "train_seconds": 29.712,
+      "peak_cuda_memory_mb": 20.184,
+      "pos_rmse_reduction_pct": 98.316,
+      "vel_rmse_reduction_pct": 97.746,
+      "metrics": {
+        "dof": 1,
+        "d_in": 3,
+        "d_out": 1,
+        "steps_total": 2000,
+        "train_samples": 1600,
+        "val_samples": 400,
+        "epochs": 600,
+        "best_epoch": 535,
+        "baseline_val_mse": 53.80812072753906,
+        "train_mse": 0.511644184589386,
+        "val_mse": 0.48869994282722473,
+        "val_mse_reduction_pct": 99.09177288442801,
+        "rollout_pos_rmse_analytical": 0.20627841081613996,
+        "rollout_pos_rmse_hybrid": 0.0034743214057241984,
+        "rollout_vel_rmse_analytical": 0.8608037806247071,
+        "rollout_vel_rmse_hybrid": 0.019402173447228263,
+        "lipschitz_bound_target": 8.0,
+        "layer_spectral_limit": 1.8768729371933948,
+        "layer_spectral_norms": [
+          1.876684395130994,
+          1.8489340005639625,
+          1.8083595664242527
+        ],
+        "weight_spectral_product": 6.27476462752737,
+        "spectral_bound_achieved": 7.592465199308118,
+        "physical_lipschitz_estimate": 523.5922553168867
+      },
+      "repack": {
+        "model_identifier": "gemmai_hgr20_spine_1220mm_a100_trained",
+        "old_version": "1.0.0",
+        "new_version": "1.0.1",
+        "entry_paths": [
+          "modelDescription.xml",
+          "extra/org.modelica.fmi-ls-wasm/manifest.xml",
+          "binaries/wasm32-wasip2/gemmai_hgr20_spine_1220mm_a100_trained.wasm",
+          "resources/meraki_recipe.json",
+          "resources/gemmai_hgr20_spine_1220mm_a100_trained.glb",
+          "resources/physics_params.json",
+          "resources/neural_residual.safetensors"
+        ],
+        "validation_valid": true
+      }
+    }
+  }
+}

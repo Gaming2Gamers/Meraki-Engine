@@ -260,6 +260,7 @@ export const generateCurvesStrands: FamilyGeneratorFn = (recipe, materials) => {
     const totalHalf = Math.ceil((canopyPoints.length * leavesPerCluster) / 2);
     const instA = new THREE.InstancedMesh(leafGeoA, leafMat, totalHalf);
     const instB = new THREE.InstancedMesh(leafGeoB, leafMat, totalHalf);
+    disposables.push(instA, instB);
     instA.name = 'Tree_FoliageCluster_A';
     instB.name = 'Tree_FoliageCluster_B';
 

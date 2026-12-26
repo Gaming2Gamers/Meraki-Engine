@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Briefcase,
   CheckCircle2,
   ChevronDown,
   Clock,
   Code2,
+  Cpu,
   Download,
   Grid2x2,
   Image as ImageIcon,
@@ -83,6 +85,10 @@ interface CoDesignerBarProps {
   onExportElysium: () => void;
   onExportGlb: () => void;
   onExportAtlas: () => void;
+  onExportFmu?: () => void;
+  onOpenFmuInspector?: () => void;
+  fmuInspectorOpen?: boolean;
+  isExportingFmu?: boolean;
 }
 
 interface CodesignNotice {
@@ -163,6 +169,10 @@ export function CoDesignerBar({
   onExportElysium,
   onExportGlb,
   onExportAtlas,
+  onExportFmu,
+  onOpenFmuInspector,
+  fmuInspectorOpen = false,
+  isExportingFmu = false,
 }: CoDesignerBarProps) {
   const [prompt, setPrompt] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -280,11 +290,11 @@ export function CoDesignerBar({
   const isSimple = uiMode === 'simple';
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-20 px-2.5 sm:px-4 pt-2.5 sm:pt-3 pointer-events-none">
-      <div className="max-w-[1380px] mx-auto flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3 lg:gap-4 bg-[#12151b] border border-[#262b36] rounded-lg px-3 sm:px-4 py-2 pointer-events-auto shadow-lg">
+    <header className="fixed top-0 left-0 right-0 z-20 px-2 pt-2 sm:pt-2.5 pointer-events-none">
+      <div className="max-w-[1424px] mx-auto flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 bg-[#12151b] border border-[#262b36] rounded-lg px-2.5 py-1.5 pointer-events-auto shadow-lg">
         {/* Zone 1: Brand Wordmark + Profession Workspace Switcher */}
-        <div className="flex items-center gap-2.5 shrink-0 relative">
-          <span className="text-[13px] sm:text-[15px] font-bold tracking-tight text-[#f2f4f8] whitespace-nowrap">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
+          <span className="text-[12.5px] xl:text-[13.5px] font-bold tracking-tight text-[#f2f4f8] whitespace-nowrap">
             MERAKI GENESIS FORGE <span style={{ color: profession.accentHex }}>∞</span>
           </span>
 
@@ -300,7 +310,7 @@ export function CoDesignerBar({
                 setExportOpen(false);
                 setSyncOpen(false);
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-md bg-[#1a1f2b] border border-[#313b4f] hover:border-[#536486] text-[#eef1f7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md bg-[#1a1f2b] border border-[#313b4f] hover:border-[#536486] text-[#eef1f7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Briefcase className="w-3.5 h-3.5 shrink-0" style={{ color: profession.accentHex }} />
               <span>{profession.shortLabel}</span>
@@ -365,15 +375,15 @@ export function CoDesignerBar({
         </div>
 
         {/* Zone 2: Prompt / Photo Co-Designer Bar */}
-        <form onSubmit={handleSubmit} className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:max-w-[500px] flex items-center gap-2">
-          <div className="relative flex-1 flex items-center bg-[#0c0e12] border border-[#282e3a] rounded-md focus-within:border-[#e59a38] transition-colors">
+        <form onSubmit={handleSubmit} className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 min-w-0 lg:max-w-[460px] flex items-center gap-1.5">
+          <div className="relative flex-1 min-w-0 flex items-center bg-[#0c0e12] border border-[#282e3a] rounded-md focus-within:border-[#e59a38] transition-colors">
             <input
               type="text"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={profession.promptPlaceholder}
               aria-label="Co-Designer Asset Prompt"
-              className="w-full bg-transparent text-xs text-[#eceef2] placeholder-[#687182] px-3 py-2 outline-none"
+              className="w-full min-w-0 bg-transparent text-xs text-[#eceef2] placeholder-[#687182] px-2.5 py-1.5 outline-none"
             />
             {photoFile && (
               <div className="flex items-center gap-1 pr-2 text-[11px] text-[#e59a38] shrink-0">
@@ -404,7 +414,7 @@ export function CoDesignerBar({
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach reference photo"
               title="Attach reference photo"
-              className="px-2.5 py-2 text-[#8d96a8] hover:text-[#f2f4f8] border-l border-[#222732] transition-colors shrink-0"
+              className="px-2 py-1.5 text-[#8d96a8] hover:text-[#f2f4f8] border-l border-[#222732] transition-colors shrink-0"
             >
               <ImageIcon className="w-3.5 h-3.5" />
             </button>
@@ -412,7 +422,7 @@ export function CoDesignerBar({
           <button
             type="submit"
             disabled={isSynthesizing || (!prompt.trim() && !photoFile)}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md bg-[#202530] text-[#eceef2] hover:bg-[#2a3140] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-[#202530] text-[#eceef2] hover:bg-[#2a3140] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
           >
             {isSynthesizing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -424,7 +434,7 @@ export function CoDesignerBar({
         </form>
 
         {/* Zone 3: Mode-Aware Actions (Simple Studio vs. Full Pro Forge) */}
-        <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
+        <div className="order-2 lg:order-3 flex items-center gap-1.5 shrink-0 relative">
           {!isSimple && (
             <button
               type="button"
@@ -436,11 +446,12 @@ export function CoDesignerBar({
               }}
               aria-expanded={auditOpen}
               aria-label="Pre-Export Sanity Gate Audit"
+              title={`Pre-Export Sanity Gate: ${overall}`}
               data-testid="sanity-gate-button"
-              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${statusColor}`}
+              className={`flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${statusColor}`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sanity Gate:</span>
+              <span className="hidden 2xl:inline">Sanity Gate:</span>
               <span>{overall}</span>
               <ChevronDown className="w-3 h-3 opacity-75" />
             </button>
@@ -459,7 +470,7 @@ export function CoDesignerBar({
               aria-pressed={libraryOpen}
               data-testid="open-library-button"
               title="Toggle Keep-Open Live Library Shelf"
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 libraryOpen
                   ? 'bg-[#263044] text-white'
                   : 'bg-[#1a1f2b] text-[#eceef2] hover:bg-[#232a3a]'
@@ -483,7 +494,7 @@ export function CoDesignerBar({
               data-testid="open-quick-jump-button"
               aria-label="Quick Jump Asset Search"
               title="Quick Jump Spotlight (/ or K)"
-              className="px-2 py-1.5 sm:py-2 bg-[#161b26] border-l border-[#2a3345] text-[#a7b3c7] hover:text-white hover:bg-[#232a3a] transition-colors cursor-pointer"
+              className="px-1.5 py-1.5 bg-[#161b26] border-l border-[#2a3345] text-[#a7b3c7] hover:text-white hover:bg-[#232a3a] transition-colors cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
             </button>
@@ -500,10 +511,12 @@ export function CoDesignerBar({
                 onOpenEnginePort();
               }}
               data-testid="open-engine-port-button"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold rounded-md bg-[#1a1f2b] border border-[#2f3749] text-[#eceef2] hover:bg-[#232a3a] hover:border-[#434e66] transition-colors whitespace-nowrap shrink-0"
+              title="Open Three.js Engine Port & Parametric Toolbox"
+              className="flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold rounded-md bg-[#1a1f2b] border border-[#2f3749] text-[#eceef2] hover:bg-[#232a3a] hover:border-[#434e66] transition-colors whitespace-nowrap shrink-0"
             >
               <Code2 className="w-3.5 h-3.5 text-[#e59a38]" />
-              <span>Three.js Port</span>
+              <span className="hidden 2xl:inline">Three.js</span>
+              <span>Port</span>
               {kitCount > 0 && (
                 <span className="font-mono-tabular text-[10px] px-1 rounded bg-[#2a3245] text-[#e59a38]">
                   {kitCount}
@@ -527,14 +540,15 @@ export function CoDesignerBar({
                   onSyncGames();
                 }}
                 title="Pull latest Meraki-Engine main into local ELYSIUM (:5199) and PRISM (:3000)"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-[#d8f8e9] hover:bg-[#193028] disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-[#d8f8e9] hover:bg-[#193028] disabled:opacity-65 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {isSyncingGames ? (
                   <Loader2 className="w-3.5 h-3.5 text-[#3dd68c] animate-spin" />
                 ) : (
                   <RefreshCw className="w-3.5 h-3.5 text-[#3dd68c]" />
                 )}
-                <span>Sync Games</span>
+                <span>Sync</span>
+                <span className="hidden 2xl:inline">Games</span>
                 <span className="flex items-center gap-1 ml-0.5" aria-hidden="true">
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${getTargetDotColor(syncGamesState.elysium)}`}
@@ -566,7 +580,7 @@ export function CoDesignerBar({
                     onProbeSyncStatus();
                   }
                 }}
-                className="px-1.5 py-1.5 sm:py-2 bg-[#101c18] border-l border-[#26463b] text-[#9ad9bc] hover:text-white hover:bg-[#193028] transition-colors cursor-pointer"
+                className="px-1.5 py-1.5 bg-[#101c18] border-l border-[#26463b] text-[#9ad9bc] hover:text-white hover:bg-[#193028] transition-colors cursor-pointer"
               >
                 <ChevronDown className="w-3 h-3" />
               </button>
@@ -624,7 +638,7 @@ export function CoDesignerBar({
                   {(
                     [
                       { id: 'elysium' as const, label: 'ELYSIUM', sub: 'CrysisAI WebGPU (:5199)' },
-                      { id: 'prism' as const, label: 'PRISM', sub: 'GemmaOS Companion (:3000)' },
+                      { id: 'prism' as const, label: 'PRISM', sub: 'Gemmai Companion (:3000)' },
                     ]
                   ).map((target) => {
                     const st = syncGamesState[target.id];
@@ -759,15 +773,70 @@ export function CoDesignerBar({
               onToggleUiMode();
             }}
             title={isSimple ? 'Switch to full Pro Forge engineering controls' : 'Switch to streamlined Easy Studio controls'}
-            className="flex items-center gap-1 px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-medium rounded-md bg-[#171c26] border border-[#2d3546] text-[#cfd6e4] hover:text-white hover:border-[#4c5b78] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-1 px-2 py-1.5 text-[11px] font-medium rounded-md bg-[#171c26] border border-[#2d3546] text-[#cfd6e4] hover:text-white hover:border-[#4c5b78] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Sliders className="w-3.5 h-3.5" />
-            <span>{isSimple ? 'Pro Tools' : 'Easy View'}</span>
+            <span>{isSimple ? 'Pro' : 'Easy'}</span>
+            <span className="hidden 2xl:inline">{isSimple ? 'Tools' : 'View'}</span>
           </button>
+
+          {/* Gemmai ∞ FMI 3.0 NeuralFMU Split Action Pill (Obsidian #0b0d19 · Cyan #0095ff · Gold #d4af37) */}
+          {(onExportFmu || onOpenFmuInspector) && (
+            <div className="flex items-center rounded-md border border-[#d4af37]/65 bg-[#0b0d19] overflow-hidden shrink-0 shadow-[0_0_12px_rgba(0,149,255,0.14)]">
+              {onExportFmu && (
+                <button
+                  type="button"
+                  data-testid="export-fmu-topbar-button"
+                  disabled={isExportingFmu}
+                  onClick={() => {
+                    setAuditOpen(false);
+                    setExportOpen(false);
+                    setSyncOpen(false);
+                    setProfessionMenuOpen(false);
+                    onExportFmu();
+                  }}
+                  title="Export .FMU (Neural Co-Sim) — Gemmai ∞ FMI 3.0 + FMI-LS-WASM package"
+                  className="flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold text-[#f3e5ab] hover:bg-[#13182e] hover:text-white disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {isExportingFmu ? (
+                    <Loader2 className="w-3.5 h-3.5 text-[#0095ff] animate-spin" />
+                  ) : (
+                    <Cpu className="w-3.5 h-3.5 text-[#d4af37]" />
+                  )}
+                  <span className="hidden 2xl:inline">Export</span>
+                  <span>.FMU</span>
+                </button>
+              )}
+              {onOpenFmuInspector && (
+                <button
+                  type="button"
+                  data-testid="open-fmu-inspector-topbar-button"
+                  aria-pressed={fmuInspectorOpen}
+                  onClick={() => {
+                    setAuditOpen(false);
+                    setExportOpen(false);
+                    setSyncOpen(false);
+                    setProfessionMenuOpen(false);
+                    onOpenFmuInspector();
+                  }}
+                  title="Open Drop .FMU / Live 144 Hz Co-Sim Inspector (Gemmai ∞)"
+                  className={`flex items-center gap-1 px-2 py-1.5 text-[11px] font-semibold border-l border-[#d4af37]/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    fmuInspectorOpen
+                      ? 'bg-[#0095ff] text-[#0b0d19]'
+                      : 'bg-[#0e1224] text-[#5cc2ff] hover:bg-[#14203d] hover:text-white'
+                  }`}
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  <span>Co-Sim</span>
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="relative">
             <button
               type="button"
+              data-testid="export-menu-button"
               onClick={() => {
                 setExportOpen((v) => !v);
                 setAuditOpen(false);
@@ -775,7 +844,7 @@ export function CoDesignerBar({
                 setProfessionMenuOpen(false);
               }}
               aria-expanded={exportOpen}
-              className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold rounded-md text-[#111317] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-md text-[#111317] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               style={{ backgroundColor: profession.accentHex }}
             >
               <Download className="w-3.5 h-3.5" />
@@ -784,7 +853,7 @@ export function CoDesignerBar({
             </button>
 
             {exportOpen && (
-              <div className="absolute right-0 mt-2 w-76 bg-[#141820] border border-[#2a303d] rounded-lg p-1.5 shadow-xl z-30">
+              <div className="absolute right-0 mt-2 w-[344px] bg-[#141820] border border-[#2a303d] rounded-lg p-1.5 shadow-xl z-30">
                 <button
                   type="button"
                   data-testid="export-elysium-lods"
@@ -816,6 +885,7 @@ export function CoDesignerBar({
                 </button>
                 <button
                   type="button"
+                  data-testid="export-glb-json-button"
                   onClick={() => {
                     setExportOpen(false);
                     onExportGlb();
@@ -825,6 +895,43 @@ export function CoDesignerBar({
                   <span className="font-medium">Export .GLB + .JSON</span>
                   <span className="font-mono-tabular text-[10px] text-[#8d96a8]">Mesh + Sidecar</span>
                 </button>
+                {onExportFmu && (
+                  <div className="my-1 border-t border-[#d4af37]/35 pt-1 space-y-1">
+                    <button
+                      type="button"
+                      data-testid="export-fmu-menu-button"
+                      disabled={isExportingFmu}
+                      onClick={() => {
+                        setExportOpen(false);
+                        onExportFmu();
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs bg-[#0b0d19] border border-[#d4af37]/50 hover:border-[#0095ff] text-[#f5ecd0] hover:text-white rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <span className="font-semibold flex items-center gap-1.5">
+                        <Cpu className="w-3.5 h-3.5 text-[#d4af37]" />
+                        <span>Export .FMU (Neural Co-Sim)</span>
+                      </span>
+                      <span className="font-mono-tabular text-[10px] text-[#0095ff]">FMI 3.0 · WASM</span>
+                    </button>
+                    {onOpenFmuInspector && (
+                      <button
+                        type="button"
+                        data-testid="open-fmu-inspector-menu-button"
+                        onClick={() => {
+                          setExportOpen(false);
+                          onOpenFmuInspector();
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-xs bg-[#0b0d19] border border-[#0095ff]/45 hover:border-[#d4af37] text-[#bfe5ff] hover:text-white rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <span className="font-medium flex items-center gap-1.5">
+                          <Activity className="w-3.5 h-3.5 text-[#0095ff]" />
+                          <span>Drop .FMU / Co-Sim Inspector</span>
+                        </span>
+                        <span className="font-mono-tabular text-[10px] text-[#d4af37]">144 Hz</span>
+                      </button>
+                    )}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {

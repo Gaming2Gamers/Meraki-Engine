@@ -46,8 +46,6 @@ export const generateCreatureIk: FamilyGeneratorFn = (recipe, materials) => {
 
   // Circular sculpted stepping test-bump disc underneath so IK foot-stepping over uneven ground is clean & sleek
   const padRadius = stanceRadius * 1.18;
-  const padGeo = new THREE.CircleGeometry(padRadius, 40);
-  padGeo.rotateX(-Math.PI / 2);
   // Add subtle concentric inner ring vertices via Polar Cylinder top surface
   const discGeo = new THREE.CylinderGeometry(padRadius, padRadius * 1.03, 0.012, 40, 1);
   const discPos = discGeo.getAttribute('position') as THREE.BufferAttribute;
@@ -65,7 +63,6 @@ export const generateCreatureIk: FamilyGeneratorFn = (recipe, materials) => {
     }
   }
   discGeo.computeVertexNormals();
-  padGeo.dispose();
   const padMat = new THREE.MeshStandardMaterial({
     color: 0x262b35,
     roughness: 0.78,

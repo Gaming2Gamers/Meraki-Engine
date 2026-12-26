@@ -1,9 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   BookmarkPlus,
   Check,
   Code2,
   Copy,
+  Cpu,
   Download,
   FileCode2,
   FileJson,
@@ -40,6 +42,9 @@ interface EnginePortDrawerProps {
   onLoadFromKit: (blueprint: SavedKitBlueprint) => void;
   onDeleteFromKit: (id: string) => void;
   onToast: (msg: string) => void;
+  onExportFmu?: () => void;
+  onOpenFmuInspector?: () => void;
+  isExportingFmu?: boolean;
 }
 
 export function EnginePortDrawer({
@@ -54,6 +59,9 @@ export function EnginePortDrawer({
   onLoadFromKit,
   onDeleteFromKit,
   onToast,
+  onExportFmu,
+  onOpenFmuInspector,
+  isExportingFmu = false,
 }: EnginePortDrawerProps) {
   const [activeTab, setActiveTab] = useState<PortTab>('three_module');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -220,14 +228,42 @@ export function EnginePortDrawer({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={handleDownloadPrimitives}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-md bg-[#181d27] border border-[#2b3242] text-[#cfd6e3] hover:text-white hover:border-[#414c63] transition-colors whitespace-nowrap"
-          >
-            <Wrench className="w-3.5 h-3.5 text-[#e59a38]" />
-            <span>Download merakiPrimitives.ts</span>
-          </button>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {onExportFmu && (
+              <button
+                type="button"
+                data-testid="port-export-fmu-button"
+                disabled={isExportingFmu}
+                onClick={onExportFmu}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-[#0b0d19] border border-[#d4af37]/70 text-[#f3e4b2] hover:border-[#0095ff] hover:text-white disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Cpu className="w-3.5 h-3.5 text-[#d4af37]" />
+                <span>Export .FMU (Neural Co-Sim)</span>
+              </button>
+            )}
+            {onOpenFmuInspector && (
+              <button
+                type="button"
+                data-testid="port-open-fmu-inspector-button"
+                onClick={() => {
+                  onClose();
+                  onOpenFmuInspector();
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-[#0b0d19] border border-[#0095ff]/60 text-[#66c2ff] hover:border-[#d4af37] hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Activity className="w-3.5 h-3.5 text-[#0095ff]" />
+                <span>Drop .FMU / Co-Sim Inspector</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleDownloadPrimitives}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-md bg-[#181d27] border border-[#2b3242] text-[#cfd6e3] hover:text-white hover:border-[#414c63] transition-colors whitespace-nowrap"
+            >
+              <Wrench className="w-3.5 h-3.5 text-[#e59a38]" />
+              <span>Download merakiPrimitives.ts</span>
+            </button>
+          </div>
         </div>
 
         {/* Body */}

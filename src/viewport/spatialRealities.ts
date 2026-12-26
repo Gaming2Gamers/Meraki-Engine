@@ -25,14 +25,30 @@ function disableRaycastTree(root: THREE.Object3D): void {
 }
 
 function disposeObjectSubtree(root: THREE.Object3D): void {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+
   root.traverse((obj) => {
+    const inst = obj as THREE.InstancedMesh;
+    if (inst.isInstancedMesh && typeof inst.dispose === 'function') {
+      inst.dispose();
+    }
     const mesh = obj as THREE.Mesh;
     if (mesh.isMesh || (obj as THREE.LineSegments).isLineSegments) {
-      mesh.geometry?.dispose();
+      if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+        disposedGeos.add(mesh.geometry);
+        mesh.geometry.dispose();
+      }
       const mat = mesh.material;
       if (Array.isArray(mat)) {
-        mat.forEach((m) => m.dispose());
-      } else if (mat) {
+        mat.forEach((m) => {
+          if (!disposedMats.has(m)) {
+            disposedMats.add(m);
+            m.dispose();
+          }
+        });
+      } else if (mat && !disposedMats.has(mat)) {
+        disposedMats.add(mat);
         mat.dispose();
       }
     }
@@ -670,6 +686,7 @@ export class SpatialRealityPreviewManager {
 
   private originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private overrideMaterialPool: THREE.Material[] = [];
+  private ownedStageTextures: THREE.Texture[] = [];
   private outlineBindings: OutlineBinding[] = [];
   private outlineMaterial: THREE.ShaderMaterial | null = null;
 
@@ -717,6 +734,10 @@ export class SpatialRealityPreviewManager {
   private clearOutlineGroup(): void {
     for (const binding of this.outlineBindings) {
       this.outlineGroup.remove(binding.outline);
+      const inst = binding.outline as THREE.InstancedMesh;
+      if (inst.isInstancedMesh && typeof inst.dispose === 'function') {
+        inst.dispose();
+      }
     }
     this.outlineBindings = [];
     if (this.outlineMaterial) {
@@ -738,6 +759,10 @@ export class SpatialRealityPreviewManager {
       this.stagePropsGroup.remove(child);
       disposeObjectSubtree(child);
     }
+    for (const tex of this.ownedStageTextures) {
+      tex.dispose();
+    }
+    this.ownedStageTextures = [];
   }
 
   private clearEnclosure(): void {
@@ -848,9 +873,9 @@ export class SpatialRealityPreviewManager {
       ];
       for (const [tx, tz, tw, th] of towerPositions) {
         const g = new THREE.BoxGeometry(tw * s, th * s, tw * s);
-        const m = new THREE.Mesh(g, towerMat.clone());
+        const m = new THREE.Mesh(g, towerMat);
         m.position.set(tx * s, (th * s) / 2, tz * s);
-        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), towerEdgeMat.clone());
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), towerEdgeMat);
         m.add(edges);
         group.add(m);
       }
@@ -903,6 +928,7 @@ export class SpatialRealityPreviewManager {
       }
       const sunTex = new THREE.CanvasTexture(sunCanvas);
       sunTex.colorSpace = THREE.SRGBColorSpace;
+      this.ownedStageTextures.push(sunTex);
       const sunMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(3.8 * s, 3.8 * s),
         new THREE.MeshBasicMaterial({ map: sunTex, transparent: true, fog: false, depthWrite: false }),

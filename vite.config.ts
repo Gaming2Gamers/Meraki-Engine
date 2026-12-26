@@ -11,11 +11,18 @@ const SRC_DIR = path.resolve(__dirname, 'src');
 function getLatestSrcMtimeMs(dir: string): number {
   let latest = 0;
   for (const entry of fs.readdirSync(dir, {withFileTypes: true})) {
+    if (entry.name === '__tests__' || entry.name === 'node_modules') {
+      continue;
+    }
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       const sub = getLatestSrcMtimeMs(fullPath);
       if (sub > latest) latest = sub;
-    } else if (/\.(ts|tsx|js)$/.test(entry.name) && !entry.name.endsWith('.test.ts')) {
+    } else if (
+      /\.(ts|tsx|js)$/.test(entry.name) &&
+      !entry.name.endsWith('.test.ts') &&
+      !entry.name.endsWith('.test.tsx')
+    ) {
       const mtime = fs.statSync(fullPath).mtimeMs;
       if (mtime > latest) latest = mtime;
     }
@@ -135,6 +142,38 @@ export default defineConfig(({command}) => {
         },
       },
     ],
+    build: {
+      target: 'es2022',
+      chunkSizeWarningLimit: 900,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-three',
+                test: /node_modules[\\/]three([\\/]|$)/,
+                priority: 40,
+              },
+              {
+                name: 'vendor-react',
+                test: /node_modules[\\/](?:react|react-dom|scheduler)([\\/]|$)/,
+                priority: 35,
+              },
+              {
+                name: 'vendor-fmu-zip',
+                test: /node_modules[\\/]fflate([\\/]|$)/,
+                priority: 30,
+              },
+              {
+                name: 'vendor-ui',
+                test: /node_modules[\\/](?:lucide-react|d3(?:-[^\\/]+)?)([\\/]|$)/,
+                priority: 20,
+              },
+            ],
+          },
+        },
+      },
+    },
     css: {
       devSourcemap: false,
     },
