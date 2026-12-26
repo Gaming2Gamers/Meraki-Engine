@@ -2,9 +2,39 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
- * Creates a CNC-chamfered (segments=1) or smoothly filleted (segments=2) box geometry
- * with safe automatic bevel clamping so tiny sub-parts never self-intersect or create NaN normals.
- * Light from the PMREM studio softboxes catches every chamfered edge with realistic specular rim highlights.
+ * Ensures every vertex normal is finite and unit-length (guarding LatheGeometry pole rings
+ * and micro-chamfered sub-parts against degenerate normals in WebGPU/PBR shading).
+ */
+export function sanitizeCadNormals(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  let norm = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!norm) {
+    geo.computeVertexNormals();
+    norm = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  }
+  if (norm) {
+    for (let i = 0; i < norm.count; i++) {
+      const nx = norm.getX(i);
+      const ny = norm.getY(i);
+      const nz = norm.getZ(i);
+      const len = Math.hypot(nx, ny, nz);
+      if (!Number.isFinite(len) || len < 1e-4) {
+        norm.setXYZ(i, 0, 1, 0);
+      } else if (Math.abs(len - 1) > 1e-3) {
+        norm.setXYZ(i, nx / len, ny / len, nz / len);
+      }
+    }
+    norm.needsUpdate = true;
+  }
+  return geo;
+}
+
+/**
+ * Creates a crisp 45° CNC-chamfered (segments=1) or smoothly filleted (segments>=2) box geometry
+ * with exact 1:1 outer bounds (`[-w/2, +w/2] x [-h/2, +h/2] x [-d/2, +d/2]`) and safe bevel clamping
+ * so tiny sub-parts never self-intersect or create NaN normals.
+ * - For `segments === 1`: recomputes crisp flat-faceted 45° machined bevel normals.
+ * - For `segments >= 2`: preserves `RoundedBoxGeometry`'s analytical continuous CAD fillet normals
+ *   so planar faces stay optically flat while round-over edges roll smoothly into studio softboxes.
  */
 export function createChamferedBoxGeometry(
   width: number,
@@ -20,17 +50,46 @@ export function createChamferedBoxGeometry(
   if (minDim < 0.0012) {
     return new THREE.BoxGeometry(w, h, d);
   }
-  const rawBevel = bevel !== undefined ? bevel : minDim * 0.1;
-  const radius = Math.max(0.0002, Math.min(rawBevel, minDim * 0.34));
+  const rawBevel = bevel !== undefined ? bevel : Math.min(minDim * 0.09, 0.012);
+  const radius = Math.max(0.00025, Math.min(rawBevel, minDim * 0.34));
   const segs = Math.max(1, Math.min(3, Math.round(segments)));
   const geo = new RoundedBoxGeometry(w, h, d, segs, radius);
-  geo.computeVertexNormals();
-  return geo;
+  if (segs === 1) {
+    geo.computeVertexNormals();
+  }
+  return sanitizeCadNormals(geo);
+}
+
+/**
+ * Creates a smooth multi-segment round-over edge-beveled box (`segments = 2` default) preserving
+ * exact analytical planar-face + circular quarter-round fillet normals for hyper-realistic
+ * molded/enamel/stainless home appliances, housings, bezels, and consumer industrial enclosures.
+ */
+export function createRoundOverBoxGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  radius?: number,
+  segments = 2,
+): THREE.BufferGeometry {
+  const w = Math.max(0.0004, Math.abs(width));
+  const h = Math.max(0.0004, Math.abs(height));
+  const d = Math.max(0.0004, Math.abs(depth));
+  const minDim = Math.min(w, h, d);
+  if (minDim < 0.0016) {
+    return new THREE.BoxGeometry(w, h, d);
+  }
+  const rawRadius = radius !== undefined ? radius : Math.min(minDim * 0.11, 0.015);
+  const r = Math.max(0.0003, Math.min(rawRadius, minDim * 0.36));
+  const segs = Math.max(2, Math.min(3, Math.round(segments)));
+  const geo = new RoundedBoxGeometry(w, h, d, segs, r);
+  return sanitizeCadNormals(geo);
 }
 
 /**
  * Creates a machined lathe-turned cylinder with 45° chamfered top and bottom rims
- * so metallic barrels, pulleys, optics, winches, and mechanical collars catch specular highlights.
+ * and optical flat-cap guard rings so metallic barrels, shafts, pulleys, optics, valves,
+ * and mechanical collars catch razor-crisp CAD specular edge highlights without cap pillowing.
  */
 export function createChamferedCylinderGeometry(
   radiusTop: number,
@@ -39,24 +98,93 @@ export function createChamferedCylinderGeometry(
   radialSegments = 20,
   chamfer?: number,
 ): THREE.BufferGeometry {
-  const rT = Math.max(0.0005, radiusTop);
-  const rB = Math.max(0.0005, radiusBottom);
-  const h = Math.max(0.0008, height);
+  const rT = Math.max(0.0005, Math.abs(radiusTop));
+  const rB = Math.max(0.0005, Math.abs(radiusBottom));
+  const h = Math.max(0.0008, Math.abs(height));
   const minR = Math.min(rT, rB);
-  const c = Math.max(0.0002, Math.min(chamfer ?? Math.min(minR * 0.14, h * 0.14), minR * 0.3, h * 0.28));
+  const c = Math.max(
+    0.0002,
+    Math.min(chamfer ?? Math.min(minR * 0.12, h * 0.12, 0.01), minR * 0.3, h * 0.28),
+  );
   const halfH = h * 0.5;
+  const segs = Math.max(8, Math.min(48, Math.round(radialSegments)));
+
+  const rBotInner = Math.max(0.0002, rB - c);
+  const rTopInner = Math.max(0.0002, rT - c);
+  const rBotGuard = Math.max(0.00015, rBotInner * 0.94);
+  const rTopGuard = Math.max(0.00015, rTopInner * 0.94);
 
   const pts = [
     new THREE.Vector2(0.0001, -halfH),
-    new THREE.Vector2(Math.max(0.0002, rB - c), -halfH),
+    new THREE.Vector2(rBotGuard, -halfH),
+    new THREE.Vector2(rBotInner, -halfH),
     new THREE.Vector2(rB, -halfH + c),
     new THREE.Vector2(rT, halfH - c),
-    new THREE.Vector2(Math.max(0.0002, rT - c), halfH),
+    new THREE.Vector2(rTopInner, halfH),
+    new THREE.Vector2(rTopGuard, halfH),
     new THREE.Vector2(0.0001, halfH),
   ];
-  const geo = new THREE.LatheGeometry(pts, Math.max(8, Math.round(radialSegments)));
+  const geo = new THREE.LatheGeometry(pts, segs);
   geo.computeVertexNormals();
-  return geo;
+  return sanitizeCadNormals(geo);
+}
+
+/**
+ * Creates a smooth quarter-round edge-filleted cylinder (`LatheGeometry` with 3-step circular arc
+ * bevels on both top and bottom rims + flat-cap guard rings) for appliance dials, knobs, canisters,
+ * portafilters, thermostat bezels, drums, and turned stainless hardware.
+ */
+export function createRoundOverCylinderGeometry(
+  radiusTop: number,
+  radiusBottom: number,
+  height: number,
+  radialSegments = 20,
+  radius?: number,
+): THREE.BufferGeometry {
+  const rT = Math.max(0.0005, Math.abs(radiusTop));
+  const rB = Math.max(0.0005, Math.abs(radiusBottom));
+  const h = Math.max(0.0008, Math.abs(height));
+  const minR = Math.min(rT, rB);
+  const rc = Math.max(
+    0.00025,
+    Math.min(radius ?? Math.min(minR * 0.15, h * 0.15, 0.012), minR * 0.34, h * 0.32),
+  );
+  const halfH = h * 0.5;
+  const segs = Math.max(10, Math.min(48, Math.round(radialSegments)));
+
+  const pts: THREE.Vector2[] = [];
+  const rBotInner = Math.max(0.0002, rB - rc);
+  const rTopInner = Math.max(0.0002, rT - rc);
+
+  // Bottom flat cap + guard ring
+  pts.push(new THREE.Vector2(0.0001, -halfH));
+  if (rBotInner > 0.0004) {
+    pts.push(new THREE.Vector2(Math.max(0.00015, rBotInner * 0.92), -halfH));
+  }
+  // Bottom quarter-round arc (0° -> 90°)
+  const arcSteps = 3;
+  for (let k = 0; k <= arcSteps; k++) {
+    const a = (k / arcSteps) * (Math.PI * 0.5);
+    const rr = Math.max(0.0002, rB - rc + Math.sin(a) * rc);
+    const yy = -halfH + rc - Math.cos(a) * rc;
+    pts.push(new THREE.Vector2(rr, yy));
+  }
+  // Top quarter-round arc (0° -> 90°)
+  for (let k = 0; k <= arcSteps; k++) {
+    const a = (k / arcSteps) * (Math.PI * 0.5);
+    const rr = Math.max(0.0002, rT - rc + Math.cos(a) * rc);
+    const yy = halfH - rc + Math.sin(a) * rc;
+    pts.push(new THREE.Vector2(rr, yy));
+  }
+  // Top guard ring + center pole
+  if (rTopInner > 0.0004) {
+    pts.push(new THREE.Vector2(Math.max(0.00015, rTopInner * 0.92), halfH));
+  }
+  pts.push(new THREE.Vector2(0.0001, halfH));
+
+  const geo = new THREE.LatheGeometry(pts, segs);
+  geo.computeVertexNormals();
+  return sanitizeCadNormals(geo);
 }
 
 /**
@@ -99,7 +227,7 @@ export function createRoundedPlateGeometry(
   });
   geo.translate(0, 0, -coreDepth * 0.5);
   geo.computeVertexNormals();
-  return geo;
+  return sanitizeCadNormals(geo);
 }
 
 /**

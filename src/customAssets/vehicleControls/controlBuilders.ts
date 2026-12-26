@@ -343,11 +343,17 @@ export function buildProceduralVehicleControl(spec: VehicleControlBuildSpec): Ve
       cheek.position.set(sx * 0.044 * S, baseH + 0.065 * S, 0);
       housingTier.add(cheek);
     }
-    // Exposed hydraulic return damper cylinder at rear of tower
+    // Exposed hydraulic return damper cylinder + clevis crossbar & piston rod into lever
     const damper = makeMesh(new THREE.CylinderGeometry(0.016 * S, 0.016 * S, 0.095 * S, 14), accentMat);
     damper.rotation.x = Math.PI * 0.5;
     damper.position.set(0, baseH + 0.08 * S, -0.078 * S);
-    trimTier.add(damper);
+    const damperClevisPin = makeMesh(new THREE.CylinderGeometry(0.006 * S, 0.006 * S, 0.104 * S, 12), knurlMat);
+    damperClevisPin.rotation.z = Math.PI * 0.5;
+    damperClevisPin.position.set(0, baseH + 0.08 * S, -0.056 * S);
+    const damperRod = makeMesh(new THREE.CylinderGeometry(0.005 * S, 0.005 * S, 0.045 * S, 10), metalMat);
+    damperRod.rotation.x = Math.PI * 0.5;
+    damperRod.position.set(0, baseH + 0.08 * S, -0.018 * S);
+    trimTier.add(damper, damperClevisPin, damperRod);
 
     addHexBolts(
       trimTier,
@@ -362,13 +368,19 @@ export function buildProceduralVehicleControl(spec: VehicleControlBuildSpec): Ve
       disposables,
     );
 
+    // Transverse main pivot axle bolt bridging both CNC side tower cheeks through lever pivot
+    const pivotAxle = makeMesh(new THREE.CylinderGeometry(0.008 * S, 0.008 * S, 0.108 * S, 14), knurlMat);
+    pivotAxle.rotation.z = Math.PI * 0.5;
+    pivotAxle.position.set(0, baseH + 0.055 * S, 0);
+    housingTier.add(pivotAxle);
+
     // Tall rally billet lever + knurled carbon/alloy grip handle + red reverse lockout collar
     const pivot = new THREE.Group();
     pivot.position.set(0, baseH + 0.055 * S, 0);
     actuatorTier.add(pivot);
 
-    const rod = makeMesh(new THREE.CylinderGeometry(0.009 * S, 0.011 * S, 0.22 * S, 14), metalMat);
-    rod.position.y = 0.11 * S;
+    const rod = makeMesh(new THREE.CylinderGeometry(0.009 * S, 0.012 * S, 0.24 * S, 14), metalMat);
+    rod.position.y = 0.105 * S;
     const revCollar = makeMesh(new THREE.CylinderGeometry(0.018 * S, 0.018 * S, 0.022 * S, 16), accentMat);
     revCollar.position.y = 0.21 * S;
     const handle = makeMesh(new THREE.CylinderGeometry(0.020 * S, 0.018 * S, 0.135 * S, 18), knurlMat);
@@ -932,9 +944,9 @@ export function buildProceduralVehicleControl(spec: VehicleControlBuildSpec): Ve
     dialRing.position.y = baseH + 0.001 * S;
     trimTier.add(dialRing);
 
-    // Heavy rugged rubberized 8-lobe off-road selector knob + top crossbar ridge
+    // Heavy rugged rubberized 8-lobe off-road selector knob seated flush onto legend dial ring
     const dialPivot = new THREE.Group();
-    dialPivot.position.set(0, baseH + 0.006 * S, 0);
+    dialPivot.position.set(0, baseH + 0.001 * S, 0);
     const body = makeMesh(new THREE.CylinderGeometry(0.056 * S, 0.062 * S, 0.058 * S, 16), gripMat);
     body.position.y = 0.029 * S;
     const ridge = makeMesh(new THREE.BoxGeometry(0.024 * S, 0.032 * S, 0.118 * S), knurlMat);

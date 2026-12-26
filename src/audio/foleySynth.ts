@@ -283,6 +283,73 @@ class ProceduralFoleySynth {
       this.playUiTone(1760.0, 0.18, 'sine', 0.04, offset);
     });
   }
+
+  /** Ordnance QF 17-pounder high-velocity cannon boom + metallic breech clank */
+  public playTankCannonBoom(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Sub-bass muzzle pressure shockwave
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.34);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.exponentialRampToValueAtTime(0.34, now + 0.008);
+    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.62);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.66);
+
+    // 2. Concussive twin-baffle muzzle crack via low-passed noise burst
+    if (this.noiseBuffer) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.noiseBuffer;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(2600, now);
+      lp.frequency.exponentialRampToValueAtTime(220, now + 0.48);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.32, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      noise.connect(lp);
+      lp.connect(ng);
+      ng.connect(ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.5);
+    }
+
+    // 3. Sliding-wedge brass casing ejection ring
+    this.playUiTone(1240, 0.14, 'triangle', 0.08, 0.22);
+    this.playUiTone(1860, 0.1, 'sine', 0.05, 0.24);
+  }
+
+  /** Rolls-Royce Meteor 27-litre V12 ignition bark & idle settle */
+  public playMeteorV12Start(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(42, now);
+    osc.frequency.exponentialRampToValueAtTime(98, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(64, now + 0.48);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(340, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.14, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.52);
+    osc.connect(lp);
+    lp.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.56);
+  }
 }
 
 export const foleySynth = new ProceduralFoleySynth();

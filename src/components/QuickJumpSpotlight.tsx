@@ -20,6 +20,12 @@ import {
   LibraryPrefsState,
   searchQuickJumpEntries,
 } from '../config/libraryPrefs';
+import {
+  HomeDepotSkuRecord,
+  searchHomeDepotSkus,
+  synthesizeRecipeForHomeDepotSku,
+  TOTAL_HOME_DEPOT_SKU_COUNT,
+} from '../config/homeDepotSkuCatalog';
 import { SavedKitBlueprint } from '../export/threeCodegen';
 import { ProceduralRecipe } from '../types/recipe';
 import { DepartmentIcon } from './ProceduralLibraryDrawer';
@@ -71,6 +77,11 @@ export function QuickJumpSpotlight({
     [allEntries, query],
   );
 
+  const skuMatches = useMemo(
+    () => (query.trim().length >= 2 ? searchHomeDepotSkus({ query, limit: 6, offset: 0 }) : null),
+    [query],
+  );
+
   const recentEntries = useMemo(
     () =>
       prefs.recentIds
@@ -102,6 +113,11 @@ export function QuickJumpSpotlight({
     onClose();
   };
 
+  const selectSkuAndClose = (sku: HomeDepotSkuRecord) => {
+    onSelectRecipe(synthesizeRecipeForHomeDepotSku(sku.index), `custom:${sku.targetAssetId}`);
+    onClose();
+  };
+
   return (
     <div
       role="dialog"
@@ -129,16 +145,21 @@ export function QuickJumpSpotlight({
               } else if (e.key === 'ArrowUp' && results.length > 0) {
                 e.preventDefault();
                 setHighlightedIdx((idx) => (idx - 1 + results.length) % results.length);
-              } else if (e.key === 'Enter' && results.length > 0) {
-                e.preventDefault();
-                selectAndClose(results[Math.min(highlightedIdx, results.length - 1)]);
+              } else if (e.key === 'Enter') {
+                if (results.length > 0) {
+                  e.preventDefault();
+                  selectAndClose(results[Math.min(highlightedIdx, results.length - 1)]);
+                } else if (skuMatches && skuMatches.items.length > 0) {
+                  e.preventDefault();
+                  selectSkuAndClose(skuMatches.items[0]);
+                }
               } else if (e.key === 'Escape') {
                 e.preventDefault();
                 onClose();
               }
             }}
             data-testid="quick-jump-input"
-            placeholder="Quick jump — type cow, toast, 747, sofa, v8, aed..."
+            placeholder="Quick jump — house, solar, H2.5AZ, 24kW, HD-14-, 747..."
             aria-label="Quick jump search"
             className="flex-1 bg-transparent text-sm text-[#f4f6fa] placeholder-[#727f95] focus:outline-none"
           />
@@ -235,9 +256,9 @@ export function QuickJumpSpotlight({
                 </div>
               </div>
             </div>
-          ) : results.length === 0 ? (
+          ) : results.length === 0 && (!skuMatches || skuMatches.items.length === 0) ? (
             <div className="py-8 text-center text-xs text-[#8b96ab]">
-              No matching assets for "{query}". Try words like cow, bread, skillet, 747, or chair.
+              No matching assets or Home Depot SKUs for "{query}". Try house, H2.5AZ, 24kW, solar, or 747.
             </div>
           ) : (
             <div className="space-y-1" data-testid="quick-jump-results">
@@ -322,6 +343,44 @@ export function QuickJumpSpotlight({
                   </div>
                 );
               })}
+
+              {skuMatches && skuMatches.items.length > 0 && (
+                <div className="pt-2 mt-1.5 border-t border-[#232c3d] space-y-1" data-testid="quick-jump-sku-results">
+                  <div className="flex items-center justify-between px-1 text-[10.5px] text-[#9aa6bc]">
+                    <span>
+                      Home Depot 26-Aisle SKUs ({skuMatches.totalMatches.toLocaleString()} matches)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSideShelf('construction_hardware')}
+                      className="text-[#fb923c] hover:text-orange-200 font-medium cursor-pointer"
+                    >
+                      Open 35,100-SKU Shelf →
+                    </button>
+                  </div>
+                  {skuMatches.items.map((sku) => (
+                    <button
+                      key={sku.skuNumber}
+                      type="button"
+                      data-testid={`quick-sku-result-${sku.skuNumber}`}
+                      onClick={() => selectSkuAndClose(sku)}
+                      className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-md bg-[#151a24] hover:bg-[#1b2230] border border-[#232c3d] text-left transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#f3f6fb] truncate">
+                          {sku.title}
+                        </div>
+                        <div className="text-[10.5px] font-mono tabular-nums text-[#8390a6] truncate">
+                          {sku.skuNumber} · {sku.locationTag}
+                        </div>
+                      </div>
+                      <span className="text-xs font-mono tabular-nums font-semibold text-emerald-300 shrink-0">
+                        ${sku.priceUsd.toLocaleString()}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -329,7 +388,9 @@ export function QuickJumpSpotlight({
         {/* Clean Footer */}
         <div className="flex items-center justify-between px-4 py-2 border-t border-[#222a3a] bg-[#141923] text-[11px] text-[#7e8a9f]">
           <span>↑↓ Select · Enter Load · Esc Close</span>
-          <span className="font-mono tabular-nums">{allEntries.length} items</span>
+          <span className="font-mono tabular-nums">
+            {allEntries.length} builders · {TOTAL_HOME_DEPOT_SKU_COUNT.toLocaleString()} SKUs
+          </span>
         </div>
       </div>
     </div>

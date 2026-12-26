@@ -14,7 +14,8 @@ export type ProfessionId =
   | 'archivist'
   | 'angler'
   | 'housekeeper'
-  | 'doctor';
+  | 'doctor'
+  | 'builder';
 
 export type StudioUiMode = 'simple' | 'pro';
 
@@ -65,6 +66,7 @@ export const PROFESSION_PROFILES: ProfessionProfile[] = [
     browseLabel: 'All Assets',
     featuredAssets: [
       { assetId: 'maker_prusa_mk4s_v1', label: 'Prusa MK4S' },
+      { assetId: 'tank_tiger_british_v1', label: 'British Tiger I' },
       { assetId: 'train_locomotive_express_v1', label: 'Express Train' },
       { assetId: 'robo_golden_gp162_chassis_v1', label: 'GP162 Rover Chassis' },
       { assetId: 'appliance_espresso_machine_v1', label: '9-Bar Espresso' },
@@ -214,6 +216,7 @@ export const PROFESSION_PROFILES: ProfessionProfile[] = [
     primaryLibraryCategory: 'Cutaway Engines & Powertrains',
     browseLabel: 'More Garage',
     featuredAssets: [
+      { assetId: 'tank_tiger_british_v1', label: 'British Tiger I' },
       { assetId: 'train_locomotive_express_v1', label: 'Express Train' },
       { assetId: 'eng_v8_crossplane', label: 'V8 Muscle' },
       { assetId: 'eng_inline_4_dohc', label: 'Inline-4 DOHC' },
@@ -316,6 +319,7 @@ export const PROFESSION_PROFILES: ProfessionProfile[] = [
     browseLabel: 'More Farm & Garden',
     featuredAssets: [
       { assetId: 'livestock_cow_v1', label: 'Pasture Cow' },
+      { assetId: 'livestock_horse_v1', label: 'Riding Horse' },
       { assetId: 'apple_tree_v2', label: 'Apple Tree' },
       { assetId: 'flower_planter_v2', label: 'Flower Planter' },
       { assetId: 'fruit_strawberry', label: 'Strawberry' },
@@ -544,6 +548,63 @@ export const PROFESSION_PROFILES: ProfessionProfile[] = [
       showCutaway: false,
       showPersonScale: true,
       personScaleLabel: '1.70m Patient',
+      showMaterialQuickBar: true,
+    },
+  },
+  {
+    id: 'builder',
+    label: 'Construction & Home Depot',
+    shortLabel: 'Construction',
+    roleSubtitle: 'Modular house w/ seismic & Cat-5 storm lab, 35,100 store SKUs across 26 aisles, 24kW standby gen, solar/EV, smart home, garden & tools',
+    promptPlaceholder: 'Describe a house bay, seismic strap, 24kW generator, rooftop solar, EV charger, pergola, appliance, or search 35,100 SKUs...',
+    accentHex: '#f97316',
+    defaultUiMode: 'simple',
+    defaultCyclorama: 'outdoor_sky',
+    defaultColorGrade: 'agx',
+    defaultShowVrmAvatar: true,
+    defaultShowBenchSpin: false,
+    primaryLibraryCategory: 'Construction & Home Depot',
+    browseLabel: 'Home Depot Aisles',
+    featuredAssets: [
+      { assetId: 'const_house_kit_v1', label: 'Modular House Kit' },
+      { assetId: 'const_storm_seismic_retro_v1', label: '24kW Gen & Seismic Ties' },
+      { assetId: 'const_solar_ev_station_v1', label: 'Rooftop Solar & EV' },
+      { assetId: 'const_smart_home_security_v1', label: 'Smart Home & Shutoff' },
+      { assetId: 'const_garden_patio_center_v1', label: 'Cedar Planter & Pergola' },
+      { assetId: 'const_kitchen_appliances_v1', label: 'Kitchen Appliances' },
+      { assetId: 'const_lighting_ceiling_fan_v1', label: 'Ceiling Fan & Lights' },
+      { assetId: 'const_garage_rack_shelving_v1', label: 'Garage Rack & Totes' },
+      { assetId: 'const_lawn_pressure_washer_v1', label: 'Pressure Washer' },
+      { assetId: 'const_lumber_rack_v1', label: '2x4 Lumber Bundle' },
+      { assetId: 'const_plywood_sheet_v1', label: '4x8 Plywood Sheet' },
+      { assetId: 'const_concrete_block_v1', label: 'CMU Block Pallet' },
+      { assetId: 'const_entry_door_v1', label: 'Pre-Hung Entry Door' },
+      { assetId: 'const_window_unit_v1', label: 'Vinyl Window Unit' },
+      { assetId: 'const_roof_shingles_v1', label: 'Shingles & Gutters' },
+      { assetId: 'const_garage_door_v1', label: 'Garage Door 8×7' },
+      { assetId: 'const_plumbing_pipes_v1', label: 'PVC / PEX Plumbing' },
+      { assetId: 'const_elec_roughin_v1', label: 'Romex & EMT Kit' },
+      { assetId: 'const_hvac_unit_v1', label: 'AC Condenser & Duct' },
+      { assetId: 'const_water_heater_v1', label: 'Water Heater & Boiler' },
+      { assetId: 'const_kitchen_cabinet_v1', label: 'Kitchen & Apron Sink' },
+      { assetId: 'const_miter_saw_v1', label: '12" Miter Saw' },
+      { assetId: 'const_air_compressor_v1', label: 'Compressor & Nailer' },
+      { assetId: 'const_drywall_tile_station_v1', label: 'Tile Saw & Shop Vac' },
+      { assetId: 'const_workbench_sawhorse_v1', label: 'Workbench Hub' },
+      { assetId: 'const_cement_mixer_v1', label: 'Cement Mixer' },
+      { assetId: 'const_fence_landscape_v1', label: 'Cedar Fence & Path' },
+      { assetId: 'tool_cordless_drill_v1', label: '20V Cordless Drill' },
+      { assetId: 'elec_service_panel_200a_v1', label: '200A Service Panel' },
+      { assetId: 'excavator_complete_v8', label: 'Excavator' },
+      { assetId: 'staircase_system_v2', label: 'Staircase' },
+      { assetId: 'keypad_lock_v2', label: 'Smart Keypad Lock' },
+    ],
+    quickTools: {
+      showBenchSpin: true,
+      showExplode: true,
+      showCutaway: true,
+      showPersonScale: true,
+      personScaleLabel: '1.70m Builder',
       showMaterialQuickBar: true,
     },
   },

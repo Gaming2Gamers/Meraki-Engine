@@ -14,6 +14,7 @@ export type LibraryDepartmentId =
   | 'armory_tactical'
   | 'boats_fishing'
   | 'housekeeping_cleaning'
+  | 'construction_hardware'
   | 'procedural_labs';
 
 export interface LibraryDepartmentDef {
@@ -157,6 +158,14 @@ export const LIBRARY_DEPARTMENTS: LibraryDepartmentDef[] = [
     categories: ['Housekeeping & Cleaning'],
   },
   {
+    id: 'construction_hardware',
+    label: 'Construction & Home Depot',
+    shortLabel: 'Construction',
+    subtitle: '61 standalone builders + 35,100 indexed SKUs (26 aisles), modular house, individual fridge/range/dishwasher/microwave/wine appliances, beds, vanities, toilets, gym & routed millwork',
+    accentHex: '#f97316',
+    categories: ['Construction & Home Depot'],
+  },
+  {
     id: 'procedural_labs',
     label: 'Creatures, Labs & Saved',
     shortLabel: 'Labs & Saved',
@@ -275,6 +284,8 @@ export function getDepartmentForProfession(professionId: ProfessionId): LibraryD
       return 'housekeeping_cleaning';
     case 'doctor':
       return 'medical_healthcare';
+    case 'builder':
+      return 'construction_hardware';
     default:
       return null;
   }
@@ -323,18 +334,26 @@ export function searchQuickJumpEntries(
   const scored: Array<{ entry: ProceduralCatalogEntry; score: number }> = [];
 
   for (const item of entries) {
+    const idL = `${item.id} ${item.defaultRecipe.customAssetId ?? ''}`.trim().toLowerCase();
+    const customIdL = (item.defaultRecipe.customAssetId ?? item.id).toLowerCase();
     const shortL = item.shortLabel.toLowerCase();
     const nameL = item.name.toLowerCase();
     const catL = item.category.toLowerCase();
     const dept = getDepartmentForEntry(item);
     const deptL = `${dept.label} ${dept.shortLabel}`.toLowerCase();
     const g2gKeywords = dept.id === 'armory_tactical' ? 'g2g force gaming2gamers armory weapons' : '';
+    const constKeywords =
+      dept.id === 'construction_hardware'
+        ? 'construction home depot hardware lumber building house framing diy contractor appliance fridge refrigerator range oven stove dishwasher microwave wine cooler bed king queen bunk dresser wardrobe armoire hall-tree vanity sink p-trap toilet bidet bookcase desk credenza oled gym squat rack barbell treadmill dumbbell kettlebell laundry dryer vent chamfer routed shaker ogee crown molding ceiling fan chandelier fireplace garage rack tote pressure washer mower earthquake seismic hurricane storm shutter simpson strap hold-down generator ats solar ev charger battery thermostat doorbell camera nvr pergola planter garden sku'
+        : '';
     const haystack = [
+      idL,
       nameL,
       shortL,
       catL,
       deptL,
       g2gKeywords,
+      constKeywords,
       item.description.toLowerCase(),
       (item.parentShortLabel ?? '').toLowerCase(),
       ...item.presets.map((p) => p.label.toLowerCase()),
@@ -343,13 +362,15 @@ export function searchQuickJumpEntries(
     if (!tokens.every((tok) => haystack.includes(tok))) continue;
 
     let score = 0;
-    if (shortL === trimmed || nameL === trimmed) score += 100;
+    if (customIdL === trimmed || shortL === trimmed || nameL === trimmed) score += 100;
     else if (shortL.startsWith(trimmed) || nameL.startsWith(trimmed)) score += 70;
+    else if (trimmed.includes('_') && customIdL.includes(trimmed)) score += 60;
     else if (shortL.includes(trimmed) || nameL.includes(trimmed)) score += 45;
     else if (catL.includes(trimmed) || deptL.includes(trimmed)) score += 25;
     else score += 10;
 
     if (!item.isSubPart) score += 20;
+    if (item.subParts.length > 0) score += 8;
     if (item.kind === 'custom_forge') score += 5;
 
     scored.push({ entry: item, score });

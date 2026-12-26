@@ -1575,6 +1575,325 @@ export function getAssetSimulationProfile(
     };
   }
 
+  if (
+    id === 'tank_tiger_british_v1' ||
+    id === 'tank_qf17pdr_turret_v1' ||
+    id === 'tank_rr_meteor_v12_v1' ||
+    id === 'tank_christie_running_gear_v1' ||
+    id === 'tank_17pdr_ammo_rack_v1'
+  ) {
+    const isMain = id === 'tank_tiger_british_v1';
+    const isMeteor = id === 'tank_rr_meteor_v12_v1';
+    const isTurret = id === 'tank_qf17pdr_turret_v1';
+    const isAmmo = id === 'tank_17pdr_ammo_rack_v1';
+    return {
+      domainLabel: isMain
+        ? 'Tiger I, Built in Britain — "DAUNTLESS" QF 17-pdr Heavy Tank'
+        : isTurret
+          ? 'British Tiger Horseshoe Turret & Ordnance QF 17-Pounder (76.2 mm L/55)'
+          : isMeteor
+            ? 'Rolls-Royce Meteor Mk. IVB 27-Litre 60° V12 Tank Powerpack'
+            : isAmmo
+              ? 'QF 17-Pounder Armoured Stowage & Wireless Set No. 19 Mk. III Kit'
+              : 'British Christie 5-Wheel Suspension & Articulated Cast-Steel Track Pod',
+      thermal: {
+        idealAmbientRangeC: [-30, 50],
+        activeOperatingTempC: isMeteor ? 96 : isMain ? 92 : isTurret ? 68 : 38,
+        damageOrSpoilTempC: isAmmo ? 175 : 340,
+        specificHeatJPerKgK: 470,
+        thermalConductivityWPerMK: 44,
+        flammability: 'non_combustible',
+        waterResistance: 'weather_resistant_ip55',
+      },
+      energy: {
+        source: isMain || isMeteor ? 'fuel_combustion' : isAmmo ? 'battery_dc' : 'passive_none',
+        idleWatts: isMain || isMeteor ? 14000 : isAmmo ? 180 : 0,
+        activePeakWatts: isMain || isMeteor ? 447400 : isTurret ? 6500 : isAmmo ? 420 : 0,
+        storedEnergyLabel: isMain || isMeteor
+          ? '540 L armoured petrol fuel cells feeding twin Solex carburetors on 27.0 L Rolls-Royce Meteor V12 (600 hp @ 2,550 RPM)'
+          : isAmmo
+            ? '24 V DC turret auxiliary dynamo bus powering Wireless Set No. 19 Mk. III (2–8 MHz A-set + 235 MHz B-set)'
+            : 'Hydraulic turret traverse & hydropneumatic QF 17-pdr recoil recuperator',
+        energySummary: isMain
+          ? 'Rolls-Royce Meteor 600 hp V12 paired with Merritt-Brown Z51R triple-differential regenerative steering gearbox'
+          : 'Heavy-cruiser modular ordnance sub-assembly engineered to British War Office depot interchangeability standards',
+      },
+      structural: {
+        realWorldMassKg: Number(Math.max(450, recipeMass).toFixed(0)),
+        carryClass: 'fixed_or_heavy',
+        maxSafeLoadKg: isMain ? 62000 : 14000,
+        buoyancy: 'sinks',
+        dropSurvivalM: 0.35,
+        structuralNote:
+          '100 mm face-hardened / rolled homogeneous armour front glacis & turret mantlet, 80 mm sides, 54.2-tonne combat weight',
+      },
+      acoustics: {
+        idleDb: isMain || isMeteor ? 82 : 42,
+        activePeakDb: isMain || isTurret ? 142 : isMeteor ? 114 : 88,
+        audibleRadiusM: isMain || isTurret ? 2400 : 450,
+        soundCharacter: isMain || isTurret
+          ? 'Crack of 1,204 m/s QF 17-pdr APDS through twin-baffle muzzle brake, sliding-wedge brass ring & deep Meteor V12 roar'
+          : isMeteor
+            ? 'Merlin-heritage 60° V12 12-cylinder exhaust bark paired with twin axial radiator cooling fan rush'
+            : 'Heavy cast-steel track-pin clatter across five rubber-rimmed Christie road wheels',
+      },
+      economics: {
+        unitCostUsd: isMain ? [1650000, 3200000] : [120000, 580000],
+        annualUpkeepUsd: isMain ? 85000 : 18000,
+        carbonFootprintKgCo2e: isMain ? 145000 : 28000,
+        recyclabilityPct: 96,
+        endOfLifePath: 'metal_recycle',
+      },
+    };
+  }
+
+  if (id.startsWith('const_')) {
+    const isHouse = id === 'const_house_kit_v1';
+    const isHeavy =
+      isHouse ||
+      id === 'const_house_foundation_v1' ||
+      id === 'const_concrete_block_v1' ||
+      id === 'const_plywood_sheet_v1' ||
+      id === 'const_house_stairs_v1' ||
+      id === 'const_kitchen_cabinet_v1' ||
+      id === 'const_house_fireplace_v1' ||
+      id === 'const_house_garage_bay_v1' ||
+      id === 'const_garage_rack_shelving_v1' ||
+      id === 'const_storm_seismic_retro_v1' ||
+      id === 'const_garden_patio_center_v1';
+    const isPowerTool =
+      id === 'const_miter_saw_v1' ||
+      id === 'const_cement_mixer_v1' ||
+      id === 'const_hvac_unit_v1' ||
+      id === 'const_jobsite_safety_v1' ||
+      id === 'const_air_compressor_v1' ||
+      id === 'const_water_heater_v1' ||
+      id === 'const_drywall_tile_station_v1' ||
+      id === 'const_kitchen_appliances_v1' ||
+      id.startsWith('const_appliance_') ||
+      id === 'const_house_gym_equipment_v1' ||
+      id === 'const_lighting_ceiling_fan_v1' ||
+      id === 'const_lawn_pressure_washer_v1' ||
+      id === 'const_storm_seismic_retro_v1' ||
+      id === 'const_solar_ev_station_v1' ||
+      id === 'const_smart_home_security_v1';
+    const isElec =
+      id === 'const_elec_roughin_v1' ||
+      id === 'const_jobsite_safety_v1' ||
+      id === 'const_fence_landscape_v1' ||
+      id === 'const_lighting_ceiling_fan_v1' ||
+      id === 'const_kitchen_appliances_v1' ||
+      id.startsWith('const_appliance_') ||
+      id === 'const_house_office_bookcase_v1' ||
+      id === 'const_house_toilet_bidet_v1' ||
+      id === 'const_house_vanity_sink_v1' ||
+      id === 'const_solar_ev_station_v1' ||
+      id === 'const_smart_home_security_v1';
+    const isFuel =
+      id === 'const_lawn_pressure_washer_v1' ||
+      id === 'const_house_fireplace_v1' ||
+      id === 'const_storm_seismic_retro_v1';
+    const mass = Math.max(2, Number(recipeMass.toFixed(1)));
+    return {
+      domainLabel: isHouse || id === 'const_house_garage_bay_v1'
+        ? 'Residential Stick-Built Construction & Home Depot Modular Assembly'
+        : isPowerTool
+          ? 'Jobsite Power Equipment, Home Appliances & MEP Machinery'
+          : isElec
+            ? 'NEC Residential Electrical, Lighting, Solar & Exterior Site Hardware'
+            : 'Building Supply, Millwork & Architectural Construction Materials',
+      thermal: {
+        idealAmbientRangeC: [-15, 45],
+        activeOperatingTempC:
+          id === 'const_house_fireplace_v1'
+            ? 460
+            : id === 'const_appliance_range_oven_v1'
+              ? 230
+              : id === 'const_water_heater_v1' || id === 'const_appliance_dishwasher_v1'
+                ? 62
+                : id === 'const_kitchen_appliances_v1' || id === 'const_appliance_microwave_v1'
+                  ? 185
+                  : id === 'const_appliance_fridge_v1' || id === 'const_appliance_wine_cooler_v1'
+                    ? 4
+                    : id === 'const_storm_seismic_retro_v1'
+                      ? 82
+                      : isPowerTool
+                        ? 52
+                        : 22,
+        damageOrSpoilTempC:
+          id === 'const_house_fireplace_v1'
+            ? 1150
+            : id === 'const_insulation_pack_v1'
+              ? 120
+              : 260,
+        specificHeatJPerKgK: isHeavy ? 880 : 1200,
+        thermalConductivityWPerMK: id === 'const_insulation_pack_v1' ? 0.036 : isHeavy ? 1.4 : 18,
+        flammability:
+          id === 'const_concrete_block_v1' ||
+          id === 'const_rebar_form_v1' ||
+          id === 'const_water_heater_v1' ||
+          id === 'const_house_fireplace_v1' ||
+          id === 'const_kitchen_appliances_v1' ||
+          id.startsWith('const_appliance_') ||
+          id === 'const_storm_seismic_retro_v1' ||
+          id === 'const_solar_ev_station_v1'
+            ? 'non_combustible'
+            : 'slow_burn',
+        waterResistance:
+          isHouse ||
+          id === 'const_house_garage_bay_v1' ||
+          id === 'const_roof_shingles_v1' ||
+          id === 'const_concrete_block_v1' ||
+          id === 'const_hvac_unit_v1' ||
+          id === 'const_fence_landscape_v1' ||
+          id === 'const_lawn_pressure_washer_v1' ||
+          id === 'const_storm_seismic_retro_v1' ||
+          id === 'const_solar_ev_station_v1' ||
+          id === 'const_garden_patio_center_v1'
+            ? 'weather_resistant_ip55'
+            : 'indoor_dry',
+      },
+      energy: {
+        source: isFuel ? 'fuel_combustion' : isPowerTool || isElec ? 'electric_ac' : 'passive_none',
+        idleWatts: id === 'const_smart_home_security_v1' ? 8 : isPowerTool ? 15 : 0,
+        activePeakWatts:
+          id === 'const_storm_seismic_retro_v1'
+            ? 24000
+            : id === 'const_house_fireplace_v1' || id === 'const_solar_ev_station_v1'
+              ? 11500
+              : id === 'const_jobsite_safety_v1'
+                ? 7500
+                : id === 'const_water_heater_v1' || id === 'const_appliance_range_oven_v1'
+                  ? 4500
+                  : id === 'const_lawn_pressure_washer_v1'
+                    ? 4200
+                    : id === 'const_hvac_unit_v1'
+                      ? 3500
+                      : id === 'const_kitchen_appliances_v1'
+                        ? 2800
+                        : id === 'const_miter_saw_v1' || id === 'const_house_gym_equipment_v1'
+                          ? 1800
+                          : id === 'const_air_compressor_v1' || id === 'const_appliance_microwave_v1'
+                            ? 1500
+                            : id === 'const_drywall_tile_station_v1' || id === 'const_appliance_dishwasher_v1'
+                              ? 1200
+                              : id === 'const_cement_mixer_v1' || id === 'const_appliance_fridge_v1'
+                                ? 650
+                                : id === 'const_house_office_bookcase_v1' || id === 'const_house_toilet_bidet_v1'
+                                  ? 280
+                                  : id === 'const_appliance_wine_cooler_v1'
+                                    ? 145
+                                    : id === 'const_lighting_ceiling_fan_v1' || id === 'const_house_vanity_sink_v1'
+                                      ? 85
+                                      : id === 'const_smart_home_security_v1'
+                                        ? 65
+                                        : 0,
+        storedEnergyLabel: isHouse
+          ? '200A 120/240V split-phase residential utility service & HVAC loop'
+          : id === 'const_storm_seismic_retro_v1'
+            ? '24kW NG/LP air-cooled standby generator + 200A NEMA-3R automatic transfer switch'
+            : id === 'const_solar_ev_station_v1'
+              ? '13.5 kWh LiFePO4 wall battery + 840W bifacial PV array + 48A Level-2 EV charger'
+              : id === 'const_smart_home_security_v1'
+                ? '24VAC HVAC control + Cat-6 PoE NVR + Li-ion seismic water shutoff backup'
+                : id === 'const_house_fireplace_v1'
+                  ? 'Seasoned split white-oak hearth logs (~38,000 BTU/hr radiant output)'
+                  : id === 'const_lawn_pressure_washer_v1'
+                    ? '212cc OHV 4-stroke engine + 3200 PSI @ 2.5 GPM brass triplex pump'
+                    : id === 'const_kitchen_appliances_v1'
+                      ? '120/240V dedicated appliance circuit + natural-gas 5-burner manifold'
+                      : id === 'const_water_heater_v1'
+                        ? '50-gallon 60°C domestic hot water thermal reserve (40k BTU / 4.5 kW)'
+                        : id === 'const_air_compressor_v1'
+                          ? '6-gallon 150 PSI compressed pneumatic reservoir'
+                          : isPowerTool
+                            ? '120V AC 15A/20A residential/jobsite branch circuit'
+                            : 'Passive structural building component',
+        energySummary: isHouse
+          ? 'Full residential building envelope rated for IRC climate zone assembly'
+          : 'Jobsite-ready Home Depot pro-grade material, appliance, or equipment',
+      },
+      structural: {
+        realWorldMassKg: mass,
+        carryClass: mass >= 100 ? 'fixed_or_heavy' : mass >= 25 ? 'two_person' : 'one_hand',
+        maxSafeLoadKg: isHouse || id === 'const_house_garage_bay_v1' ? 45000 : id === 'const_garage_rack_shelving_v1' ? 3600 : isHeavy ? 2500 : 350,
+        buoyancy: id.includes('lumber') || id.includes('plywood') || id.includes('truss') || id.includes('wall') || id.includes('stairs') ? 'floats' : 'sinks',
+        dropSurvivalM: isHeavy ? 0.4 : 1.1,
+        structuralNote: 'Manufactured to North American IRC, ASTM, ANSI & NEC residential building standards',
+      },
+      acoustics: {
+        idleDb:
+          id === 'const_smart_home_security_v1'
+            ? 14
+            : id === 'const_solar_ev_station_v1'
+              ? 18
+              : id === 'const_lighting_ceiling_fan_v1'
+                ? 22
+                : id === 'const_kitchen_appliances_v1'
+                  ? 32
+                  : id === 'const_storm_seismic_retro_v1'
+                    ? 36
+                    : isPowerTool
+                      ? 42
+                      : 0,
+        activePeakDb:
+          id === 'const_miter_saw_v1'
+            ? 102
+            : id === 'const_lawn_pressure_washer_v1'
+              ? 94
+              : id === 'const_drywall_tile_station_v1'
+                ? 88
+                : id === 'const_smart_home_security_v1'
+                  ? 85
+                  : id === 'const_cement_mixer_v1'
+                    ? 84
+                    : id === 'const_air_compressor_v1'
+                      ? 82
+                      : id === 'const_jobsite_safety_v1'
+                        ? 74
+                        : id === 'const_hvac_unit_v1'
+                          ? 68
+                          : id === 'const_storm_seismic_retro_v1'
+                            ? 67
+                            : id === 'const_water_heater_v1'
+                              ? 48
+                              : id === 'const_kitchen_appliances_v1'
+                                ? 46
+                                : id === 'const_lighting_ceiling_fan_v1'
+                                  ? 38
+                                  : id === 'const_solar_ev_station_v1'
+                                    ? 34
+                                    : 42,
+        audibleRadiusM: isPowerTool ? 35 : 4,
+        soundCharacter:
+          id === 'const_miter_saw_v1'
+            ? 'High-RPM 12" carbide blade whine transitioning to clean timber kerf cut'
+            : id === 'const_storm_seismic_retro_v1'
+              ? 'Sound-attenuated 3600-RPM V-twin standby generator hum with crisp 200A ATS contactor clack'
+              : id === 'const_smart_home_security_v1'
+                ? 'UL-217 85-dB temporal-3 alarm chime & motorized brass water-valve servo sweep'
+                : id === 'const_lawn_pressure_washer_v1'
+                  ? 'Throaty 212cc OHV engine cadence paired with sharp 3200 PSI fan-jet hiss'
+                  : id === 'const_house_fireplace_v1'
+                    ? 'Warm seasoned oak crackle and gentle chimney flue draft'
+                    : id === 'const_air_compressor_v1'
+                      ? 'Rhythmic pancake piston pump cycle punctuated by crisp 110 PSI framing nailer pops'
+                      : id === 'const_drywall_tile_station_v1'
+                        ? 'Diamond wet-blade ceramic hum with cooling splash mist'
+                        : id === 'const_cement_mixer_v1'
+                          ? 'Rhythmic steel gear ring rumble & wet aggregate tumbling drum'
+                          : 'Solid structural timber/masonry resonance on impact',
+      },
+      economics: {
+        unitCostUsd: isHouse ? [145000, 260000] : isHeavy ? [180, 3200] : [25, 1450],
+        annualUpkeepUsd: isHouse ? 2800 : 40,
+        carbonFootprintKgCo2e: Number(Math.max(4, mass * 0.42).toFixed(0)),
+        recyclabilityPct: 78,
+        endOfLifePath: id.includes('rebar') || id.includes('hvac') || id.includes('miter') || id.includes('compressor') || id.includes('water_heater') || id.includes('storm_seismic') || id.includes('solar_ev') ? 'metal_recycle' : 'mixed_recycle',
+      },
+    };
+  }
+
   // --- 0D. MUSICIAN STUDIO · INSTRUMENTS & SYNTHESIZERS ---
   if (id.startsWith('inst_') || id.startsWith('keytar_') || cat.includes('instrument')) {
     const spec: Record<
@@ -2303,7 +2622,7 @@ export function getAssetSimulationProfile(
   }
 
   // --- 3. LIVESTOCK COW ---
-  if (id === 'livestock_cow_v1' || cat.includes('livestock')) {
+  if (id === 'livestock_cow_v1' || id === 'livestock_horse_v1' || cat.includes('livestock')) {
     return {
       domainLabel: 'Living Livestock & Ranch Mount',
       thermal: {

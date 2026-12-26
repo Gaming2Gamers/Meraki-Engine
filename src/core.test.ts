@@ -7,6 +7,30 @@ import {
   quantizeHexToRobloxBrickColor,
   SPATIAL_REALITY_STYLES,
 } from './config/spatialRealities';
+import { buildEngineeringPdfReport } from './export/engineeringPdfReport';
+import { buildMaterialBundle } from './materials/pbrForge';
+import {
+  applyUniversalCadBevelsToAsset,
+  bevelRawPrimitiveGeometry,
+  classifyCadBevelProfile,
+} from './utils/universalCadBeveler';
+import {
+  getPresetLightingDefaults,
+  kelvinToHexColor,
+} from './viewport/lookdev';
+import {
+  applyTaubinRingGridSmoothing,
+  computeNeckPoseTargets,
+  createNeckPhysicsState,
+  evaluateNeckMuscleDeformation,
+  evaluateNeckSpineFrame,
+  HORSE_BREED_ORDER,
+  HORSE_GAIT_ORDER,
+  sampleHorseGaitPose,
+  solveHorseLegIk,
+  stepNeckPhysics,
+} from './customAssets/livestock/horseMath';
+import { LIVESTOCK_HORSE_CUSTOM_ASSET } from './customAssets/livestock/horseCatalog';
 import {
   classifyUsageCategory,
   resolveUniversalVrmAnchors,
@@ -75,6 +99,40 @@ import {
 } from './customAssets/medical/medicalCatalog';
 import { EXPANSION_ASSET_IDS } from './customAssets/expansion/expansionCatalog';
 import {
+  buildHouseRoomSchedule,
+  computeHouseBillOfMaterials,
+  cycleRoomTypeForSlot,
+  evaluateHouseDisasterTelemetry,
+  evaluateLoadBearingStudStress,
+  generateProceduralRoomOverrides,
+  getHouseHeavyLoadSpec,
+  getHouseRoomTemplate,
+  HOUSE_HEAVY_LOAD_CATALOG,
+  HOUSE_ROOM_TEMPLATES,
+  resolveSmartSlotForRoomTemplate,
+  sampleDisasterKinematics,
+  sampleStudStressColorRgb,
+} from './customAssets/construction/houseBuilderSim';
+import {
+  ConstructionBatcher,
+  CONSTRUCTION_UV_PER_METER,
+  createConstructionMaterials,
+} from './customAssets/construction/constructionCommon';
+import {
+  getHomeDepotSkuByIndex,
+  HOME_DEPOT_AISLES,
+  searchHomeDepotSkus,
+  synthesizeRecipeForHomeDepotSku,
+  TOTAL_HOME_DEPOT_SKU_COUNT,
+} from './config/homeDepotSkuCatalog';
+import {
+  addSkuToCart,
+  computeProjectCartTotals,
+  formatProjectCartCsv,
+  importHouseBomToCart,
+  updateCartItemQty,
+} from './config/projectCart';
+import {
   computeDeterministicD20Roll,
   createInitialDiceTowerState,
   createInitialDrillState,
@@ -129,6 +187,8 @@ import {
   createChamferedCylinderGeometry,
   createCrownedYachtRoofGeometry,
   createRoundedPlateGeometry,
+  createRoundOverBoxGeometry,
+  createRoundOverCylinderGeometry,
 } from './utils/chamferGeometry';
 import {
   buildVrmScaleAvatar,
@@ -670,7 +730,9 @@ test('Custom Parametric Asset registry serves Tire & Wheel object-specific slide
   assert.equal(appleMain?.subParts.length, 1, 'Orchard Apple Tree must nest its harvest crate sub-part');
   const goldenMain = mainBrowse.find((c) => c.id === 'custom:robo_golden_gp162_chassis_v1');
   assert.equal(goldenMain?.subParts.length, 5, 'Golden GP161/GP162 Chassis must nest all 5 tool-less disassembly sub-parts');
-  assert.equal(getMainCustomAssets().length, 243);
+  assert.equal(getMainCustomAssets().length, 306);
+  assert.equal(getSubPartsForMainAsset('const_house_kit_v1').length, 11);
+  assert.equal(getSubPartsForMainAsset('tank_tiger_british_v1').length, 4);
   assert.equal(getSubPartsForMainAsset('food_artisan_pizza_v1').length, 2);
   assert.equal(getSubPartsForMainAsset('robo_golden_gp162_chassis_v1').length, 5);
   assert.equal(getSubPartsForMainAsset('vehicle_complete_v8').length, 22);
@@ -773,7 +835,7 @@ test('Custom Parametric Asset registry serves Tire & Wheel object-specific slide
     'Searching "nvr2" from Main Objects must pop up the PG Drives nVR2 50A Joystick sub-part',
   );
   const customOnly = filterProceduralCatalog(catalog, '', 'custom_forge');
-  assert.equal(customOnly.length, 317);
+  assert.equal(customOnly.length, 395);
 });
 
 test('Heavy Equipment kinematic solvers compute exact Ackermann steering, 4-bar dogbone knee, and stadium track poses', () => {
@@ -3782,8 +3844,8 @@ test('36. Food & Bakery section (Bread Slice, Artisan Loaf & Boiled Bagel) passe
 });
 
 test('37. Profession Studio Workspaces (8 profiles incl. Computer Engineer) & 5 Fruit and Veggie Culinary Dishes pass catalog resolution, 6-point Sanity Gate, nutrition math, and interactive culinary actions', () => {
-  // 1. Verify all 14 Profession Studio Workspaces resolve 100% of featured assets to real registered custom assets
-  assert.equal(PROFESSION_PROFILES.length, 14, 'Studio must ship 14 profession workspace profiles incl. G2G Force, Archivist, Angler, Housekeeper & Doctor');
+  // 1. Verify all 15 Profession Studio Workspaces resolve 100% of featured assets to real registered custom assets
+  assert.equal(PROFESSION_PROFILES.length, 15, 'Studio must ship 15 profession workspace profiles incl. Construction & Home Depot, G2G Force, Archivist, Angler, Housekeeper & Doctor');
   const mainIds = new Set(getMainCustomAssets().map((a) => a.id));
   for (const prof of PROFESSION_PROFILES) {
     assert.ok(prof.featuredAssets.length >= 4, `${prof.id} must curate >= 4 featured assets`);
@@ -3998,12 +4060,12 @@ test('39. Upgraded Library (13 Visual Departments incl. Medical, Music & Houseke
   const catalog = buildProceduralCatalog([]);
   const mainCount = catalog.filter((e) => !e.isSubPart).length;
 
-  // 1. All 13 Visual Departments sum cleanly to 100% of main catalog entries (zero missed items)
+  // 1. All 14 Visual Departments sum cleanly to 100% of main catalog entries (zero missed items)
   const grouped = groupMainEntriesByDepartment(catalog);
-  assert.equal(grouped.length, 13);
-  assert.equal(LIBRARY_DEPARTMENTS.length, 13);
+  assert.equal(grouped.length, 14);
+  assert.equal(LIBRARY_DEPARTMENTS.length, 14);
   const groupedTotal = grouped.reduce((acc, g) => acc + g.count, 0);
-  assert.equal(groupedTotal, mainCount, `Expected all ${mainCount} main assets grouped across 13 departments, got ${groupedTotal}`);
+  assert.equal(groupedTotal, mainCount, `Expected all ${mainCount} main assets grouped across 14 departments, got ${groupedTotal}`);
   for (const g of grouped) {
     assert.ok(g.count >= 1, `Department ${g.department.label} should not be empty`);
   }
@@ -8521,4 +8583,2414 @@ test('76. Express Train & Locomotive (Steam Pacific, Shinkansen Bullet, SD70 Die
   dummyMats.glass.dispose();
   dummyMats.emissive.dispose();
 });
+
+test('77. Tiger I, Built in Britain ("DAUNTLESS") + 4 modular sub-parts pass progressive cutaway, track loop, 17-pdr ballistics, 7-point Sanity Gate & Commander HUD bridge', async () => {
+  const {
+    computeCutawayWeights,
+    createInitialBritishTigerState,
+    dispatchBritishTigerAction,
+    sampleTrackLoopPoint,
+    stepBritishTigerSim,
+  } = await import('./customAssets/armor/britishTigerMath');
+
+  // 1. Progressive 4-stage cutaway staging checks (0% -> 25% -> 50% -> 75% -> 100%)
+  const w0 = computeCutawayWeights(0);
+  const w50 = computeCutawayWeights(50);
+  const w100 = computeCutawayWeights(100);
+  assert.equal(w0.fenderPeel01, 0);
+  assert.equal(w0.engineDeckPeel01, 0);
+  assert.ok(w50.fenderPeel01 >= 0.99 && w50.turretPeel01 >= 0.5, 'At 50% cutaway, fender and turret wall must peel open');
+  assert.equal(w100.engineDeckPeel01, 1, 'At 100% cutaway, rear Meteor V12 deck must be fully open');
+
+  // 2. Closed 6-segment Christie track loop spline continuity & finite pitches
+  for (let i = 0; i < 84; i++) {
+    const pt = sampleTrackLoopPoint(i / 84);
+    assert.ok(Number.isFinite(pt.y) && Number.isFinite(pt.z) && Number.isFinite(pt.pitchRad));
+    assert.ok(pt.y >= 0.01 && pt.y <= 1.25, `Track link ${i} y out of range: ${pt.y}`);
+  }
+
+  // 3. Simulation state: turret traverse, QF 17-pdr firing recoil & Meteor V12 driving
+  let sim = createInitialBritishTigerState('scc15_normandy', 0);
+  sim = dispatchBritishTigerAction(sim, 'set_turret_deg', '-25').next;
+  sim = dispatchBritishTigerAction(sim, 'set_gun_deg', '8').next;
+  sim = dispatchBritishTigerAction(sim, 'set_cutaway_pct', '100').next;
+  const fireRes = dispatchBritishTigerAction(sim, 'fire_17pdr');
+  sim = fireRes.next;
+  assert.equal(fireRes.triggerCannon, true);
+  assert.equal(sim.shotsFired, 1);
+  assert.equal(sim.roundsRemaining, 63);
+  sim = dispatchBritishTigerAction(sim, 'toggle_drive').next;
+  for (let i = 0; i < 40; i++) stepBritishTigerSim(sim, 0.05);
+  assert.ok(sim.turretCurrentDeg < -20, 'Turret must damp smoothly toward -25°');
+  assert.ok(sim.cutawayCurrentPct > 95, 'Cutaway must damp smoothly to 100%');
+  assert.ok(sim.speedKmh > 15 && sim.meteorRpm > 1500, 'Meteor V12 drive must accelerate speed & RPM');
+  assert.ok(sim.trackPhase01 > 0 && sim.wheelAngleRad > 0, 'Track links and Christie wheels must roll');
+
+  const dummyMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0x62684c }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x383e2f }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xe8c948 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0x1a2d3d }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xffd27a }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  // 4. All 3 British Tiger I main presets pass 7-point Sanity Gate & expose Commander HUD bridge
+  const tigerDef = getCustomParametricAsset('tank_tiger_british_v1');
+  assert.equal(tigerDef.presets.length, 3);
+  for (const preset of tigerDef.presets) {
+    const gen = tigerDef.generate(preset.recipe, dummyMats, false);
+    const colliders = synthesizeColliders(gen.root, preset.recipe);
+    const report = runSanityGateAudit(gen.root, colliders, {
+      recipe: preset.recipe,
+      vrmAnchors: gen.vrmAnchors,
+      partSockets: gen.partSockets,
+    });
+    assert.equal(
+      report.overall,
+      'PASS',
+      `British Tiger preset ${preset.id} failed Sanity Gate: ${report.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+    );
+    assert.ok(report.drawCalls <= 48, `British Tiger preset ${preset.id} draw calls too high: ${report.drawCalls}`);
+
+    const bridge = gen.interactiveBridge!;
+    assert.ok(bridge, `${preset.id} must expose interactiveBridge`);
+    const st0 = bridge.getState();
+    assert.equal(st0.kind, 'british_tiger_tank');
+    bridge.dispatchAction('set_cutaway_pct', '100');
+    bridge.dispatchAction('fire_17pdr');
+    bridge.dispatchAction('select_detail', 'meteor_v12');
+    gen.update(0.05, 0.5, 0, new THREE.Vector3());
+    const st1 = bridge.getState();
+    assert.equal(st1.kind, 'british_tiger_tank');
+    if (st1.kind === 'british_tiger_tank') {
+      assert.equal(st1.cutawayPct, 100);
+      assert.equal(st1.shotsFired, 1);
+      assert.equal(st1.selectedDetailId, 'meteor_v12');
+    }
+    const code = tigerDef.generateThreeModuleBody(preset.recipe);
+    assert.ok(code.includes('DAUNTLESS'), 'Standalone Three.js codegen must reference DAUNTLESS British Tiger');
+    gen.dispose();
+  }
+
+  // 5. All 4 standalone modular sub-parts pass Sanity Gate & symmetric relationships
+  const subpartIds = [
+    'tank_qf17pdr_turret_v1',
+    'tank_rr_meteor_v12_v1',
+    'tank_christie_running_gear_v1',
+    'tank_17pdr_ammo_rack_v1',
+  ];
+  const tigerLinks = getAssetRelationships('tank_tiger_british_v1');
+  for (const subId of subpartIds) {
+    const subDef = getCustomParametricAsset(subId);
+    const subRecipe = getDefaultCustomAssetRecipe(subId);
+    const subGen = subDef.generate(subRecipe, dummyMats, false);
+    const subColliders = synthesizeColliders(subGen.root, subRecipe);
+    const subReport = runSanityGateAudit(subGen.root, subColliders, {
+      recipe: subRecipe,
+      vrmAnchors: subGen.vrmAnchors,
+      partSockets: subGen.partSockets,
+    });
+    assert.equal(
+      subReport.overall,
+      'PASS',
+      `Sub-part ${subId} failed Sanity Gate: ${subReport.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+    );
+    assert.ok(
+      tigerLinks.some((r) => r.targetId === subId),
+      `tank_tiger_british_v1 must link symmetrically to ${subId}`,
+    );
+    subGen.dispose();
+  }
+
+  dummyMats.primary.dispose();
+  dummyMats.secondary.dispose();
+  dummyMats.accent.dispose();
+  dummyMats.glass.dispose();
+  dummyMats.emissive.dispose();
+});
+
+test('78. Construction & Home Depot section (28 mains + 5 house sub-parts, 12 sockets, builder profession & Sanity Gate PASS)', () => {
+  // 1. Profession & Library department wiring
+  const builderProf = getProfessionProfile('builder');
+  assert.equal(builderProf.id, 'builder');
+  assert.equal(builderProf.primaryLibraryCategory, 'Construction & Home Depot');
+  const dept = LIBRARY_DEPARTMENTS.find((d) => d.id === 'construction_hardware');
+  assert.ok(dept, 'Missing construction_hardware library department');
+  assert.ok(dept.categories.includes('Construction & Home Depot'));
+
+  // 2. Quick-Jump Spotlight search hits for Home Depot terms
+  const catalog = buildProceduralCatalog([]);
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'home depot', 30).some((e) => e.defaultRecipe.customAssetId === 'const_house_kit_v1'),
+    'Searching "home depot" must surface Construction & Home Depot assets',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'lumber', 10).some((e) => e.defaultRecipe.customAssetId === 'const_lumber_rack_v1'),
+    'Searching "lumber" must find const_lumber_rack_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'house', 10).some((e) => e.defaultRecipe.customAssetId === 'const_house_kit_v1'),
+    'Searching "house" must find const_house_kit_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'miter saw', 10).some((e) => e.defaultRecipe.customAssetId === 'const_miter_saw_v1'),
+    'Searching "miter saw" must find const_miter_saw_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'kitchen', 15).some((e) => e.defaultRecipe.customAssetId === 'const_kitchen_cabinet_v1'),
+    'Searching "kitchen" must find const_kitchen_cabinet_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'compressor', 10).some((e) => e.defaultRecipe.customAssetId === 'const_air_compressor_v1'),
+    'Searching "compressor" must find const_air_compressor_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'water heater', 10).some((e) => e.defaultRecipe.customAssetId === 'const_water_heater_v1'),
+    'Searching "water heater" must find const_water_heater_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'tile saw', 10).some((e) => e.defaultRecipe.customAssetId === 'const_drywall_tile_station_v1'),
+    'Searching "tile saw" must find const_drywall_tile_station_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'fence', 10).some((e) => e.defaultRecipe.customAssetId === 'const_fence_landscape_v1'),
+    'Searching "fence" must find const_fence_landscape_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'refrigerator', 10).some((e) => e.defaultRecipe.customAssetId === 'const_kitchen_appliances_v1'),
+    'Searching "refrigerator" must find const_kitchen_appliances_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'ceiling fan', 10).some((e) => e.defaultRecipe.customAssetId === 'const_lighting_ceiling_fan_v1'),
+    'Searching "ceiling fan" must find const_lighting_ceiling_fan_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'garage rack', 10).some((e) => e.defaultRecipe.customAssetId === 'const_garage_rack_shelving_v1'),
+    'Searching "garage rack" must find const_garage_rack_shelving_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'pressure washer', 10).some((e) => e.defaultRecipe.customAssetId === 'const_lawn_pressure_washer_v1'),
+    'Searching "pressure washer" must find const_lawn_pressure_washer_v1',
+  );
+  assert.ok(
+    searchQuickJumpEntries(catalog, 'fireplace', 10).some((e) => e.defaultRecipe.customAssetId === 'const_house_fireplace_v1'),
+    'Searching "fireplace" must find const_house_fireplace_v1',
+  );
+
+  // 3. Deterministic Home Depot Bill of Materials (BOM) & Cost Estimator across Stages 1..5
+  const bom1 = computeHouseBillOfMaterials(1, 0);
+  const bom3 = computeHouseBillOfMaterials(3, 0);
+  const bom5 = computeHouseBillOfMaterials(5, 0);
+  assert.equal(bom1.floorAreaSqFt, 358);
+  assert.equal(bom1.activeSocketsCount, 2);
+  assert.equal(bom3.activeSocketsCount, 8);
+  assert.equal(bom5.activeSocketsCount, 12);
+  assert.ok(bom1.totalEstimatedUsd < bom3.totalEstimatedUsd && bom3.totalEstimatedUsd < bom5.totalEstimatedUsd);
+  assert.equal(bom5.studCount2x4, 124);
+  assert.ok(bom5.items.length >= 8);
+
+  // 4. House kit nests 11 sub-parts, exposes 13 complementary PartSockets & live house_builder interactiveBridge
+  const houseDef = getCustomParametricAsset('const_house_kit_v1');
+  assert.equal(getSubPartsForMainAsset('const_house_kit_v1').length, 11);
+  const houseLinks = getAssetRelationships('const_house_kit_v1');
+  assert.ok(houseLinks.length >= 40, `Expected >=40 symmetric house links, got ${houseLinks.length}`);
+
+  const dummyMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xf97316, roughness: 0.45 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x3a3f47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd1aa76, roughness: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  // 5. Audit EVERY Construction asset & preset (72 total: 61 main + 11 sub-parts) against the 7-check Sanity Gate!
+  const constAssets = getMainCustomAssets()
+    .filter((a) => a.id.startsWith('const_'))
+    .concat(getSubPartsForMainAsset('const_house_kit_v1'));
+  assert.equal(constAssets.length, 72, `Expected 72 const_* assets (61 main + 11 sub-parts), got ${constAssets.length}`);
+
+  const houseGen = houseDef.generate(houseDef.presets[0].recipe, dummyMats, false);
+  assert.equal(houseGen.partSockets?.length, 13, 'Modular House Kit must emit 13 complementary PartSockets');
+  assert.ok(houseGen.interactiveBridge, 'Modular House Kit must expose live interactiveBridge');
+  const initHud = houseGen.interactiveBridge!.getState();
+  assert.equal(initHud.kind, 'house_builder');
+  if (initHud.kind === 'house_builder') {
+    assert.equal(initHud.activeStage, 5);
+    assert.equal(initHud.frontDoorOpen, false);
+    assert.equal(initHud.cutawayPct, 0);
+    assert.equal(initHud.quakeMagnitude, 0);
+    assert.equal(initHud.stormCategory, 0);
+    assert.equal(initHud.seismicStormRetrofit, false);
+    assert.equal(initHud.structuralStatus, 'NOMINAL');
+  }
+  houseGen.interactiveBridge!.dispatchAction('house_toggle_door');
+  houseGen.interactiveBridge!.dispatchAction('house_set_cutaway', '65');
+  houseGen.interactiveBridge!.dispatchAction('house_set_stage', '2');
+  houseGen.interactiveBridge!.dispatchAction('house_set_quake', '7.9');
+  houseGen.interactiveBridge!.dispatchAction('house_set_storm', '3');
+  houseGen.update(0.1, 0.2, 0, new THREE.Vector3());
+  const stressedHud = houseGen.interactiveBridge!.getState();
+  assert.equal(stressedHud.kind, 'house_builder');
+  if (stressedHud.kind === 'house_builder') {
+    assert.equal(stressedHud.frontDoorOpen, true);
+    assert.equal(stressedHud.cutawayPct, 65);
+    assert.equal(stressedHud.activeStage, 2);
+    assert.equal(stressedHud.quakeMagnitude, 7.9);
+    assert.equal(stressedHud.stormCategory, 3);
+    assert.equal(stressedHud.structuralStatus, 'CRITICAL_OVERSTRESS');
+    assert.equal(stressedHud.gridOnline, false);
+    assert.equal(stressedHud.powerStatusLabel, 'GRID OUTAGE (NO BACKUP GEN)');
+  }
+  houseGen.interactiveBridge!.dispatchAction('house_set_stage', '5');
+  houseGen.interactiveBridge!.dispatchAction('house_toggle_retrofit');
+  houseGen.update(0.1, 0.4, 0, new THREE.Vector3());
+  const retroHud = houseGen.interactiveBridge!.getState();
+  assert.equal(retroHud.kind, 'house_builder');
+  if (retroHud.kind === 'house_builder') {
+    assert.equal(retroHud.seismicStormRetrofit, true);
+    assert.equal(retroHud.powerStatusLabel, '24kW STANDBY GEN + ATS ACTIVE');
+    assert.ok(
+      retroHud.safetyUtilizationPct < (stressedHud.kind === 'house_builder' ? stressedHud.safetyUtilizationPct : 999),
+      'Stage 5 ZIP sheathing + Simpson HD3B/H2.5AZ retrofit must sharply reduce structural utilization',
+    );
+  }
+  houseGen.dispose();
+
+  for (const def of constAssets) {
+    assert.equal(def.category, 'Construction & Home Depot');
+    assert.ok(getAssetRelationships(def.id).length >= 1, `Missing relationship link on ${def.id}`);
+    const codeBody = def.generateThreeModuleBody(def.presets[0].recipe);
+    assert.ok(codeBody.includes('plinth') && codeBody.includes('hardware'), `Expected multi-part Three.js codegen on ${def.id}`);
+    assert.ok(!codeBody.includes('Math.random'), `Three.js codegen on ${def.id} must never use Math.random()`);
+    for (const preset of def.presets) {
+      const gen = def.generate(preset.recipe, dummyMats, false);
+      gen.update(0.016, 0.5, 0, new THREE.Vector3());
+      const colliders = synthesizeColliders(gen.root, preset.recipe);
+      const report = runSanityGateAudit(gen.root, colliders, {
+        recipe: preset.recipe,
+        vrmAnchors: gen.vrmAnchors,
+        partSockets: gen.partSockets,
+      });
+      assert.equal(
+        report.overall,
+        'PASS',
+        `Construction preset ${def.id}/${preset.id} failed Sanity Gate: ${report.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+      );
+      assert.ok(report.drawCalls <= 18, `Expected low draw calls on ${def.id}/${preset.id}, got ${report.drawCalls}`);
+      gen.dispose();
+    }
+  }
+
+  dummyMats.primary.dispose();
+  dummyMats.secondary.dispose();
+  dummyMats.accent.dispose();
+  dummyMats.glass.dispose();
+  dummyMats.emissive.dispose();
+});
+
+test('79. Earthquake & Cat-5 Hurricane physics + 35,100-SKU Home Depot 26-Aisle inventory synthesize valid Sanity-Gate 3D assets', () => {
+  // 1. Seismic & Hurricane Structural Physics + 24kW ATS Failover + Retrofit BOM
+  const bareFrameQuake = evaluateHouseDisasterTelemetry(2, 7.9, 0, false, true);
+  assert.equal(bareFrameQuake.structuralStatus, 'CRITICAL_OVERSTRESS');
+  assert.ok(bareFrameQuake.interStoryDriftPct > 2.0, 'Unbraced Stage 2 studs in M 7.9 must exceed 2.0% IRC drift limit');
+  assert.equal(bareFrameQuake.gridOnline, false);
+  assert.equal(bareFrameQuake.powerStatusLabel, 'GRID OUTAGE (NO BACKUP GEN)');
+  assert.equal(bareFrameQuake.effectiveLightsPowered, false);
+
+  const retroStage5Quake = evaluateHouseDisasterTelemetry(5, 7.9, 0, true, true);
+  assert.ok(
+    retroStage5Quake.interStoryDriftPct < bareFrameQuake.interStoryDriftPct * 0.4,
+    'ZIP shear walls + Simpson HD3B hold-downs must cut inter-story drift by >60%',
+  );
+  assert.equal(retroStage5Quake.powerStatusLabel, '24kW STANDBY GEN + ATS ACTIVE');
+  assert.equal(retroStage5Quake.effectiveLightsPowered, true);
+
+  const cat5Unretrofitted = evaluateHouseDisasterTelemetry(5, 0, 5, false, true);
+  assert.equal(cat5Unretrofitted.windSpeedMph, 170);
+  assert.ok(cat5Unretrofitted.roofUpliftLbs > cat5Unretrofitted.trussTieCapacityLbs);
+  assert.equal(cat5Unretrofitted.structuralStatus, 'CRITICAL_OVERSTRESS');
+
+  const cat5Retrofitted = evaluateHouseDisasterTelemetry(5, 0, 5, true, true);
+  assert.equal(cat5Retrofitted.trussTieCapacityLbs, 16800);
+  assert.ok(cat5Retrofitted.roofUpliftLbs < cat5Retrofitted.trussTieCapacityLbs);
+  assert.notEqual(cat5Retrofitted.structuralStatus, 'CRITICAL_OVERSTRESS');
+
+  const kin = sampleDisasterKinematics(cat5Retrofitted, 1.35);
+  const quakeKin = sampleDisasterKinematics(retroStage5Quake, 1.35);
+  assert.ok(Math.abs(quakeKin.groundDx) > 0 || Math.abs(quakeKin.groundDz) > 0);
+  assert.ok(kin.rainFallSpeedMps > 12 && kin.rainWindSlopeX > 0.8);
+
+  const bomBase = computeHouseBillOfMaterials(5, 0, false);
+  const bomRetro = computeHouseBillOfMaterials(5, 0, true);
+  assert.equal(bomRetro.totalEstimatedUsd - bomBase.totalEstimatedUsd, 5480);
+
+  // 2. 35,100-SKU Home Depot 26-Aisle Inventory & 3D Recipe Synthesis
+  assert.equal(TOTAL_HOME_DEPOT_SKU_COUNT, 35100);
+  assert.equal(HOME_DEPOT_AISLES.length, 26);
+
+  const sampleIndices = [0, 1349, 1350, 18225, 30510, 35099];
+  const seenSkuNums = new Set<string>();
+  const dummyMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xf97316, roughness: 0.45 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x3a3f47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd1aa76, roughness: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  for (const idx of sampleIndices) {
+    const sku = getHomeDepotSkuByIndex(idx);
+    assert.ok(!seenSkuNums.has(sku.skuNumber), `Duplicate SKU number ${sku.skuNumber}`);
+    seenSkuNums.add(sku.skuNumber);
+    const recipe = synthesizeRecipeForHomeDepotSku(sku);
+    const def = getCustomParametricAsset(recipe.customAssetId);
+    assert.equal(def.id, sku.targetAssetId, `SKU ${sku.skuNumber} targeted unregistered asset ${sku.targetAssetId}`);
+    const gen = def.generate(recipe, dummyMats, false);
+    const colliders = synthesizeColliders(gen.root, recipe);
+    const report = runSanityGateAudit(gen.root, colliders, {
+      recipe,
+      vrmAnchors: gen.vrmAnchors,
+      partSockets: gen.partSockets,
+    });
+    assert.equal(
+      report.overall,
+      'PASS',
+      `Synthesized SKU ${sku.skuNumber} (${def.id}) failed Sanity Gate: ${report.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+    );
+    gen.dispose();
+  }
+
+  const searchStrap = searchHomeDepotSkus({ query: 'H2.5AZ', limit: 10 });
+  assert.ok(searchStrap.totalMatches >= 9, `Expected >=9 H2.5AZ hurricane strap SKUs, got ${searchStrap.totalMatches}`);
+  const searchGen = searchHomeDepotSkus({ query: '24kW', limit: 10 });
+  assert.ok(searchGen.totalMatches >= 9, `Expected >=9 24kW standby generator SKUs, got ${searchGen.totalMatches}`);
+  const searchSolar = searchHomeDepotSkus({ query: '420W', aisleNumber: 15, limit: 10 });
+  assert.ok(searchSolar.totalMatches >= 9, `Expected >=9 420W solar SKUs in Aisle 15, got ${searchSolar.totalMatches}`);
+
+  dummyMats.primary.dispose();
+  dummyMats.secondary.dispose();
+  dummyMats.accent.dispose();
+  dummyMats.glass.dispose();
+  dummyMats.emissive.dispose();
+});
+
+test('80. 35,100-SKU 3D dimensional scaling, Project Cart BOM, live House procedural locks/vinyl windows/fire/flood/overload detachment/solar circuits, walkableZones & lot_grid manifest', () => {
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xf97316, roughness: 0.45 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x3a3f47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd1aa76, roughness: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  // 1. True 3D Dimensional Scaling across 35,100 SKUs (8 ft vs 16 ft lumber & 1-Quart vs 5-Gallon paint)
+  const lumber8 = searchHomeDepotSkus({ aisleNumber: 1, query: '8 ft', limit: 5 }).items[0];
+  const lumber16 = searchHomeDepotSkus({ aisleNumber: 1, query: '16 ft', limit: 5 }).items[0];
+  assert.ok(lumber8 && lumber16, 'Expected 8 ft and 16 ft lumber SKUs in Aisle 01');
+  assert.ok(lumber8.realDimsLabel.length > 0 && lumber16.realDimsLabel.length > 0);
+
+  const rec8 = synthesizeRecipeForHomeDepotSku(lumber8);
+  const rec16 = synthesizeRecipeForHomeDepotSku(lumber16);
+  const gen8 = generateAssetForRecipe(rec8, sharedMats, false);
+  const gen16 = generateAssetForRecipe(rec16, sharedMats, false);
+
+  const box8 = computeSolidAssetBox(gen8.root);
+  const box16 = computeSolidAssetBox(gen16.root);
+  const size8 = box8.getSize(new THREE.Vector3());
+  const size16 = box16.getSize(new THREE.Vector3());
+  const maxHoriz8 = Math.max(size8.x, size8.z);
+  const maxHoriz16 = Math.max(size16.x, size16.z);
+  assert.ok(
+    maxHoriz16 > maxHoriz8 * 1.45,
+    `Expected 16 ft SKU 3D span (${maxHoriz16.toFixed(2)}m) > 1.45x 8 ft SKU span (${maxHoriz8.toFixed(2)}m)`,
+  );
+  assert.ok(Math.abs(box8.min.y) < 0.015 && Math.abs(box16.min.y) < 0.015, 'Scaled SKUs must re-ground cleanly at y=0');
+
+  for (const [label, rec, gen] of [
+    ['8ft Lumber', rec8, gen8],
+    ['16ft Lumber', rec16, gen16],
+  ] as const) {
+    const cols = synthesizeColliders(gen.root, rec);
+    const audit = runSanityGateAudit(gen.root, cols, {
+      recipe: rec,
+      vrmAnchors: gen.vrmAnchors,
+      partSockets: gen.partSockets,
+    });
+    assert.equal(
+      audit.overall,
+      'PASS',
+      `Scaled SKU ${label} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}`).join(',')}`,
+    );
+    gen.dispose();
+  }
+
+  // 2. Project Cart, Contractor Pick-List & CSV Receipt Engine
+  let cart = addSkuToCart([], lumber8, 4);
+  cart = addSkuToCart(cart, lumber16, 2);
+  cart = updateCartItemQty(cart, `sku:${lumber8.skuNumber}`, 6);
+  const houseBomBase = computeHouseBillOfMaterials(5, 0, false, {
+    windowStyle: 2,
+    lockStyle: 2,
+    doorStyle: 1,
+    solarBatteryInstalled: true,
+  });
+  cart = importHouseBomToCart(cart, houseBomBase.items);
+  const totals = computeProjectCartTotals(cart);
+  assert.ok(totals.distinctLines >= 12, `Expected >=12 distinct cart lines, got ${totals.distinctLines}`);
+  assert.ok(totals.grandTotalUsd > totals.subtotalUsd, 'Grand total must include estimated tax');
+  assert.ok(totals.totalMassLbs > 500, 'Expected realistic contractor load weight in lbs');
+  assert.ok(
+    totals.aisleGroups.every((g, i, arr) => i === 0 || arr[i - 1]!.aisleNumber <= g.aisleNumber),
+    'Aisle pick-list groups must be sorted sequentially by aisle number',
+  );
+  const csv = formatProjectCartCsv(cart);
+  assert.ok(csv.includes('SKU_Number') && csv.includes('GRAND_TOTAL'), 'CSV receipt must contain header and GRAND_TOTAL');
+
+  // 3. Live Procedural House Hardware (Vinyl Windows, Entry Doors, Smart Locks/2K Doorbell), Fire/Flood/Overload & WalkableZones
+  const houseRecipe = getDefaultCustomAssetRecipe('const_house_kit_v1');
+  assert.ok(houseRecipe, 'Expected default recipe for const_house_kit_v1');
+  const houseGen = generateAssetForRecipe(houseRecipe, sharedMats, false);
+  const bridge = houseGen.interactiveBridge;
+  assert.ok(bridge, 'Expected interactive bridge on const_house_kit_v1');
+  const camOrigin = new THREE.Vector3();
+
+  const snap0 = bridge.getState();
+  assert.equal(snap0.kind, 'house_builder');
+  if (snap0.kind === 'house_builder') {
+    const baseUsd = snap0.totalEstimatedUsd;
+
+    // Live architectural hardware swaps
+    bridge.dispatchAction('house_set_window_style', '1'); // Casement Crank
+    bridge.dispatchAction('house_set_door_style', '2'); // Modern Flush Steel
+    bridge.dispatchAction('house_set_lock_style', '2'); // 2K HDR Video Doorbell + Grade-1 Smart Lock
+    const snapHw = bridge.getState();
+    assert.equal(snapHw.kind, 'house_builder');
+    if (snapHw.kind === 'house_builder') {
+      assert.equal(snapHw.windowStyle, 1);
+      assert.ok(snapHw.windowStyleLabel.includes('Casement'));
+      assert.equal(snapHw.doorStyle, 2);
+      assert.equal(snapHw.lockStyle, 2);
+      assert.ok(snapHw.lockStyleLabel.includes('2K'));
+      assert.ok(snapHw.totalEstimatedUsd > baseUsd, 'Upgraded windows + 2K smart lock must update House BOM total');
+    }
+
+    // Overload disaster: Cat 5 Hurricane + Wildfire + 1.5m Flood Surge
+    bridge.dispatchAction('house_set_storm', '5');
+    bridge.dispatchAction('house_set_fire', 'wildfire');
+    bridge.dispatchAction('house_set_flood', '1.5');
+    for (let step = 0; step < 25; step++) {
+      houseGen.update(0.08, (step + 1) * 0.08, 0, camOrigin);
+    }
+    const snapOverload = bridge.getState();
+    assert.equal(snapOverload.kind, 'house_builder');
+    if (snapOverload.kind === 'house_builder') {
+      assert.ok(
+        snapOverload.safetyUtilizationPct >= 100,
+        `Expected Cat-5 overload >=100%, got ${snapOverload.safetyUtilizationPct}%`,
+      );
+      assert.ok(
+        snapOverload.roofDetached01 > 0.25,
+        `Expected detachable upper roof deck to lift under overload, got ${snapOverload.roofDetached01}`,
+      );
+      assert.ok(
+        snapOverload.waterMainStatus.toUpperCase().includes('SHUTOFF') ||
+          snapOverload.waterMainStatus.toUpperCase().includes('CLOSED'),
+        `Expected auto-shutoff water main valve during flood/quake, got ${snapOverload.waterMainStatus}`,
+      );
+      assert.notEqual(snapOverload.fireAlarmStatus, 'Nominal');
+    }
+
+    // Retrofit + Rooftop Solar/13.5kWh Battery Microgrid snaps roof back flush & restores off-grid power!
+    bridge.dispatchAction('house_toggle_retrofit');
+    bridge.dispatchAction('house_toggle_solar');
+    bridge.dispatchAction('house_set_fire', 'none');
+    bridge.dispatchAction('house_set_flood', '0');
+    for (let step = 0; step < 45; step++) {
+      houseGen.update(0.08, (step + 26) * 0.08, 0, camOrigin);
+    }
+    const snapRetro = bridge.getState();
+    assert.equal(snapRetro.kind, 'house_builder');
+    if (snapRetro.kind === 'house_builder') {
+      assert.equal(snapRetro.seismicStormRetrofit, true);
+      assert.equal(snapRetro.solarBatteryInstalled, true);
+      assert.ok(
+        snapRetro.safetyUtilizationPct < 100,
+        `Simpson H2.5AZ retrofit must reduce Cat-5 utilization <100%, got ${snapRetro.safetyUtilizationPct}%`,
+      );
+      assert.ok(
+        snapRetro.roofDetached01 <= 0.05,
+        `Roof deck must re-seat flush after Simpson retrofit, got ${snapRetro.roofDetached01}`,
+      );
+    }
+
+    // First-person / keyboard 'E' door toggle
+    const doorBefore = snapRetro.kind === 'house_builder' ? snapRetro.frontDoorOpen : false;
+    bridge.handleKeyDown?.('e');
+    const snapDoor = bridge.getState();
+    if (snapDoor.kind === 'house_builder') {
+      assert.equal(snapDoor.frontDoorOpen, !doorBefore, "Pressing 'E' must toggle front entry door");
+    }
+  }
+
+  // Grounded WalkableZones for First-Person & 1.70m VRM Porch-to-Interior Locomotion
+  const zones = (houseGen.root.userData.walkableZones ?? []) as WalkableZone[];
+  const zoneIds = zones.map((z) => z.id);
+  assert.ok(
+    zoneIds.includes('house_porch_step') &&
+      zoneIds.includes('house_porch_deck') &&
+      zoneIds.includes('house_interior_floor'),
+    `Expected porch step, porch deck & interior walkable zones, got ${zoneIds.join(',')}`,
+  );
+
+  // 4. Multi-Item Lot-Grid & Socket Manifest (`MERAKI_ROBOT_ASSEMBLY_v1.0`)
+  const lotAttachment: AttachedAssemblyChild = {
+    attachmentId: 'lot_att_1',
+    childAssetId: lumber16.targetAssetId,
+    childLabel: lumber16.title,
+    hostSocketId: 'lot_grid_0_5m',
+    hostSocketName: '0.50m Lot Floor Grid',
+    childSocketId: 'ground_footprint',
+    childSocketName: 'Grounded Base Footprint',
+    socketTypeId: 'lot_floor_grid',
+    protocol: '0.50m Lot Snap Grid',
+    summary: 'Lot floor placement at (4.5m, 2.0m)',
+    seed: 1616,
+    positionM: [4.5, 0, 2.0],
+    quaternion: [0, 0, 0, 1],
+    axis: [0, 1, 0],
+    distanceErrorM: 0,
+    compatible: true,
+    placementMode: 'lot_grid',
+    lotPositionM: [4.5, 0, 2.0],
+    lotYawDeg: 90,
+    skuNumber: lumber16.skuNumber,
+    priceUsd: lumber16.priceUsd,
+    customRecipe: rec16,
+  };
+  const houseSim = getAssetSimulationProfile(houseRecipe);
+  const manifest = buildMachineAssemblyManifest(
+    houseRecipe,
+    houseGen.partSockets ?? [],
+    houseGen.vrmAnchors ?? [],
+    [lotAttachment],
+    houseSim,
+    getAssetPatentReference(houseRecipe, houseSim),
+  );
+  assert.equal(manifest.attachments.length, 1);
+  assert.equal(manifest.attachments[0]?.placementMode, 'lot_grid');
+  assert.equal(manifest.attachments[0]?.skuNumber, lumber16.skuNumber);
+
+  houseGen.dispose();
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('81. Authentic 4x8 Multi-Ply Plywood Sheet, 3D Tongue & Groove Subfloor, ZIP-System OSB & Aisle 02 Semantic SKUs', () => {
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xd8aa72, roughness: 0.75 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x9c6c3e, roughness: 0.8 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xf97316, roughness: 0.5 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  const plyDef = getCustomParametricAsset('const_plywood_sheet_v1');
+  assert.ok(plyDef.presets.length >= 6, 'Expected >= 6 presets on const_plywood_sheet_v1');
+
+  for (const preset of plyDef.presets) {
+    const gen = generateAssetForRecipe(preset.recipe, sharedMats, false);
+    const box = computeSolidAssetBox(gen.root);
+    const size = box.getSize(new THREE.Vector3());
+    assert.ok(Math.abs(box.min.y) < 0.0002, `Preset ${preset.id} must sit grounded at y=0`);
+    const cols = synthesizeColliders(gen.root, preset.recipe);
+    const audit = runSanityGateAudit(gen.root, cols, {
+      recipe: preset.recipe,
+      vrmAnchors: gen.vrmAnchors,
+      partSockets: gen.partSockets,
+    });
+    assert.equal(
+      audit.overall,
+      'PASS',
+      `Plywood preset ${preset.id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+    );
+    if (preset.id === 'sheet_cdx') {
+      assert.ok(size.y > 0.017 && size.y < 0.022, `Single 3/4" CDX sheet must be ~19mm thick, got ${size.y.toFixed(4)}m`);
+      assert.ok(Math.abs(size.x - 1.219) < 0.02 && Math.abs(size.z - 2.438) < 0.02, 'Single CDX sheet must be 4ft x 8ft');
+    }
+    if (preset.id === 'sheet_tg_subfloor') {
+      // Tongue protrudes ~8mm along -X so total width exceeds square 1.219m sheet
+      assert.ok(size.x > 1.224, `3D Tongue & Groove subfloor sheet must include protruding tongue width, got ${size.x.toFixed(4)}m`);
+    }
+    gen.dispose();
+  }
+
+  // Verify Aisle 02 Bays (ZIP OSB, T&G Subfloor, Birch Cabinet, Type-X Drywall, 4x12 Sheet) ALL map to const_plywood_sheet_v1
+  const zipSkus = searchHomeDepotSkus({ aisleNumber: 2, query: 'ZIP Shear-Wall OSB', limit: 3 }).items;
+  const tgSkus = searchHomeDepotSkus({ aisleNumber: 2, query: 'Tongue-and-Groove Subfloor', limit: 3 }).items;
+  const birchSkus = searchHomeDepotSkus({ aisleNumber: 2, query: 'Sanded Birch', limit: 3 }).items;
+  const tallDrywall = searchHomeDepotSkus({ aisleNumber: 2, query: 'Ceiling Span Gypsum', limit: 3 }).items;
+  assert.ok(zipSkus.length > 0 && tgSkus.length > 0 && birchSkus.length > 0 && tallDrywall.length > 0);
+
+  for (const sku of [zipSkus[0]!, tgSkus[0]!, birchSkus[0]!, tallDrywall[0]!]) {
+    assert.equal(sku.targetAssetId, 'const_plywood_sheet_v1', `Aisle 02 sheet SKU ${sku.title} must use const_plywood_sheet_v1`);
+    const rec = synthesizeRecipeForHomeDepotSku(sku);
+    const gen = generateAssetForRecipe(rec, sharedMats, false);
+    const cols = synthesizeColliders(gen.root, rec);
+    const audit = runSanityGateAudit(gen.root, cols, {
+      recipe: rec,
+      vrmAnchors: gen.vrmAnchors,
+      partSockets: gen.partSockets,
+    });
+    assert.equal(audit.overall, 'PASS', `Aisle 02 SKU ${sku.skuNumber} (${sku.title}) failed Sanity Gate`);
+    if (sku === tallDrywall[0]) {
+      const sz = computeSolidAssetBox(gen.root).getSize(new THREE.Vector3());
+      assert.ok(sz.z > 3.55, `4x12 drywall sheet must be 12 ft (~3.66m) long, got ${sz.z.toFixed(2)}m`);
+    }
+    gen.dispose();
+  }
+
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('82. Multi-Floor (1–3 Story) Architectural Planning, Modular East/Rear Wings, Floor-Cutaway Isolation & Procedural Room Generation', () => {
+  // 1. Pure room schedule, deterministic hash01 room generator & multi-story BOM scaling
+  const bom1f = computeHouseBillOfMaterials(5, 0, false, { storyCount: 1, wingMode: 0 });
+  assert.equal(bom1f.floorAreaSqFt, 358, 'Default 1F Ranch must remain exact 358 sq ft baseline');
+  assert.equal(bom1f.studCount2x4, 124, 'Default 1F Ranch must remain exact 124 2x4 studs baseline');
+  assert.equal(bom1f.concreteBags80Lb, 378, 'Default 1F Ranch must remain exact 378 concrete bags baseline');
+  assert.equal(bom1f.roomCount, 3);
+
+  const bom2fCol = computeHouseBillOfMaterials(5, 0, false, { storyCount: 2, wingMode: 2 });
+  assert.equal(bom2fCol.floorAreaSqFt, 960, `2F Colonial (+Rear Wing) must equal 960 sq ft, got ${bom2fCol.floorAreaSqFt}`);
+  assert.ok(bom2fCol.roomCount >= 9, `Expected >=9 room zones in 2F Colonial, got ${bom2fCol.roomCount}`);
+  assert.ok(bom2fCol.studCount2x4 > bom1f.studCount2x4 * 2.1, '2F + Rear Wing must scale 2x4 stud takeoff');
+
+  const bom3fEst = computeHouseBillOfMaterials(5, 0, false, { storyCount: 3, wingMode: 3 });
+  assert.equal(bom3fEst.floorAreaSqFt, 1475, `3F Grand Estate must equal 1,475 sq ft, got ${bom3fEst.floorAreaSqFt}`);
+  assert.ok(bom3fEst.roomCount >= 14, `Expected >=14 room zones in 3F Estate, got ${bom3fEst.roomCount}`);
+
+  // Deterministic procedural room generation via stateless hash01
+  const genA = generateProceduralRoomOverrides(3, 3, 99101);
+  const genB = generateProceduralRoomOverrides(3, 3, 99101);
+  const genC = generateProceduralRoomOverrides(3, 3, 99207);
+  assert.deepEqual(genA, genB, 'Procedural room generation must be 100% deterministic for identical seeds');
+  assert.notDeepEqual(genA, genC, 'Distinct seeds must synthesize distinct room configurations');
+
+  const schedA = buildHouseRoomSchedule(3, 3, genA);
+  assert.ok(schedA.some((s) => s.roomType === 'kitchen'), 'Generated house must include a kitchen');
+  assert.ok(schedA.some((s) => s.roomType === 'bath'), 'Generated house must include at least one bath');
+  assert.equal(cycleRoomTypeForSlot('f1_east_wing', 'garage'), 'sunroom');
+
+  // Multi-story seismic demand scaling
+  const quake1F = evaluateHouseDisasterTelemetry(5, 6.8, 0, false, true, { storyCount: 1, wingMode: 0 });
+  const quake3F = evaluateHouseDisasterTelemetry(5, 6.8, 0, false, true, { storyCount: 3, wingMode: 3 });
+  assert.ok(quake3F.baseShearKn > quake1F.baseShearKn * 2.0, '3-story massing must amplify seismic base shear');
+  assert.ok(quake3F.interStoryDriftPct > quake1F.interStoryDriftPct, '3-story frame must experience higher inter-story drift');
+
+  // 2. Live 3D Interactive Bridge: Plan Presets, Floor-Cutaway Isolation, Room Cycling & Sloped Stair WalkableZones
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xe5e0d5, roughness: 0.76 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x3a3f47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd1aa76, roughness: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  const baseRecipe = getDefaultCustomAssetRecipe('const_house_kit_v1');
+  assert.ok(baseRecipe);
+  const houseGen = generateAssetForRecipe(baseRecipe, sharedMats, false);
+  const bridge = houseGen.interactiveBridge;
+  assert.ok(bridge);
+
+  const size1F = computeSolidAssetBox(houseGen.root).getSize(new THREE.Vector3());
+
+  // Apply 3-Story Grand Estate preset ('townhome_3f')
+  bridge.dispatchAction('house_apply_plan_preset', 'townhome_3f');
+  const snap3F = bridge.getState();
+  assert.equal(snap3F.kind, 'house_builder');
+  if (snap3F.kind === 'house_builder') {
+    assert.equal(snap3F.storyCount, 3);
+    assert.equal(snap3F.wingMode, 3);
+    assert.equal(snap3F.activeFloorView, 'all');
+    assert.equal(snap3F.floorAreaSqFt, 1475);
+  }
+
+  const size3FAll = computeSolidAssetBox(houseGen.root).getSize(new THREE.Vector3());
+  assert.ok(
+    size3FAll.y > size1F.y + 4.8,
+    `3-story house 3D height (${size3FAll.y.toFixed(2)}m) must exceed 1-story height (${size1F.y.toFixed(2)}m) by ~2 story pitches`,
+  );
+  assert.ok(size3FAll.x > size1F.x + 2.6, `East Wing must widen 3D X span (${size3FAll.x.toFixed(2)}m vs ${size1F.x.toFixed(2)}m)`);
+  assert.ok(size3FAll.z > size1F.z + 2.0, `Rear Wing must deepen 3D Z span (${size3FAll.z.toFixed(2)}m vs ${size1F.z.toFixed(2)}m)`);
+
+  // Verify draw-call budget remains <= 18 even on full 3-story Grand Estate with 14 furnished rooms!
+  let meshCount3F = 0;
+  houseGen.root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && o.visible) meshCount3F++;
+  });
+  assert.ok(meshCount3F <= 18, `Expected <= 18 draw calls on 3-story Grand Estate, got ${meshCount3F}`);
+
+  // Verify multi-story & sloped-stair WalkableZones
+  const zones3F = (houseGen.root.userData.walkableZones ?? []) as WalkableZone[];
+  const zIds = zones3F.map((z) => z.id);
+  for (const expectedId of [
+    'house_stair_f1_f2',
+    'house_floor_2',
+    'house_stair_f2_f3',
+    'house_floor_3',
+    'house_terrace_f2',
+  ]) {
+    assert.ok(zIds.includes(expectedId), `Missing expected multi-story walkableZone ${expectedId} in [${zIds.join(',')}]`);
+  }
+  const stair12 = zones3F.find((z) => z.id === 'house_stair_f1_f2');
+  assert.ok(
+    stair12 && typeof stair12.floorYAtMinZ === 'number' && typeof stair12.floorYAtMaxZ === 'number' && stair12.floorYAtMinZ > stair12.floorYAtMaxZ + 2.4,
+    'Stair flight F1->F2 must expose sloped floorYAtMinZ > floorYAtMaxZ + 2.4m',
+  );
+
+  // Per-floor cutaway isolation ('2' and '1') peels upper floors and roof cleanly!
+  bridge.dispatchAction('house_set_floor_view', '2');
+  const size3FF2 = computeSolidAssetBox(houseGen.root).getSize(new THREE.Vector3());
+  bridge.dispatchAction('house_set_floor_view', '1');
+  const size3FF1 = computeSolidAssetBox(houseGen.root).getSize(new THREE.Vector3());
+  assert.ok(
+    size3FF1.y < size3FF2.y - 2.0 && size3FF2.y < size3FAll.y - 2.0,
+    `Floor cutaway must progressively peel stories: F1=${size3FF1.y.toFixed(2)}m < F2=${size3FF2.y.toFixed(2)}m < All=${size3FAll.y.toFixed(2)}m`,
+  );
+
+  // Interactive room slot cycling & procedural room layout randomize
+  bridge.dispatchAction('house_set_floor_view', 'all');
+  bridge.dispatchAction('house_cycle_room', 'f1_east_wing');
+  const snapCycled = bridge.getState();
+  if (snapCycled.kind === 'house_builder') {
+    const eastSlot = snapCycled.roomSchedule.find((s) => s.slotId === 'f1_east_wing');
+    assert.equal(eastSlot?.roomType, 'sunroom', 'Cycling f1_east_wing from garage must switch to panoramic sunroom');
+  }
+  bridge.dispatchAction('house_randomize_rooms');
+  const snapRand = bridge.getState();
+  if (snapRand.kind === 'house_builder') {
+    assert.equal(snapRand.activePlanPreset, 'custom');
+    assert.ok(snapRand.lastEvent.includes('bespoke room layout'));
+  }
+
+  houseGen.dispose();
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('83. One-Click Modular Room Preset Templates (Master Bedroom, Kitchen Island, Full Bath, Laundry Suite) & Smart Bay Stamping', () => {
+  // 1. Verify all 12 curated one-click room templates exist with calibrated costs & lookup helpers
+  assert.equal(HOUSE_ROOM_TEMPLATES.length, 12);
+  const tplIds = HOUSE_ROOM_TEMPLATES.map((t) => t.id);
+  for (const requiredId of [
+    'master_bedroom',
+    'kitchen_island',
+    'full_bath',
+    'great_room',
+    'home_office',
+    'formal_dining',
+    'laundry_suite',
+    'sunroom_lounge',
+    'home_theater',
+    'home_gym',
+    'kids_bunk',
+    'mudroom_pantry',
+  ] as const) {
+    assert.ok(tplIds.includes(requiredId), `Missing modular room template ${requiredId}`);
+    const spec = getHouseRoomTemplate(requiredId);
+    assert.ok(spec && spec.costUsd >= 900, `Invalid spec for template ${requiredId}`);
+  }
+
+  // 2. Verify smart canonical bay resolution across 1–3 floors & modular wings + explicit @slotId override
+  assert.equal(resolveSmartSlotForRoomTemplate('master_bedroom', 1, 1, 0), 'f1_west_front');
+  assert.equal(resolveSmartSlotForRoomTemplate('kitchen_island', 1, 1, 0), 'f1_east_rear');
+  assert.equal(resolveSmartSlotForRoomTemplate('kitchen_island', 2, 2, 2), 'f2_east_front');
+  assert.equal(resolveSmartSlotForRoomTemplate('full_bath', 2, 2, 2), 'f2_west_rear');
+  assert.equal(resolveSmartSlotForRoomTemplate('formal_dining', 1, 2, 2), 'f1_rear_wing');
+  assert.equal(resolveSmartSlotForRoomTemplate('sunroom_lounge', 1, 1, 1), 'f1_east_wing');
+  assert.equal(resolveSmartSlotForRoomTemplate('laundry_suite', 2, 2, 2), 'f2_east_rear');
+  assert.equal(
+    resolveSmartSlotForRoomTemplate('master_bedroom', 2, 2, 2, 'f2_rear_wing'),
+    'f2_rear_wing',
+    'Explicit valid slotId must override default smart zone',
+  );
+
+  // 3. Verify BOM finish cost & electrical kW load deltas when upgrading Kitchen -> Kitchen Island
+  const baseBom = computeHouseBillOfMaterials(5, 0, false, { storyCount: 1, wingMode: 0 });
+  const islandBom = computeHouseBillOfMaterials(5, 0, false, {
+    storyCount: 1,
+    wingMode: 0,
+    roomOverrides: { f1_east_rear: 'kitchen_island' },
+  });
+  assert.equal(
+    islandBom.totalEstimatedUsd - baseBom.totalEstimatedUsd,
+    2450 - 1680,
+    'Kitchen Island preset must add exact $770 waterfall quartz island & barstool delta to BOM',
+  );
+  const baseTel = evaluateHouseDisasterTelemetry(5, 0, 0, false, true, { storyCount: 1, wingMode: 0 });
+  const islandTel = evaluateHouseDisasterTelemetry(5, 0, 0, false, true, {
+    storyCount: 1,
+    wingMode: 0,
+    roomOverrides: { f1_east_rear: 'kitchen_island' },
+  });
+  assert.ok(
+    islandTel.houseLoadKw > baseTel.houseLoadKw + 0.1,
+    'Kitchen Island induction cooktop & pendant lighting must increase live electrical load kW',
+  );
+
+  // 4. Verify live 3D interactive stamping (Kitchen Island on F1 + Master Bedroom & Laundry Suite on F2)
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xe5e0d5, roughness: 0.76 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x3a3f47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd1aa76, roughness: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  const countVertices = (root: THREE.Object3D): number => {
+    let total = 0;
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.visible && m.geometry?.attributes?.position) {
+        total += m.geometry.attributes.position.count;
+      }
+    });
+    return total;
+  };
+
+  const rec = getDefaultCustomAssetRecipe('const_house_kit_v1');
+  const gen = generateAssetForRecipe(rec, sharedMats, false);
+  const bridge = gen.interactiveBridge;
+  assert.ok(bridge);
+
+  const vertsBeforeIsland = countVertices(gen.root);
+  bridge.dispatchAction('house_apply_room_template', 'kitchen_island@auto:1');
+  const vertsAfterIsland = countVertices(gen.root);
+  assert.ok(
+    vertsAfterIsland > vertsBeforeIsland + 120,
+    `Stamping Kitchen Island on F1 must synthesize 3D waterfall quartz island, stools & pendants (${vertsBeforeIsland} -> ${vertsAfterIsland} verts)`,
+  );
+
+  const st1 = bridge.getState();
+  assert.equal(st1.kind, 'house_builder');
+  if (st1.kind === 'house_builder') {
+    assert.equal(st1.activeRoomTemplate, 'kitchen_island');
+    assert.equal(st1.lastStampedSlotId, 'f1_east_rear');
+    const slot = st1.roomSchedule.find((s) => s.slotId === 'f1_east_rear');
+    assert.equal(slot?.roomType, 'kitchen_island');
+    assert.equal(slot?.shortLabel, 'Kitchen Island');
+  }
+
+  // Upgrade to 2F Colonial and stamp Laundry Suite explicitly onto f2_east_rear + Full Bath onto f2_east_front
+  bridge.dispatchAction('house_apply_plan_preset', 'colonial_2f');
+  bridge.dispatchAction('house_apply_room_template', 'laundry_suite@f2_east_rear');
+  bridge.dispatchAction('house_apply_room_template', 'master_bedroom@auto:2');
+  bridge.dispatchAction('house_apply_room_template', 'full_bath@f2_east_front');
+
+  const st2 = bridge.getState();
+  if (st2.kind === 'house_builder') {
+    assert.equal(st2.roomSchedule.find((s) => s.slotId === 'f2_east_rear')?.roomType, 'laundry');
+    assert.equal(st2.roomSchedule.find((s) => s.slotId === 'f2_west_front')?.roomType, 'primary_bed');
+    assert.equal(st2.roomSchedule.find((s) => s.slotId === 'f2_east_front')?.roomType, 'bath');
+    assert.equal(st2.lastStampedSlotId, 'f2_east_front');
+  }
+
+  let visibleMeshes = 0;
+  gen.root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && o.visible) visibleMeshes++;
+  });
+  assert.ok(visibleMeshes <= 18, `Expected <= 18 draw calls with modular room kits, got ${visibleMeshes}`);
+
+  const cols = synthesizeColliders(gen.root, rec);
+  const audit = runSanityGateAudit(gen.root, cols, {
+    recipe: rec,
+    vrmAnchors: gen.vrmAnchors,
+    partSockets: gen.partSockets,
+  });
+  assert.equal(
+    audit.overall,
+    'PASS',
+    `House with modular room preset templates must pass Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+  );
+
+  gen.dispose();
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('84. Pure TypeScript PDF 1.4 engineering & BOM report generates valid multi-page binary with xref offsets for both House Builder and generic assemblies', () => {
+  const houseRec = getDefaultCustomAssetRecipe('const_house_kit_v1');
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: '#cccccc' }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: '#999999' }),
+    accent: new THREE.MeshPhysicalMaterial({ color: '#f97316' }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#88ccee', transparent: true, opacity: 0.35 }),
+    emissive: new THREE.MeshPhysicalMaterial({ color: '#ffcc66', emissive: '#ffaa33' }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+  const houseGen = getCustomParametricAsset('const_house_kit_v1').generate(houseRec, sharedMats, false);
+  const houseCols = synthesizeColliders(houseGen.root, houseRec);
+  const houseAudit = runSanityGateAudit(houseGen.root, houseCols, {
+    recipe: houseRec,
+    vrmAnchors: houseGen.vrmAnchors,
+    partSockets: houseGen.partSockets,
+  });
+  const houseSnap = houseGen.interactiveBridge?.getState();
+  assert.equal(houseSnap?.kind, 'house_builder');
+
+  const pdfHouse = buildEngineeringPdfReport({
+    recipe: houseRec,
+    colliders: houseCols,
+    sanityGate: houseAudit,
+    vrmAnchors: houseGen.vrmAnchors,
+    partSockets: houseGen.partSockets,
+    houseSnapshot: houseSnap?.kind === 'house_builder' ? houseSnap : null,
+    exportedAtIso: '2026-12-24T12:00:00Z',
+  });
+  const textHouse = new TextDecoder('latin1').decode(pdfHouse.bytes);
+  assert.ok(textHouse.startsWith('%PDF-1.4\n'), 'PDF must start with %PDF-1.4 header');
+  assert.ok(textHouse.trimEnd().endsWith('%%EOF'), 'PDF must terminate with %%EOF');
+  assert.ok(textHouse.includes('xref\n'), 'PDF must include xref offset table');
+  assert.ok(pdfHouse.pageCount >= 2, `House Builder PDF should span >= 2 pages, got ${pdfHouse.pageCount}`);
+  assert.ok(pdfHouse.byteLength > 4000, 'House Builder PDF must have rich vector content');
+  assert.ok(textHouse.includes('Room Schedule') || textHouse.includes('Bill of Materials'), 'PDF must include BOM/Schedule sections');
+
+  // Verify deterministic generation for identical timestamp
+  const pdfHouseRepeat = buildEngineeringPdfReport({
+    recipe: houseRec,
+    colliders: houseCols,
+    sanityGate: houseAudit,
+    vrmAnchors: houseGen.vrmAnchors,
+    partSockets: houseGen.partSockets,
+    houseSnapshot: houseSnap?.kind === 'house_builder' ? houseSnap : null,
+    exportedAtIso: '2026-12-24T12:00:00Z',
+  });
+  assert.equal(pdfHouse.byteLength, pdfHouseRepeat.byteLength);
+
+  // Also test generic non-house asset (Horse!)
+  const horseRec = getDefaultCustomAssetRecipe('livestock_horse_v1');
+  const horseGen = LIVESTOCK_HORSE_CUSTOM_ASSET.generate(horseRec, sharedMats, false);
+  const horseCols = synthesizeColliders(horseGen.root, horseRec);
+  const horseAudit = runSanityGateAudit(horseGen.root, horseCols, {
+    recipe: horseRec,
+    vrmAnchors: horseGen.vrmAnchors,
+    partSockets: horseGen.partSockets,
+  });
+  const pdfHorse = buildEngineeringPdfReport({
+    recipe: horseRec,
+    colliders: horseCols,
+    sanityGate: horseAudit,
+    vrmAnchors: horseGen.vrmAnchors,
+    partSockets: horseGen.partSockets,
+    exportedAtIso: '2026-12-24T12:00:00Z',
+  });
+  const textHorse = new TextDecoder('latin1').decode(pdfHorse.bytes);
+  assert.ok(textHorse.startsWith('%PDF-1.4\n'));
+  assert.ok(textHorse.trimEnd().endsWith('%%EOF'));
+  assert.ok(pdfHorse.pageCount >= 1);
+
+  houseGen.dispose();
+  horseGen.dispose();
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('85. Studio lighting Kelvin color ramp and preset lighting override defaults cover all presets cleanly', () => {
+  const warmHex = kelvinToHexColor(3000);
+  const coolHex = kelvinToHexColor(7800);
+  const warmR = (warmHex >> 16) & 0xff;
+  const warmB = warmHex & 0xff;
+  const coolR = (coolHex >> 16) & 0xff;
+  const coolB = coolHex & 0xff;
+  assert.ok(warmR > warmB, `3000K warm light must be red-dominant (r=${warmR}, b=${warmB})`);
+  assert.ok(coolB >= coolR, `7800K cool light must be blue/neutral-dominant (r=${coolR}, b=${coolB})`);
+
+  for (const preset of STUDIO_LIGHTING_PRESETS) {
+    const d = getPresetLightingDefaults(preset.id);
+    assert.ok(d.keyElevationDeg >= 10 && d.keyElevationDeg <= 85, `Preset ${preset.id} elevation out of range`);
+    assert.ok(d.shadowSoftness >= 0.5 && d.shadowSoftness <= 12, `Preset ${preset.id} shadowSoftness out of range`);
+    assert.ok(d.shadowIntensity > 0 && d.shadowIntensity <= 1.25, `Preset ${preset.id} shadowIntensity out of range`);
+    assert.ok([1024, 2048, 4096].includes(d.shadowMapSize));
+  }
+});
+
+test('86. Procedural Articulated Horse (livestock_horse_v1) ships 5 breeds, 2-bone IK solver, 6 gaits, tack toggle, VRM rider sockets, <= 18 draw calls, and passes Sanity Gate', () => {
+  assert.equal(LIVESTOCK_HORSE_CUSTOM_ASSET.id, 'livestock_horse_v1');
+  assert.equal(LIVESTOCK_HORSE_CUSTOM_ASSET.presets.length, 5);
+  assert.equal(HORSE_BREED_ORDER.length, 5);
+  assert.equal(HORSE_GAIT_ORDER.length, 6);
+  assert.equal(classifyUsageCategory(getDefaultCustomAssetRecipe('livestock_horse_v1'), 'Livestock & Ranch'), 'vehicle_or_mount');
+
+  // Verify analytical 2-bone IK law-of-cosines reach & NaN safety
+  const ik = solveHorseLegIk(-0.92, 0.05, 0.49, 0.48, -1);
+  assert.ok(Number.isFinite(ik.upperPitchRad) && Number.isFinite(ik.lowerPitchRad));
+  const seg1Len = Math.hypot(ik.jointY, ik.jointZ);
+  const seg2Len = Math.hypot(ik.ankleY - ik.jointY, ik.ankleZ - ik.jointZ);
+  assert.ok(Math.abs(seg1Len - 0.49) < 0.005, `Upper segment length drift: ${seg1Len}`);
+  assert.ok(Math.abs(seg2Len - 0.48) < 0.005, `Lower segment length drift: ${seg2Len}`);
+
+  // Verify all 6 gait modes produce finite poses and rear pitches chest upward (< 0)
+  for (const g of HORSE_GAIT_ORDER) {
+    const p = sampleHorseGaitPose(g, 0.35);
+    assert.equal(p.legTargets.length, 4);
+    assert.ok(Number.isFinite(p.bodyBobY) && Number.isFinite(p.bodyPitchRad));
+    if (g === 'rear') {
+      assert.ok(p.bodyPitchRad < -0.2, `Rear gait must lift chest skyward (pitch=${p.bodyPitchRad})`);
+    }
+  }
+
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: '#cccccc' }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: '#999999' }),
+    accent: new THREE.MeshPhysicalMaterial({ color: '#e59a38' }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#88ccee', transparent: true, opacity: 0.35 }),
+    emissive: new THREE.MeshPhysicalMaterial({ color: '#ffcc66', emissive: '#ffaa33' }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  for (const preset of LIVESTOCK_HORSE_CUSTOM_ASSET.presets) {
+    const gen = LIVESTOCK_HORSE_CUSTOM_ASSET.generate(preset.recipe, sharedMats, false);
+    const cols = synthesizeColliders(gen.root, preset.recipe);
+    const audit = runSanityGateAudit(gen.root, cols, {
+      recipe: preset.recipe,
+      vrmAnchors: gen.vrmAnchors,
+      partSockets: gen.partSockets,
+    });
+    assert.equal(
+      audit.overall,
+      'PASS',
+      `livestock_horse_v1/${preset.id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+    );
+    assert.ok(audit.drawCalls <= 18, `livestock_horse_v1/${preset.id} drawCalls=${audit.drawCalls} must stay <= 18`);
+    const roles = new Set((gen.vrmAnchors ?? []).map((a) => a.role));
+    for (const r of ['sit_bone', 'hand_grip_l', 'hand_grip_r', 'foot_rest_l', 'foot_rest_r', 'look_target']) {
+      assert.ok(roles.has(r as never), `Missing VRM rider socket role ${r}`);
+    }
+    gen.dispose();
+  }
+
+  // Test interactive bridge actions + live Western horn toggle + head-locked forelock
+  const rec = getDefaultCustomAssetRecipe('livestock_horse_v1');
+  const gen = LIVESTOCK_HORSE_CUSTOM_ASSET.generate(rec, sharedMats, false);
+  const bridge = gen.interactiveBridge!;
+  const saddleLeather = gen.root.getObjectByName('HorseSaddleLeatherMesh') as THREE.Mesh;
+  assert.ok(saddleLeather && saddleLeather.isMesh, 'HorseSaddleLeatherMesh must exist');
+  saddleLeather.geometry.computeBoundingBox();
+  const baySaddleMaxY = saddleLeather.geometry.boundingBox!.max.y;
+  bridge.dispatchAction('horse_set_breed', 'palomino_quarter');
+  saddleLeather.geometry.computeBoundingBox();
+  const westernSaddleMaxY = saddleLeather.geometry.boundingBox!.max.y;
+  assert.ok(
+    westernSaddleMaxY > baySaddleMaxY + 0.04,
+    `Switching to palomino_quarter must raise Western saddle horn (${baySaddleMaxY} -> ${westernSaddleMaxY})`,
+  );
+
+  const maneMesh = gen.root.getObjectByName('HorseManeMesh') as THREE.Mesh;
+  assert.ok(maneMesh && maneMesh.isMesh, 'HorseManeMesh must exist');
+  const manePos = maneMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const tipIdx = manePos.count - 1;
+  const forelockTipX0 = manePos.getX(tipIdx);
+  bridge.dispatchAction('horse_set_neck_bend', '0.75');
+  const zeroWind = new THREE.Vector3();
+  for (let s = 0; s < 20; s++) {
+    gen.update(1 / 60, (s + 1) / 60, 0, zeroWind);
+  }
+  const forelockTipX1 = manePos.getX(tipIdx);
+  assert.ok(
+    Math.abs(forelockTipX1 - forelockTipX0) > 0.04,
+    `Forelock tip must track headPivot yaw rigidly (${forelockTipX0} -> ${forelockTipX1})`,
+  );
+
+  bridge.dispatchAction('horse_set_breed', 'chestnut_clydesdale');
+  bridge.dispatchAction('horse_set_gait', 'gallop');
+  bridge.dispatchAction('horse_toggle_saddle');
+  bridge.dispatchAction('horse_pet');
+  bridge.dispatchAction('horse_feed_apple');
+  const st = bridge.getState();
+  assert.equal(st.kind, 'livestock_horse');
+  if (st.kind === 'livestock_horse') {
+    assert.equal(st.breedId, 'chestnut_clydesdale');
+    assert.equal(st.gaitId, 'gallop');
+    assert.equal(st.saddleMounted, false);
+    assert.equal(st.petsGiven, 1);
+    assert.equal(st.treatsFed, 1);
+  }
+
+  gen.dispose();
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('87. Horse neck & jaw chamfering, Taubin subdivision smoothing, seam-welded normals, and live spine muscle bulge / skin tension physics', () => {
+  // 1. Verify Taubin ring-grid smoothing preserves cylinder volume while smoothing axial kinks & keeping periodic seam watertight
+  const nRings = 10;
+  const radialSegs = 16;
+  const stride = radialSegs + 1;
+  const pos = new Float32Array(nRings * stride * 3);
+  for (let i = 0; i < nRings; i++) {
+    const r = i === 5 ? 0.24 : 0.18; // Deliberate sharp ridge at ring 5
+    for (let j = 0; j <= radialSegs; j++) {
+      const th = (j / radialSegs) * Math.PI * 2;
+      const o = (i * stride + j) * 3;
+      pos[o] = Math.cos(th) * r;
+      pos[o + 1] = i * 0.1;
+      pos[o + 2] = Math.sin(th) * r;
+    }
+  }
+  const ridgeBefore = Math.hypot(pos[(5 * stride) * 3], pos[(5 * stride) * 3 + 2]);
+  applyTaubinRingGridSmoothing(pos, nRings, radialSegs, 4, 0.36, -0.38, 1);
+  const ridgeAfter = Math.hypot(pos[(5 * stride) * 3], pos[(5 * stride) * 3 + 2]);
+  assert.ok(ridgeAfter < ridgeBefore - 0.008 && ridgeAfter > 0.175, `Expected chamfered Taubin smoothing without collapse: ${ridgeBefore} -> ${ridgeAfter}`);
+  for (let i = 0; i < nRings; i++) {
+    const a = (i * stride) * 3;
+    const b = (i * stride + radialSegs) * 3;
+    assert.equal(pos[a], pos[b], `Seam X mismatch on ring ${i}`);
+    assert.equal(pos[a + 1], pos[b + 1], `Seam Y mismatch on ring ${i}`);
+    assert.equal(pos[a + 2], pos[b + 2], `Seam Z mismatch on ring ${i}`);
+  }
+
+  // 2. Verify pure cervical spine muscle bulge & asymmetric lateral skin tension biomechanics
+  const physCollected = createNeckPhysicsState(0.85, 0);
+  physCollected.exertion = 0.85;
+  physCollected.skinTension01 = 0.82;
+  const physExtended = createNeckPhysicsState(-0.75, 0);
+  physExtended.exertion = 0.85;
+  physExtended.skinTension01 = 0.82;
+
+  const dorsalCollected = evaluateNeckMuscleDeformation(0.5, Math.PI * 0.5, physCollected, 1.0);
+  const dorsalExtended = evaluateNeckMuscleDeformation(0.5, Math.PI * 0.5, physExtended, 1.0);
+  assert.ok(
+    dorsalCollected.deltaRy > dorsalExtended.deltaRy + 0.008,
+    `Collected arch must bulge dorsal splenius crest more than extended gallop (${dorsalCollected.deltaRy} vs ${dorsalExtended.deltaRy})`,
+  );
+
+  const physBendRight = createNeckPhysicsState(0.1, 0.8);
+  physBendRight.exertion = 0.5;
+  const concaveRightFlank = evaluateNeckMuscleDeformation(0.45, Math.PI, physBendRight, 1.0); // cos=-1 (-X right concave)
+  const convexLeftFlank = evaluateNeckMuscleDeformation(0.45, 0, physBendRight, 1.0); // cos=+1 (+X left convex)
+  assert.ok(
+    concaveRightFlank.deltaRx > convexLeftFlank.deltaRx + 0.015,
+    `Concave bend side must bulge while convex side pulls taut (${concaveRightFlank.deltaRx} vs ${convexLeftFlank.deltaRx})`,
+  );
+
+  // Verify spring-damper converges smoothly toward gallop target without NaN
+  const dynPhys = createNeckPhysicsState(0, 0);
+  const gallopPose = sampleHorseGaitPose('gallop', 0.2);
+  const gallopTarget = computeNeckPoseTargets('gallop', gallopPose, 0.2, 0, 0, 1.0, 0, 0);
+  for (let step = 0; step < 60; step++) {
+    stepNeckPhysics(dynPhys, gallopTarget, 1 / 60);
+  }
+  assert.ok(Number.isFinite(dynPhys.flexion) && dynPhys.flexion < -0.1, `Gallop spring should extend neck forward (flexion=${dynPhys.flexion})`);
+  assert.ok(dynPhys.skinTension01 > 0.45, `Gallop should raise skin tension (${dynPhys.skinTension01})`);
+  const tipGallop = evaluateNeckSpineFrame(1.0, dynPhys);
+  assert.ok(tipGallop.dz > 0.01, `Gallop extension should push poll forward (+Z), got dz=${tipGallop.dz}`);
+
+  // 3. Verify live HorseNeckMesh vertex deformation & periodic seam-welded normals under pose + gait shifts
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: '#cccccc' }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: '#999999' }),
+    accent: new THREE.MeshPhysicalMaterial({ color: '#e59a38' }),
+    glass: new THREE.MeshPhysicalMaterial({ color: '#88ccee', transparent: true, opacity: 0.35 }),
+    emissive: new THREE.MeshPhysicalMaterial({ color: '#ffcc66', emissive: '#ffaa33' }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+  const rec = getDefaultCustomAssetRecipe('livestock_horse_v1');
+  const gen = LIVESTOCK_HORSE_CUSTOM_ASSET.generate(rec, sharedMats, false);
+  const neckMesh = gen.root.getObjectByName('HorseNeckMesh') as THREE.Mesh;
+  assert.ok(neckMesh && neckMesh.isMesh, 'HorseNeckMesh must exist');
+  const nGeo = neckMesh.geometry;
+  const nRingsNeck = nGeo.userData.nRings as number;
+  const radialSegsNeck = nGeo.userData.radialSegs as number;
+  assert.ok(nRingsNeck >= 25 && radialSegsNeck >= 32, `Neck must be high-res chamfered & subdivided (${nRingsNeck}x${radialSegsNeck})`);
+
+  const posAttr = nGeo.getAttribute('position') as THREE.BufferAttribute;
+  const normAttr = nGeo.getAttribute('normal') as THREE.BufferAttribute;
+  const restCopy = new Float32Array(posAttr.array as Float32Array);
+
+  // Dispatch pose adjustment & rear gait and step update loop
+  gen.interactiveBridge!.dispatchAction('horse_set_neck_flexion', '0.85');
+  gen.interactiveBridge!.dispatchAction('horse_set_neck_bend', '0.65');
+  gen.interactiveBridge!.dispatchAction('horse_set_gait', 'rear');
+  const zeroWind = new THREE.Vector3();
+  for (let k = 0; k < 35; k++) {
+    gen.update(1 / 60, k / 60, 0, zeroWind);
+  }
+
+  let maxDelta = 0;
+  for (let i = 0; i < posAttr.count; i++) {
+    const o = i * 3;
+    const d = Math.hypot(
+      posAttr.array[o] - restCopy[o],
+      posAttr.array[o + 1] - restCopy[o + 1],
+      posAttr.array[o + 2] - restCopy[o + 2],
+    );
+    assert.ok(Number.isFinite(d), 'Deformed neck vertex must be finite');
+    if (d > maxDelta) maxDelta = d;
+  }
+  assert.ok(maxDelta > 0.04, `Expected visible neck spine + muscle deformation (>4cm), got ${(maxDelta * 100).toFixed(2)}cm`);
+
+  // Verify periodic UV seam normals remain perfectly welded after live deformation
+  const neckStride = radialSegsNeck + 1;
+  for (let i = 0; i < nRingsNeck; i++) {
+    const a = i * neckStride;
+    const b = i * neckStride + radialSegsNeck;
+    const dot =
+      normAttr.getX(a) * normAttr.getX(b) +
+      normAttr.getY(a) * normAttr.getY(b) +
+      normAttr.getZ(a) * normAttr.getZ(b);
+    assert.ok(dot > 0.9999, `Neck seam normal split at ring ${i}: dot=${dot}`);
+  }
+
+  const st = gen.interactiveBridge!.getState();
+  assert.equal(st.kind, 'livestock_horse');
+  if (st.kind === 'livestock_horse') {
+    assert.equal(st.neckFlexion, 0.85);
+    assert.equal(st.neckBend, 0.65);
+    assert.ok(st.neckMuscleBulge01 > 0.5, `Expected high muscle bulge during collected rear (${st.neckMuscleBulge01})`);
+    assert.ok(st.neckSkinTension01 > 0.5, `Expected high skin tension during collected rear (${st.neckSkinTension01})`);
+  }
+
+  gen.dispose();
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('88. Home Construction Expansion: 10 new structural & architectural home parts (30 presets) pass Sanity Gate, mate with House Kit & map Home Depot SKUs', () => {
+  const newSubpartIds = [
+    'const_house_floor_joist_v1',
+    'const_house_gable_dormer_v1',
+    'const_house_exterior_siding_v1',
+  ] as const;
+  const newMainIds = [
+    'const_lvl_steel_beam_v1',
+    'const_sliding_patio_door_v1',
+    'const_gutter_soffit_v1',
+    'const_attic_vent_cupola_v1',
+    'const_crawlspace_sump_v1',
+    'const_trim_millwork_pack_v1',
+    'const_chimney_chase_cap_v1',
+  ] as const;
+
+  for (const subId of newSubpartIds) {
+    assert.equal(getParentMainAssetId(subId), 'const_house_kit_v1', `${subId} must nest under const_house_kit_v1`);
+  }
+
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xf97316, roughness: 0.45 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x3a3f47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd1aa76, roughness: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+
+  const zeroWind = new THREE.Vector3();
+  const allNewIds = [...newSubpartIds, ...newMainIds];
+  assert.equal(allNewIds.length, 10);
+
+  for (const id of allNewIds) {
+    const def = getCustomParametricAsset(id);
+    assert.equal(def.category, 'Construction & Home Depot');
+    assert.equal(def.presets.length, 3, `${id} must expose 3 distinct architectural/structural presets`);
+    assert.ok(getAssetRelationships(id).length >= 1, `${id} must register cross-object relationships`);
+
+    // Verify complementary PartSocket mating with Modular House Kit (`const_house_kit_v1`)
+    const hostRec = def.presets[0]!.recipe;
+    const hostSocks = resolvePartSockets(hostRec);
+    const mates = findCompatibleMatesForAsset(hostRec, hostSocks);
+    assert.ok(
+      mates.some((m) => m.targetId === 'const_house_kit_v1' && m.exactSocketMatch),
+      `${id} must mate mechanically with const_house_kit_v1 via an exact complementary PartSocket`,
+    );
+
+    for (const preset of def.presets) {
+      const gen = def.generate(preset.recipe, sharedMats, false);
+      gen.update(0.05, 0.8, 0, zeroWind);
+      const colliders = synthesizeColliders(gen.root, preset.recipe);
+      const report = runSanityGateAudit(gen.root, colliders, {
+        recipe: preset.recipe,
+        vrmAnchors: gen.vrmAnchors,
+        partSockets: gen.partSockets,
+      });
+      assert.equal(
+        report.overall,
+        'PASS',
+        `New home construction preset ${id}/${preset.id} failed Sanity Gate: ${report.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+      );
+      assert.ok(report.drawCalls <= 8, `Expected <= 8 batched draw calls on ${id}/${preset.id}, got ${report.drawCalls}`);
+
+      // Verify whirlybird turbine preset spins continuously
+      if (preset.id === 'vent_whirlybird_turbine') {
+        assert.equal(gen.needsContinuousLoop, true, 'Whirlybird turbine must enable continuous animation loop');
+        const rotor = gen.root.getObjectByName('attic_whirlybird_rotor');
+        assert.ok(rotor, 'Whirlybird turbine must expose attic_whirlybird_rotor group');
+        const y0 = rotor!.rotation.y;
+        gen.update(0.25, 1.05, 0, zeroWind);
+        assert.ok(rotor!.rotation.y > y0 + 0.5, 'Whirlybird rotor must spin smoothly on update(dt)');
+      }
+      gen.dispose();
+    }
+  }
+
+  // Verify Home Depot SKU bay routing to the newly added dedicated 3D parts
+  const gutterSkus = searchHomeDepotSkus({ aisleNumber: 8, query: 'K-Style Aluminum Eaves Gutter', limit: 2 }).items;
+  const sumpSkus = searchHomeDepotSkus({ aisleNumber: 10, query: 'Submersible Storm Sump Pump', limit: 2 }).items;
+  const skylightSkus = searchHomeDepotSkus({ aisleNumber: 7, query: 'Roof Deck Curbed Skylight', limit: 2 }).items;
+  const frenchSkus = searchHomeDepotSkus({ aisleNumber: 6, query: 'Patio French Door', limit: 2 }).items;
+  assert.equal(gutterSkus[0]?.targetAssetId, 'const_gutter_soffit_v1');
+  assert.equal(sumpSkus[0]?.targetAssetId, 'const_crawlspace_sump_v1');
+  assert.equal(skylightSkus[0]?.targetAssetId, 'const_house_gable_dormer_v1');
+  assert.equal(frenchSkus[0]?.targetAssetId, 'const_sliding_patio_door_v1');
+
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('89. Real-time load-bearing stud stress concentration glow & color grading + Modular CMU masonry walls with steel rebar sockets', () => {
+  // 1. Pure Tributary Gravity Transfer, King/Jack Stress Concentration Factor (Kt = 1.32) & Color-Grading Ramp
+  assert.equal(HOUSE_HEAVY_LOAD_CATALOG.length, 5);
+  for (const item of HOUSE_HEAVY_LOAD_CATALOG) {
+    assert.ok(getHouseHeavyLoadSpec(item.id)?.massKg === item.massKg);
+  }
+
+  const colRest = sampleStudStressColorRgb(0.0);
+  const colAmber = sampleStudStressColorRgb(0.5);
+  const colCrimson = sampleStudStressColorRgb(0.96);
+  assert.ok(colAmber[0] > colRest[0] && colCrimson[0] >= colAmber[0], 'Red channel must ramp up from SPF pine toward critical crimson');
+  assert.ok(colCrimson[2] < colRest[2] * 0.35, 'Critical stud color must grade from warm wood to saturated crimson');
+
+  const testStuds = [
+    { id: 0, floor: 1 as const, x: -1.55, z: 1.25, yCenter: 1.38, height: 2.32, role: 'stud' as const },
+    { id: 1, floor: 1 as const, x: -1.55, z: 1.25, yCenter: 1.38, height: 2.32, role: 'king_jack' as const },
+    { id: 2, floor: 1 as const, x: 2.95, z: -2.25, yCenter: 1.38, height: 2.32, role: 'stud' as const },
+    { id: 3, floor: 2 as const, x: -1.55, z: 1.25, yCenter: 4.08, height: 2.32, role: 'stud' as const },
+    { id: 4, floor: 3 as const, x: -1.55, z: 1.25, yCenter: 6.78, height: 2.32, role: 'stud' as const },
+  ];
+
+  const evalF2Skid = evaluateLoadBearingStudStress(
+    testStuds,
+    [
+      {
+        uid: 'heavy_1',
+        itemId: 'cmu_pallet_skid',
+        label: 'CMU Block Skid',
+        floor: 2,
+        slotId: 'f2_west_front',
+        zoneLabel: 'F2 Front-West',
+        x: -1.55,
+        z: 1.25,
+        massKg: 780,
+      },
+    ],
+    {
+      storyCount: 3,
+      wingMode: 0,
+    },
+  );
+  const sF1Regular = evalF2Skid.perStud[0]!;
+  const sF1Trimmer = evalF2Skid.perStud[1]!;
+  const sF1Far = evalF2Skid.perStud[2]!;
+  const sF2Above = evalF2Skid.perStud[3]!;
+  const sF3Top = evalF2Skid.perStud[4]!;
+
+  assert.ok(sF1Regular.stress01 > sF1Far.stress01 + 0.2, 'F1 stud directly beneath F2 CMU skid must receive concentrated tributary stress');
+  assert.ok(sF1Regular.glow01 > 0.05 && sF1Far.glow01 === 0, 'Directly loaded stud must emit hotspot glow while distant stud emits zero glow');
+  assert.ok(sF1Trimmer.stressPsi > sF1Regular.stressPsi * 1.2, 'Rough-opening king/jack trimmer stud must amplify stress concentration (Kt = 1.32)');
+  assert.ok(sF1Regular.stressPsi > sF2Above.stressPsi + 120, 'F2 floor load must transfer downward into F1 studs, not F2 wall studs above F2 deck');
+  assert.equal(sF3Top.glow01, 0, 'F3 studs must remain unstressed by an F2 floor load');
+
+  // 2. Live 3D House Kit: Upper-floor heavy item placement, auto-story upgrade, Stress X-Ray, vertex color grading & additive glow mesh
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0xf97316, roughness: 0.45 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x3a3f47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd1aa76, roughness: 0.65 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+  const zeroWind = new THREE.Vector3();
+
+  const houseRec = getDefaultCustomAssetRecipe('const_house_kit_v1');
+  const houseGen = generateAssetForRecipe(houseRec, sharedMats, false);
+  const bridge = houseGen.interactiveBridge!;
+
+  const glowBefore = houseGen.root.getObjectByName('house_stud_stress_glow') as THREE.Mesh | undefined;
+  assert.ok(glowBefore && glowBefore.isMesh, 'house_stud_stress_glow mesh must be mounted in frameGroup');
+  assert.equal(glowBefore!.visible, false, 'Additive stud stress glow mesh must stay hidden at rest when unstressed');
+
+  let defaultVisibleMeshes = 0;
+  houseGen.root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && o.visible) defaultVisibleMeshes++;
+  });
+  assert.ok(defaultVisibleMeshes <= 18, `Default Modular House visible mesh budget must remain <= 18, got ${defaultVisibleMeshes}`);
+
+  // Place CMU Block Skid on F2 and Cast-Iron Tub on F3
+  bridge.dispatchAction('house_place_heavy_item', 'cmu_pallet_skid@2');
+  bridge.dispatchAction('house_place_heavy_item', 'cast_iron_tub@3');
+  houseGen.update(0.05, 0.4, 0, zeroWind);
+
+  const snapLoaded = bridge.getState();
+  assert.equal(snapLoaded.kind, 'house_builder');
+  if (snapLoaded.kind === 'house_builder') {
+    assert.equal(snapLoaded.storyCount, 3, 'Placing F3 heavy load must auto-upgrade house to 3 stories');
+    assert.equal(snapLoaded.stressXrayEnabled, true, 'Placing heavy load must auto-engage Framing Stress X-Ray view');
+    assert.equal(snapLoaded.upperFloorHeavyItems.length, 2);
+    assert.ok(snapLoaded.stressedStudCount >= 4, `Expected >=4 glowing stressed load-bearing studs, got ${snapLoaded.stressedStudCount}`);
+    assert.ok(snapLoaded.peakStudStressPsi > 320, `Expected elevated peak compressive stud stress PSI, got ${snapLoaded.peakStudStressPsi}`);
+    assert.ok(snapLoaded.upperHeavyLbs > 2500, `Expected >2,500 lb upper heavy load total, got ${snapLoaded.upperHeavyLbs}`);
+  }
+
+  const studsAfter = houseGen.root.getObjectByName('house_load_bearing_studs') as THREE.Mesh;
+  const glowAfter = houseGen.root.getObjectByName('house_stud_stress_glow') as THREE.Mesh;
+  const heavyGroup = houseGen.root.getObjectByName('house_upper_heavy_loads') as THREE.Group;
+  assert.ok(studsAfter && glowAfter && heavyGroup);
+  assert.equal(glowAfter.visible, true, 'Additive stud hotspot glow mesh must turn visible under upper-floor heavy loads');
+  assert.ok(heavyGroup.children.length > 0, 'Composite 3D heavy load meshes must render on upper floors');
+
+  const studColors = studsAfter.geometry.getAttribute('color') as THREE.BufferAttribute;
+  const glowColors = glowAfter.geometry.getAttribute('color') as THREE.BufferAttribute;
+  let maxGlowR = 0;
+  let minStudBlue = 1;
+  for (let i = 0; i < glowColors.count; i++) {
+    maxGlowR = Math.max(maxGlowR, glowColors.getX(i));
+    minStudBlue = Math.min(minStudBlue, studColors.getZ(i));
+  }
+  assert.ok(maxGlowR > 0.25, `Expected bright red/amber additive hotspot glow on stressed studs, got maxGlowR=${maxGlowR}`);
+  assert.ok(minStudBlue < 0.14, `Expected stressed stud vertex color to grade away from pale pine toward amber/orange/crimson (minB=${minStudBlue})`);
+
+  // Clear placed HUD heavy loads -> glow hides cleanly
+  bridge.dispatchAction('house_clear_heavy_items');
+  houseGen.update(0.05, 0.6, 0, zeroWind);
+  const glowCleared = houseGen.root.getObjectByName('house_stud_stress_glow') as THREE.Mesh;
+  assert.equal(glowCleared.visible, false, 'Clearing upper-floor heavy items must turn off stud stress glow');
+
+  // Verify external sibling 3D asset detection inside shared `assetRoot` at upper-floor elevation
+  const mockAssetRoot = new THREE.Group();
+  mockAssetRoot.add(houseGen.root);
+  const externalSafe = new THREE.Group();
+  externalSafe.position.set(-1.5, 3.05, 1.2);
+  externalSafe.userData.massKg = 720;
+  const safeBox = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), sharedMats.secondary);
+  safeBox.position.set(0, 0.45, 0);
+  externalSafe.add(safeBox);
+  mockAssetRoot.add(externalSafe);
+  mockAssetRoot.updateMatrixWorld(true);
+
+  houseGen.update(0.05, 0.85, 0, zeroWind);
+  const snapExt = bridge.getState();
+  if (snapExt.kind === 'house_builder') {
+    assert.ok(snapExt.stressedStudCount > 0, 'External heavy 3D asset placed at F2 elevation in assetRoot must trigger live stud stress');
+  }
+  assert.equal((houseGen.root.getObjectByName('house_stud_stress_glow') as THREE.Mesh).visible, true);
+  safeBox.geometry.dispose();
+  houseGen.dispose();
+
+  // 3. Modular Masonry Framing & Cinder Block (CMU) Wall Assemblies + Steel Rebar Socket Snapping
+  const masonryIds = [
+    'const_house_cmu_wall_v1',
+    'const_cmu_pilaster_corner_v1',
+    'const_masonry_arch_frame_v1',
+  ] as const;
+
+  assert.equal(getParentMainAssetId('const_house_cmu_wall_v1'), 'const_house_kit_v1');
+
+  for (const id of masonryIds) {
+    const def = getCustomParametricAsset(id);
+    assert.equal(def.presets.length, 3);
+    assert.ok(getAssetRelationships(id).length >= 2, `${id} must expose >= 2 relationship links`);
+    for (const preset of def.presets) {
+      const gen = def.generate(preset.recipe, sharedMats, false);
+      const socks = gen.partSockets ?? [];
+      assert.ok(
+        socks.some((s) => s.socketId === 'rebar_dowel_splice' && s.role === 'plug') &&
+          socks.some((s) => s.socketId === 'rebar_dowel_splice' && s.role === 'receptacle'),
+        `${id}/${preset.id} must emit complementary plug & receptacle steel rebar sockets (rebar_dowel_splice)`,
+      );
+      assert.ok(
+        socks.some((s) => s.socketId === 'cmu_course_bed_joint' && s.role === 'flange'),
+        `${id}/${preset.id} must emit cmu_course_bed_joint flange socket`,
+      );
+
+      const cols = synthesizeColliders(gen.root, preset.recipe);
+      const audit = runSanityGateAudit(gen.root, cols, {
+        recipe: preset.recipe,
+        vrmAnchors: gen.vrmAnchors,
+        partSockets: gen.partSockets,
+      });
+      assert.equal(
+        audit.overall,
+        'PASS',
+        `${id}/${preset.id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+      );
+      assert.ok(audit.drawCalls <= 6, `Expected <= 6 draw calls on ${id}/${preset.id}, got ${audit.drawCalls}`);
+
+      // Verify explodeM lifts internal steel rebar cage cleanly for anatomical inspection
+      gen.update(0.016, 0.5, 0.25, zeroWind);
+      let rebarLifted = false;
+      gen.root.traverse((o) => {
+        if (o.name.includes('rebar') || o.name.includes('steel')) {
+          if (o.position.y > 0.1) rebarLifted = true;
+        }
+      });
+      assert.ok(rebarLifted, `${id}/${preset.id} must lift steel rebar cage during explodeM inspection`);
+      gen.dispose();
+    }
+  }
+
+  // Verify exact steel rebar PartSocket snapping: CMU Cinder Block Wall (`plug`) -> Rebar Starter Mat (`receptacle`)
+  const rebarMatGen = getCustomParametricAsset('const_rebar_form_v1').generate(
+    getDefaultCustomAssetRecipe('const_rebar_form_v1'),
+    sharedMats,
+    false,
+  );
+  const cmuWallGen = getCustomParametricAsset('const_house_cmu_wall_v1').generate(
+    getDefaultCustomAssetRecipe('const_house_cmu_wall_v1'),
+    sharedMats,
+    false,
+  );
+  const hostRebarRec = rebarMatGen.partSockets!.find((s) => s.socketId === 'rebar_dowel_splice' && s.role === 'receptacle');
+  const guestCmuPlug = cmuWallGen.partSockets!.find((s) => s.socketId === 'rebar_dowel_splice' && s.role === 'plug');
+  assert.ok(hostRebarRec && guestCmuPlug, 'Expected complementary rebar_dowel_splice pair on rebar mat & CMU wall');
+  assert.equal(checkPartSocketCompatibility(hostRebarRec!, guestCmuPlug!).compatible, true);
+
+  const snapXform = computePartSocketSnapTransform(
+    hostRebarRec!,
+    guestCmuPlug!,
+  );
+  assert.ok(snapXform.distanceErrorM < 1e-4, `Expected sub-0.1mm rebar dowel splice snap error, got ${snapXform.distanceErrorM}`);
+  rebarMatGen.dispose();
+  cmuWallGen.dispose();
+
+  // Verify Home Depot Aisle 03 & Aisle 04 SKU routing to CMU & Rebar Masonry assemblies
+  const cmuSku = searchHomeDepotSkus({ aisleNumber: 3, query: 'Hollow CMU Block', limit: 3 }).items[0];
+  const bondSku = searchHomeDepotSkus({ aisleNumber: 3, query: 'Bond-Beam Seismic Grout Block', limit: 2 }).items[0];
+  const cornerBarSku = searchHomeDepotSkus({ aisleNumber: 4, query: '90-Degree Pre-Bent Footing Corner Bar', limit: 2 }).items[0];
+  const epoxyRodSku = searchHomeDepotSkus({ aisleNumber: 4, query: 'Epoxy Threaded Seismic Foundation Anchor Rod', limit: 2 }).items[0];
+  assert.ok(cmuSku && bondSku && cornerBarSku && epoxyRodSku);
+  assert.ok(['const_house_cmu_wall_v1', 'const_cmu_pilaster_corner_v1'].includes(cmuSku!.targetAssetId));
+  assert.equal(bondSku!.targetAssetId, 'const_cmu_pilaster_corner_v1');
+  assert.equal(cornerBarSku!.targetAssetId, 'const_cmu_pilaster_corner_v1');
+  assert.equal(epoxyRodSku!.targetAssetId, 'const_masonry_arch_frame_v1');
+
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('90. Enhanced House Architectural Logic, Fink Truss Framing, 12 Room Suites, Exterior/Attic Upgrades & 4 Standalone House Suites', () => {
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0x8a9199, roughness: 0.72 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x383d47, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xc9a15b, roughness: 0.38 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xd8eef8, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff4d6 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+  const zeroWind = new THREE.Vector3();
+
+  // 1. Verify standalone Fink Roof Truss sub-part grounds at y=0 without overhanging rafter tails below bottom chord
+  const trussDef = getCustomParametricAsset('const_house_roof_truss_v1');
+  const trussGen = trussDef.generate(trussDef.presets[0]!.recipe, sharedMats, false);
+  const trussBox = computeSolidAssetBox(trussGen.root);
+  assert.ok(Math.abs(trussBox.min.y) < 1e-3, `Fink roof truss must ground flush at y=0, got ${trussBox.min.y}`);
+  // Height from bottom of 0.11m bottom chord to ridge gusset apex (1.38m rise + apex gusset) must stay tightly bounded (~1.38..1.45m, zero overhanging tails)
+  const trussH = trussBox.max.y - trussBox.min.y;
+  assert.ok(trussH >= 1.35 && trussH <= 1.50, `Fink roof truss height must stay cleanly bounded without protruding struts, got ${trussH}`);
+  trussGen.dispose();
+
+  // 2. Verify Modular House Kit supports all 12 room templates, upper-floor Home Gym stud stress, and 3 exterior/attic upgrades
+  const houseDef = getCustomParametricAsset('const_house_kit_v1');
+  const houseGen = houseDef.generate(houseDef.presets[1]!.recipe, sharedMats, false); // Cutaway Framing & MEP preset
+  const bridge = houseGen.interactiveBridge!;
+  const initState = bridge.getState();
+  assert.equal(initState.kind, 'house_builder');
+  const baseUsd = initState.kind === 'house_builder' ? initState.totalEstimatedUsd : 0;
+
+  // Toggle Backyard Pergola & BBQ (+$4,250), Fold-Down Attic Ladder (+$680), and Yard & Fence (+$2,890)
+  bridge.dispatchAction('house_toggle_patio_pergola');
+  bridge.dispatchAction('house_toggle_attic_ladder');
+  bridge.dispatchAction('house_toggle_yard_landscape');
+  const upgradedState = bridge.getState();
+  assert.equal(upgradedState.kind, 'house_builder');
+  if (upgradedState.kind === 'house_builder') {
+    assert.equal(upgradedState.patioPergolaInstalled, true);
+    assert.equal(upgradedState.atticLadderOpen, true);
+    assert.equal(upgradedState.yardLandscapeInstalled, true);
+    assert.equal(
+      upgradedState.totalEstimatedUsd - baseUsd,
+      4250 + 680 + 2890,
+      'Exterior pergola, attic ladder & yard landscape upgrades must add exact $7,820 BOM delta',
+    );
+  }
+
+  // Upgrade to 2 stories and stamp the 4 new room templates (`home_theater`, `home_gym`, `kids_bunk`, `mudroom_pantry`)
+  bridge.dispatchAction('house_set_stories', '2');
+  bridge.dispatchAction('house_apply_room_template', 'home_theater@f1_west_front');
+  bridge.dispatchAction('house_apply_room_template', 'mudroom_pantry@f1_west_rear');
+  bridge.dispatchAction('house_apply_room_template', 'home_gym@f2_west_front');
+  bridge.dispatchAction('house_apply_room_template', 'kids_bunk@f2_east_rear');
+  houseGen.update(0.016, 0.4, 0, zeroWind);
+
+  const customRoomsState = bridge.getState();
+  assert.equal(customRoomsState.kind, 'house_builder');
+  if (customRoomsState.kind === 'house_builder') {
+    const types = customRoomsState.roomSchedule.map((r) => r.roomType);
+    assert.ok(types.includes('theater'), 'Expected Home Theater in room schedule');
+    assert.ok(types.includes('pantry'), 'Expected Butler Pantry in room schedule');
+    assert.ok(types.includes('gym'), 'Expected Home Gym in room schedule');
+    assert.ok(types.includes('bunk_room'), 'Expected Kids Bunk Room in room schedule');
+    assert.ok(
+      customRoomsState.upperHeavyLbs >= 600 && customRoomsState.stressedStudCount > 0,
+      'Upper-floor Home Gym power rack & plate stack must activate load-bearing stud stress concentration',
+    );
+  }
+
+  // Audit full upgraded cutaway house against Sanity Gate & draw-call budget
+  const houseCols = synthesizeColliders(houseGen.root, houseDef.presets[1]!.recipe);
+  const houseAudit = runSanityGateAudit(houseGen.root, houseCols, {
+    recipe: houseDef.presets[1]!.recipe,
+    vrmAnchors: houseGen.vrmAnchors,
+    partSockets: houseGen.partSockets,
+  });
+  assert.equal(
+    houseAudit.overall,
+    'PASS',
+    `Upgraded cutaway house failed Sanity Gate: ${houseAudit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+  );
+  assert.ok(houseAudit.drawCalls <= 18, `Expected <= 18 draw calls on upgraded house, got ${houseAudit.drawCalls}`);
+
+  // Reset restores clean baseline flags
+  bridge.dispatchAction('house_reset');
+  const resetState = bridge.getState();
+  if (resetState.kind === 'house_builder') {
+    assert.equal(resetState.patioPergolaInstalled, false);
+    assert.equal(resetState.atticLadderOpen, false);
+    assert.equal(resetState.yardLandscapeInstalled, false);
+  }
+  houseGen.dispose();
+
+  // 3. Audit all 4 new standalone procedural house suites (12 presets total), VRM 1.0 anchors, explodeM & PartSockets
+  const suiteIds = [
+    'const_house_appliance_suite_v1',
+    'const_house_bath_shower_suite_v1',
+    'const_house_media_hearth_set_v1',
+    'const_house_patio_pergola_v1',
+  ] as const;
+
+  for (const id of suiteIds) {
+    const def = getCustomParametricAsset(id);
+    assert.equal(def.presets.length, 3, `${id} must expose 3 distinct presets`);
+    for (const preset of def.presets) {
+      const gen = def.generate(preset.recipe, sharedMats, false);
+      const cols = synthesizeColliders(gen.root, preset.recipe);
+      const audit = runSanityGateAudit(gen.root, cols, {
+        recipe: preset.recipe,
+        vrmAnchors: gen.vrmAnchors,
+        partSockets: gen.partSockets,
+      });
+      assert.equal(
+        audit.overall,
+        'PASS',
+        `${id}/${preset.id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+      );
+      assert.ok(audit.drawCalls <= 6, `Expected <= 6 draw calls on ${id}/${preset.id}, got ${audit.drawCalls}`);
+
+      if (id === 'const_house_media_hearth_set_v1' || id === 'const_house_patio_pergola_v1') {
+        const sit = gen.vrmAnchors?.find((a) => a.id === 'sit_bone');
+        assert.ok(
+          sit && sit.position[1] >= 0.42 && sit.position[1] <= 0.54,
+          `${id}/${preset.id} must expose ergonomic VRM 1.0 sit_bone in [0.42, 0.54]m, got ${sit?.position[1]}`,
+        );
+      } else {
+        const interact = gen.vrmAnchors?.find((a) => a.id === 'interact_point');
+        assert.ok(interact, `${id}/${preset.id} must expose VRM 1.0 interact_point`);
+      }
+
+      // Verify multi-tier explodeM separates upper hardware/canopy tier
+      gen.update(0.016, 0.5, 0.30, zeroWind);
+      let tierSeparated = false;
+      gen.root.traverse((o) => {
+        if (o.name.includes('tier') && o.position.y > 0.1) {
+          tierSeparated = true;
+        }
+      });
+      assert.ok(tierSeparated, `${id}/${preset.id} must separate upper construction tier during explodeM inspection`);
+      gen.dispose();
+    }
+  }
+
+  // 4. Verify Home Depot SKU routing in Aisles 11, 18, 19, 20 & 26 to the 4 new standalone house suites
+  const tubSku = searchHomeDepotSkus({ aisleNumber: 11, query: 'Freestanding Sculpted Soaking Tub', limit: 2 }).items[0];
+  const chandelierSku = searchHomeDepotSkus({ aisleNumber: 18, query: 'Brushed-Brass & Frosted-Glass Chandelier', limit: 2 }).items[0];
+  const islandSku = searchHomeDepotSkus({ aisleNumber: 19, query: 'Butcher-Block Island', limit: 2 }).items[0];
+  const hoodSku = searchHomeDepotSkus({ aisleNumber: 20, query: 'Range Hood', limit: 2 }).items[0];
+  const pergolaSku = searchHomeDepotSkus({ aisleNumber: 26, query: 'Patio Pergola Kit', limit: 2 }).items[0];
+  assert.equal(tubSku?.targetAssetId, 'const_house_bath_shower_suite_v1');
+  assert.equal(chandelierSku?.targetAssetId, 'const_house_media_hearth_set_v1');
+  assert.equal(islandSku?.targetAssetId, 'const_house_appliance_suite_v1');
+  assert.equal(hoodSku?.targetAssetId, 'const_house_appliance_suite_v1');
+  assert.equal(pergolaSku?.targetAssetId, 'const_house_patio_pergola_v1');
+
+  // Synthesize & audit one of the new SKUs end-to-end with skuScaleXYZ
+  const pergolaRecipe = synthesizeRecipeForHomeDepotSku(pergolaSku!);
+  const pergolaDef = getCustomParametricAsset(pergolaSku!.targetAssetId);
+  const pergolaGen = pergolaDef.generate(pergolaRecipe, sharedMats, false);
+  const pergolaCols = synthesizeColliders(pergolaGen.root, pergolaRecipe);
+  const pergolaAudit = runSanityGateAudit(pergolaGen.root, pergolaCols, {
+    recipe: pergolaRecipe,
+    vrmAnchors: pergolaGen.vrmAnchors,
+    partSockets: pergolaGen.partSockets,
+  });
+  assert.equal(pergolaAudit.overall, 'PASS');
+  pergolaGen.dispose();
+
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('91. Hyper-Realism Quality Pass: MeshPhysicalMaterial Suite, Meter-Scale Triplanar UVs, Micro-AO & Architectural Micro-Craft', () => {
+  // 1. Verify MeshPhysicalMaterial calibration & WebGPU Stage-06 safe physical parameters
+  const mats = createConstructionMaterials(7901);
+  assert.ok(mats.wood instanceof THREE.MeshPhysicalMaterial, 'wood must be MeshPhysicalMaterial');
+  assert.ok(mats.metal instanceof THREE.MeshPhysicalMaterial, 'metal must be MeshPhysicalMaterial');
+  assert.ok(mats.masonry instanceof THREE.MeshPhysicalMaterial, 'masonry must be MeshPhysicalMaterial');
+  assert.ok(mats.matte instanceof THREE.MeshPhysicalMaterial, 'matte must be MeshPhysicalMaterial');
+  assert.ok(mats.glass instanceof THREE.MeshPhysicalMaterial, 'glass must be MeshPhysicalMaterial');
+  assert.ok(mats.emissive instanceof THREE.MeshStandardMaterial, 'emissive must be MeshStandardMaterial');
+
+  assert.ok((mats.metal as THREE.MeshPhysicalMaterial).anisotropy >= 0.65, 'metal must have brushed anisotropy >= 0.65');
+  assert.ok((mats.wood as THREE.MeshPhysicalMaterial).clearcoat > 0.1, 'wood must have satin lacquer clearcoat');
+  assert.ok((mats.matte as THREE.MeshPhysicalMaterial).sheen > 0.15, 'matte must have micro-sheen');
+  assert.equal((mats.glass as THREE.MeshPhysicalMaterial).transmission, 0, 'glass must avoid transmission > 0 for WebGPU Stage-06 budget');
+  assert.equal(mats.glass.vertexColors, true, 'glass must respect per-vertex optical tinting');
+  assert.equal(mats.emissive.vertexColors, true, 'emissive must preserve blue/cyan/warm per-vertex hues');
+
+  // 2. Verify real-world meter-scale triplanar UV projection (eliminating stretched [0..1] box UVs) & micro-AO vertex colors
+  const batch = new ConstructionBatcher();
+  batch.addBox('wood', '#b58856', 4.0, 0.2, 0.8, 0, 1.0, 0);
+  batch.addBox('masonry', '#9ca3af', 0.4, 0.2, 0.4, 5.0, 0.1, 0);
+  const testGroup = new THREE.Group();
+  const dGeo: THREE.BufferGeometry[] = [];
+  batch.flush(testGroup, mats, dGeo, 'triplanar_uv_probe');
+
+  const woodMesh = testGroup.children.find((c) => c.name === 'triplanar_uv_probe_wood') as THREE.Mesh | undefined;
+  const masonryMesh = testGroup.children.find((c) => c.name === 'triplanar_uv_probe_masonry') as THREE.Mesh | undefined;
+  assert.ok(woodMesh && masonryMesh, 'Expected flushed wood and masonry meshes');
+
+  const measureTopFaceUvSpan = (geo: THREE.BufferGeometry): number => {
+    const uv = geo.getAttribute('uv');
+    const norm = geo.getAttribute('normal');
+    assert.ok(uv && norm && uv.count > 0, 'Expected non-empty uv and normal attributes');
+    let minU = Infinity;
+    let maxU = -Infinity;
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i);
+      assert.ok(Number.isFinite(u) && Number.isFinite(uv.getY(i)), 'UVs must be finite');
+      if (norm.getY(i) > 0.9) {
+        if (u < minU) minU = u;
+        if (u > maxU) maxU = u;
+      }
+    }
+    return maxU - minU;
+  };
+
+  const woodUSpan = measureTopFaceUvSpan(woodMesh!.geometry);
+  const masonryUSpan = measureTopFaceUvSpan(masonryMesh!.geometry);
+  assert.ok(
+    Math.abs(woodUSpan - 4.0 * CONSTRUCTION_UV_PER_METER) < 1e-3,
+    `Expected 4.0m beam U-span ~ ${4.0 * CONSTRUCTION_UV_PER_METER}, got ${woodUSpan}`,
+  );
+  assert.ok(
+    Math.abs(masonryUSpan - 0.4 * CONSTRUCTION_UV_PER_METER) < 1e-3,
+    `Expected 0.4m block U-span ~ ${0.4 * CONSTRUCTION_UV_PER_METER}, got ${masonryUSpan}`,
+  );
+
+  // Verify directional sky vs underside micro-AO shading produces subtle depth without NaNs
+  const woodColors = woodMesh!.geometry.getAttribute('color');
+  const woodNormals = woodMesh!.geometry.getAttribute('normal');
+  let topAvgR = 0;
+  let topN = 0;
+  let botAvgR = 0;
+  let botN = 0;
+  for (let i = 0; i < woodColors.count; i++) {
+    const r = woodColors.getX(i);
+    assert.ok(Number.isFinite(r) && r > 0, 'Vertex color must be finite positive');
+    if (woodNormals.getY(i) > 0.9) {
+      topAvgR += r;
+      topN++;
+    } else if (woodNormals.getY(i) < -0.9) {
+      botAvgR += r;
+      botN++;
+    }
+  }
+  assert.ok(topN > 0 && botN > 0 && topAvgR / topN > botAvgR / botN, 'Top sky-facing vertices must be brighter than underside vertices');
+
+  dGeo.forEach((g) => g.dispose());
+  mats.dispose();
+
+  // 3. Audit closed 360-degree exterior house (preset 0) + 2-story cutaway house (preset 1) after hyper-realism pass
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0x8a9199, roughness: 0.72 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x4b5563, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd97706, roughness: 0.35 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, roughness: 0.08, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffd580, emissiveIntensity: 0.8 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+  const houseDef = getCustomParametricAsset('const_house_kit_v1');
+  for (const preset of houseDef.presets) {
+    const gen = houseDef.generate(preset.recipe, sharedMats, false);
+    const cols = synthesizeColliders(gen.root, preset.recipe);
+    const audit = runSanityGateAudit(gen.root, cols, {
+      recipe: preset.recipe,
+      vrmAnchors: gen.vrmAnchors,
+      partSockets: gen.partSockets,
+    });
+    assert.equal(
+      audit.overall,
+      'PASS',
+      `const_house_kit_v1/${preset.id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+    );
+    assert.ok(audit.drawCalls <= 18, `Expected <= 18 draw calls on const_house_kit_v1/${preset.id}, got ${audit.drawCalls}`);
+    gen.dispose();
+  }
+
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('92. Library-Wide Mechanical Connectivity Logic & Universal Hyper-Realism PBR Enhancer (Prusa MK4S T-Bar/Spool/Blower, Medical, Maritime, Controls & Headless PBR Forge)', () => {
+  // 1. Headless buildMaterialBundle synthesis (DataTexture fallback without DOM canvas)
+  const prusaRec = getDefaultCustomAssetRecipe('maker_prusa_mk4s_v1');
+  const matBundle = buildMaterialBundle(prusaRec.materialParams, prusaRec.seed, true);
+  assert.ok(matBundle.primary.normalMap, 'Headless buildMaterialBundle primary must bind normalMap');
+  assert.ok(matBundle.primary.roughnessMap, 'Headless buildMaterialBundle primary must bind roughnessMap');
+  assert.ok(matBundle.primary.aoMap, 'Headless buildMaterialBundle primary must bind aoMap');
+  assert.ok(matBundle.accent.normalMap, 'Headless buildMaterialBundle accent must bind normalMap');
+  assert.ok(matBundle.accent.anisotropy > 0.5, 'Machined accent hardware must enable anisotropic speculars');
+
+  // 2. Prusa MK4S T-bar spool clearance, zero-hover spindle continuity, flange-free filament path & coaxial blower
+  const mk4sGen = generateAssetForRecipe(prusaRec, matBundle, true);
+  mk4sGen.root.updateMatrixWorld(true);
+
+  const zArchTier = mk4sGen.root.getObjectByName('ZGantryAndSpoolArch');
+  assert.ok(zArchTier, 'Prusa MK4S must include ZGantryAndSpoolArch');
+  const leftSpool = zArchTier!.getObjectByName('PrusamentSpoolAssembly');
+  assert.ok(leftSpool, 'Prusa MK4S must include mounted left PrusamentSpoolAssembly');
+
+  const spoolBox = new THREE.Box3().setFromObject(leftSpool!, true);
+  assert.ok(
+    spoolBox.min.y >= 0.418,
+    `Mounted Prusament spool bottom (${spoolBox.min.y.toFixed(4)}m) must clear Z-arch top rail (0.398m) by >=20mm`,
+  );
+
+  // Verify Nextruder 360° front blower rotor is tilted upward coaxially (-0.34 rad)
+  const nextruderHead = mk4sGen.root.getObjectByName('MK4S_Nextruder360_Toolhead');
+  assert.ok(nextruderHead, 'Prusa MK4S must include MK4S_Nextruder360_Toolhead');
+  const blowerRotorGrp = nextruderHead!.children.find((c) => c.type === 'Group');
+  assert.ok(blowerRotorGrp, 'Nextruder must contain spinning radial blowerRotor group');
+  assert.ok(
+    Math.abs(blowerRotorGrp!.rotation.x - -0.34) < 1e-4,
+    `Nextruder blowerRotor must tilt upward at -0.34 rad (got ${blowerRotorGrp!.rotation.x})`,
+  );
+
+  // Verify filament strand never pierces the right spool flange (x in [-0.066, -0.058] must stay outside R=0.100m!)
+  const nextruderTier = mk4sGen.root.getObjectByName('XCarriageAndNextruder360')!;
+  const filMesh = nextruderTier.children.find(
+    (c) => (c as THREE.Mesh).isMesh && ((c as THREE.Mesh).geometry as THREE.TubeGeometry).parameters?.path,
+  ) as THREE.Mesh | undefined;
+  assert.ok(filMesh, 'Nextruder tier must include live filament TubeGeometry mesh');
+  const filCurve = (filMesh!.geometry as THREE.TubeGeometry).parameters.path as THREE.Curve<THREE.Vector3>;
+  for (let s = 0; s <= 40; s++) {
+    const pt = filCurve.getPoint(s / 40);
+    if (pt.x >= -0.066 && pt.x <= -0.058) {
+      const rYz = Math.hypot(pt.y - 0.524, pt.z - -0.056);
+      assert.ok(
+        rYz >= 0.101,
+        `Filament curve at x=${pt.x.toFixed(4)}m must clear Ø200mm spool flange outer rim (rYz=${rYz.toFixed(4)}m)`,
+      );
+    }
+  }
+  mk4sGen.dispose();
+
+  // 3. Cross-department universal PBR enrichment + mechanical Sanity Gate + 3-arg headless update() safety
+  const crossLibraryIds = [
+    'maker_prusa_mk4s_v1',
+    'med_dentist_chair_v1',
+    'med_hospital_bed_v1',
+    'med_wheelchair_v1',
+    'med_iv_drip_v1',
+    'fish_reel_unit_v1',
+    'ctrl_shifter_sequential',
+    'ctrl_knob_4wd_transfer',
+    'const_house_patio_pergola_v1',
+    'flower_planter_v2',
+    'planter_botanical_bouquet',
+    'livestock_horse_v1',
+  ];
+
+  for (const assetId of crossLibraryIds) {
+    const rec = getDefaultCustomAssetRecipe(assetId);
+    const gen = generateAssetForRecipe(rec, matBundle, true);
+    const wrap = new THREE.Group();
+    wrap.add(gen.root);
+    const off = groundAssetRootWithOffset(wrap, 0);
+    const cols = synthesizeColliders(wrap, rec);
+    const socks = offsetPartSockets(resolvePartSockets(rec, gen.partSockets, wrap), off);
+    const anchors = offsetVrmAnchors(gen.vrmAnchors ?? rec.vrmAnchors, off);
+    const audit = runSanityGateAudit(wrap, cols, {
+      recipe: rec,
+      vrmAnchors: anchors,
+      partSockets: socks,
+    });
+    assert.equal(
+      audit.overall,
+      'PASS',
+      `${assetId} must pass 7-point Sanity Gate: ${JSON.stringify(audit.checks.filter((c) => c.status !== 'PASS'))}`,
+    );
+
+    let enrichedPbrCount = 0;
+    gen.root.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (!m.isMesh || !m.material || m.userData?.isHitProxy || m.userData?.isDialProxy) return;
+      const list = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of list) {
+        const recMat = mat as unknown as Record<string, unknown>;
+        if ('map' in recMat) {
+          assert.notEqual(recMat.map, undefined, `${assetId} material.map must never be undefined`);
+        }
+        if ('emissiveMap' in recMat) {
+          assert.notEqual(recMat.emissiveMap, undefined, `${assetId} material.emissiveMap must never be undefined`);
+        }
+        if (
+          mat instanceof THREE.MeshStandardMaterial &&
+          !mat.wireframe &&
+          !(mat.emissive.r + mat.emissive.g + mat.emissive.b > 0.15 && mat.emissiveIntensity >= 0.85 && !mat.map) &&
+          !(mat.transparent && mat.opacity < 0.88) &&
+          !(mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0.15)
+        ) {
+          assert.ok(
+            Boolean(mat.normalMap || mat.bumpMap),
+            `${assetId} opaque PBR material must carry micro-normal/bump detail`,
+          );
+          enrichedPbrCount++;
+        }
+      }
+    });
+    assert.ok(enrichedPbrCount > 0, `${assetId} must expose enriched hyper-real PBR surfaces`);
+
+    // Verify 3-arg headless update (without optional wind Vector3) never throws
+    (gen.update as (dt: number, elapsed: number, explodeM: number) => void)(0.016, 0.4, 0);
+    gen.dispose();
+  }
+
+  matBundle.dispose();
+});
+
+test('93. Standalone House Items & Appliances Library Coverage + 45-Deg Chamfering, CNC Millwork Routing & Physical MEP Hookup Routing', () => {
+  const standaloneIds = [
+    'const_appliance_fridge_v1',
+    'const_appliance_range_oven_v1',
+    'const_appliance_dishwasher_v1',
+    'const_appliance_microwave_v1',
+    'const_appliance_wine_cooler_v1',
+    'const_house_bed_suite_v1',
+    'const_house_dresser_wardrobe_v1',
+    'const_house_vanity_sink_v1',
+    'const_house_toilet_bidet_v1',
+    'const_house_office_bookcase_v1',
+    'const_house_gym_equipment_v1',
+    'const_house_laundry_station_v1',
+  ] as const;
+
+  // 1. Verify all 12 standalone house items & appliances are 1st-class main catalog assets and Quick-Jump searchable
+  const mainIds = new Set(getMainCustomAssets().map((a) => a.id));
+  const catalog = buildProceduralCatalog();
+  for (const id of standaloneIds) {
+    assert.ok(mainIds.has(id), `${id} must be registered as a 1st-class main Library asset`);
+    assert.equal(getParentMainAssetId(id), id, `${id} must be a standalone top-level asset, not hidden as a sub-part`);
+    const entry = catalog.find((c) => c.defaultRecipe.customAssetId === id);
+    assert.ok(entry && !entry.isSubPart, `${id} must appear in buildProceduralCatalog() as a main browsable entry`);
+  }
+
+  const quickJumpQueries: Array<[string, string]> = [
+    ['french-door fridge', 'const_appliance_fridge_v1'],
+    ['pro range', 'const_appliance_range_oven_v1'],
+    ['dishwasher', 'const_appliance_dishwasher_v1'],
+    ['microwave', 'const_appliance_microwave_v1'],
+    ['wine cooler', 'const_appliance_wine_cooler_v1'],
+    ['bunk bed', 'const_house_bed_suite_v1'],
+    ['wardrobe', 'const_house_dresser_wardrobe_v1'],
+    ['ogee quartz bath vanity', 'const_house_vanity_sink_v1'],
+    ['smart bidet', 'const_house_toilet_bidet_v1'],
+    ['architect desk', 'const_house_office_bookcase_v1'],
+    ['power rack', 'const_house_gym_equipment_v1'],
+    ['laundry sink', 'const_house_laundry_station_v1'],
+  ];
+  for (const [q, expectedId] of quickJumpQueries) {
+    const hits = searchQuickJumpEntries(catalog, q, 18);
+    assert.ok(
+      hits.some((h) => h.defaultRecipe.customAssetId === expectedId),
+      `Quick-Jump query "${q}" must discover standalone asset ${expectedId}`,
+    );
+  }
+
+  assert.equal(classifyUsageCategory(getDefaultCustomAssetRecipe('const_appliance_fridge_v1')), 'appliance');
+  assert.equal(classifyUsageCategory(getDefaultCustomAssetRecipe('const_house_bed_suite_v1')), 'seating');
+  assert.equal(classifyUsageCategory(getDefaultCustomAssetRecipe('const_house_toilet_bidet_v1')), 'seating');
+  assert.equal(classifyUsageCategory(getDefaultCustomAssetRecipe('const_house_office_bookcase_v1')), 'table_surface');
+
+  // 2. Unit-test the 5 new chamfering, CNC millwork routing & MEP hookup routing primitives directly
+  const mats = createConstructionMaterials(9301);
+  const b = new ConstructionBatcher();
+  b.addChamferBox('metal', '#cfd6de', 0.42, 0.30, 0.24, 0.012, -0.6, 0.15, 0);
+  b.addRoutedShakerDoor('wood', '#68432b', '#4d311d', 0.48, 0.64, 0.028, 0.056, 0, 0.34, 0, 0, 0, 0, true);
+  b.addRoutedOgeeSlab('masonry', '#f2efe9', 0.90, 0.044, 0.56, 0.012, 0.8, 0.022, 0, 0, [
+    { cx: 0, cz: 0, w: 0.36, d: 0.26 },
+  ]);
+  b.addRoutedCrownMolding('wood', '#f8fafc', 0.96, 0.072, 0.048, 0, 0.72, 0.02);
+  b.addRoutedCrownMolding('wood', '#f8fafc', 0.96, 0.11, 0.024, 0, 0.055, 0.02, 0, true);
+  b.addRoutedHookupLine('metal', '#eab308', '#c9a15b', [[0.8, 0.05, -0.25], [0.84, 0.22, -0.20], [0.78, 0.42, -0.24]], 0.011, 14);
+  const probeGrp = new THREE.Group();
+  const dGeo: THREE.BufferGeometry[] = [];
+  b.flush(probeGrp, mats, dGeo, 'chamfer_routing_probe');
+  assert.equal(probeGrp.children.length, 3, '5 chamfer/routing primitives across wood/metal/masonry must merge into exactly 3 draw calls');
+  for (const child of probeGrp.children) {
+    const mesh = child as THREE.Mesh;
+    const norm = mesh.geometry.getAttribute('normal');
+    const uv = mesh.geometry.getAttribute('uv');
+    assert.ok(norm && uv && norm.count > 0, `${mesh.name} must emit valid normals and UVs`);
+    for (let i = 0; i < norm.count; i++) {
+      const len = Math.hypot(norm.getX(i), norm.getY(i), norm.getZ(i));
+      assert.ok(Number.isFinite(len) && len > 0.9, `${mesh.name} vertex normal ${i} must be unit-length`);
+      assert.ok(Number.isFinite(uv.getX(i)) && Number.isFinite(uv.getY(i)), `${mesh.name} UV ${i} must be finite`);
+    }
+  }
+  dGeo.forEach((g) => g.dispose());
+  mats.dispose();
+
+  // 3. Audit ALL 36 presets of the 12 standalone house items & appliances against the 7-point Sanity Gate
+  const sharedMats = {
+    primary: new THREE.MeshPhysicalMaterial({ color: 0x8a9199, roughness: 0.72 }),
+    secondary: new THREE.MeshPhysicalMaterial({ color: 0x4b5563, roughness: 0.55 }),
+    accent: new THREE.MeshPhysicalMaterial({ color: 0xd97706, roughness: 0.35 }),
+    glass: new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, roughness: 0.08, transparent: true, opacity: 0.36 }),
+    emissive: new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffd580, emissiveIntensity: 0.8 }),
+    maps: {} as never,
+    dispose: () => {},
+  };
+  const zeroWind = new THREE.Vector3();
+
+  for (const id of standaloneIds) {
+    const def = getCustomParametricAsset(id);
+    assert.equal(def.presets.length, 3, `${id} must expose 3 distinct presets`);
+    for (const preset of def.presets) {
+      const gen = def.generate(preset.recipe, sharedMats, false);
+      const cols = synthesizeColliders(gen.root, preset.recipe);
+      const audit = runSanityGateAudit(gen.root, cols, {
+        recipe: preset.recipe,
+        vrmAnchors: gen.vrmAnchors,
+        partSockets: gen.partSockets,
+      });
+      assert.equal(
+        audit.overall,
+        'PASS',
+        `${id}/${preset.id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+      );
+      assert.ok(audit.drawCalls <= 6, `Expected <= 6 draw calls on ${id}/${preset.id}, got ${audit.drawCalls}`);
+      assert.ok((gen.partSockets?.length ?? 0) >= 2, `${id}/${preset.id} must emit >= 2 PartSockets mating with const_house_kit_v1`);
+
+      if (id === 'const_house_bed_suite_v1' || id === 'const_house_toilet_bidet_v1') {
+        const sit = gen.vrmAnchors?.find((a) => a.id === 'sit_bone');
+        assert.ok(
+          sit && sit.position[1] >= 0.42 && sit.position[1] <= 0.54,
+          `${id}/${preset.id} must emit ergonomic VRM 1.0 sit_bone in [0.42, 0.54]m, got ${sit?.position[1]}`,
+        );
+      }
+
+      // Verify multi-tier explodeM animation separates hardware/doors cleanly
+      gen.update(0.016, 0.5, 0.30, zeroWind);
+      let separated = false;
+      gen.root.traverse((o) => {
+        if (o.name.includes('tier') && (Math.abs(o.position.y) > 0.05 || Math.abs(o.position.z) > 0.05)) {
+          separated = true;
+        }
+      });
+      assert.ok(separated, `${id}/${preset.id} must separate its upper/front tier during explodeM inspection`);
+      gen.dispose();
+    }
+  }
+
+  // 4. Verify upgraded routed/chamfered existing house kits & suites continue to pass Sanity Gate cleanly
+  const upgradedIds = [
+    'const_kitchen_cabinet_v1',
+    'const_trim_millwork_pack_v1',
+    'const_house_appliance_suite_v1',
+    'const_house_bath_shower_suite_v1',
+    'const_house_media_hearth_set_v1',
+    'const_house_patio_pergola_v1',
+    'const_house_kit_v1',
+  ] as const;
+  for (const id of upgradedIds) {
+    const def = getCustomParametricAsset(id);
+    for (const preset of def.presets) {
+      const gen = def.generate(preset.recipe, sharedMats, false);
+      const cols = synthesizeColliders(gen.root, preset.recipe);
+      const audit = runSanityGateAudit(gen.root, cols, {
+        recipe: preset.recipe,
+        vrmAnchors: gen.vrmAnchors,
+        partSockets: gen.partSockets,
+      });
+      assert.equal(
+        audit.overall,
+        'PASS',
+        `Upgraded ${id}/${preset.id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+      );
+      gen.dispose();
+    }
+  }
+
+  sharedMats.primary.dispose();
+  sharedMats.secondary.dispose();
+  sharedMats.accent.dispose();
+  sharedMats.glass.dispose();
+  sharedMats.emissive.dispose();
+});
+
+test('94. Library-Wide Procedural CAD Chamfering & Round-Over Edge Bevel Engine Across Mechanical & Home Appliance Assets', () => {
+  // 1. Verify exact 1:1 outer bounds, unit-length outward normals & finite UVs on all 4 CAD bevel primitives
+  const cBox = createChamferedBoxGeometry(0.42, 0.28, 0.34, 0.012, 1);
+  const rBox = createRoundOverBoxGeometry(0.42, 0.28, 0.34, 0.014, 2);
+  const cCyl = createChamferedCylinderGeometry(0.09, 0.11, 0.32, 20, 0.008);
+  const rCyl = createRoundOverCylinderGeometry(0.09, 0.11, 0.32, 20, 0.01);
+
+  for (const [label, g, expSize] of [
+    ['chamferBox', cBox, [0.42, 0.28, 0.34]],
+    ['roundOverBox', rBox, [0.42, 0.28, 0.34]],
+    ['chamferCyl', cCyl, [0.22, 0.32, 0.22]],
+    ['roundOverCyl', rCyl, [0.22, 0.32, 0.22]],
+  ] as const) {
+    g.computeBoundingBox();
+    const s = new THREE.Vector3();
+    g.boundingBox!.getSize(s);
+    assert.ok(Math.abs(s.x - expSize[0]) < 0.002, `${label} X size drift: ${s.x} vs ${expSize[0]}`);
+    assert.ok(Math.abs(s.y - expSize[1]) < 0.002, `${label} Y size drift: ${s.y} vs ${expSize[1]}`);
+    assert.ok(Math.abs(s.z - expSize[2]) < 0.002, `${label} Z size drift: ${s.z} vs ${expSize[2]}`);
+    const norm = g.getAttribute('normal');
+    const uv = g.getAttribute('uv');
+    assert.ok(norm && uv && norm.count > 48, `${label} must emit beveled vertex count > 48`);
+    for (let i = 0; i < norm.count; i++) {
+      const len = Math.hypot(norm.getX(i), norm.getY(i), norm.getZ(i));
+      assert.ok(Number.isFinite(len) && len > 0.92 && len < 1.08, `${label} normal[${i}] must be unit length`);
+      assert.ok(Number.isFinite(uv.getX(i)) && Number.isFinite(uv.getY(i)), `${label} uv[${i}] must be finite`);
+    }
+    g.dispose();
+  }
+
+  // 2. Verify exact baked rigid-transform recovery on rotated + translated BoxGeometry & CylinderGeometry
+  const rotBox = new THREE.BoxGeometry(0.36, 0.18, 0.24);
+  rotBox.rotateX(0.42);
+  rotBox.rotateY(-0.65);
+  rotBox.translate(0.15, 0.48, -0.22);
+  rotBox.computeBoundingBox();
+  const bevRotBox = bevelRawPrimitiveGeometry(rotBox, 'roundover', { boxSegments: 2 });
+  assert.ok(bevRotBox, 'Rotated+translated BoxGeometry must upgrade cleanly to round-over CAD bevel');
+  bevRotBox!.computeBoundingBox();
+  assert.ok(
+    rotBox.boundingBox!.min.distanceTo(bevRotBox!.boundingBox!.min) < 0.015 &&
+      rotBox.boundingBox!.max.distanceTo(bevRotBox!.boundingBox!.max) < 0.015,
+    'Beveled rotated BoxGeometry must preserve exact world position & orientation envelope',
+  );
+  rotBox.dispose();
+  bevRotBox!.dispose();
+
+  const rotCyl = new THREE.CylinderGeometry(0.06, 0.08, 0.26, 20);
+  rotCyl.rotateZ(Math.PI * 0.35);
+  rotCyl.translate(-0.12, 0.31, 0.18);
+  rotCyl.computeBoundingBox();
+  const bevRotCyl = bevelRawPrimitiveGeometry(rotCyl, 'chamfer');
+  assert.ok(bevRotCyl, 'Rotated+translated CylinderGeometry must upgrade cleanly to chamfered CAD cylinder');
+  bevRotCyl!.computeBoundingBox();
+  assert.ok(
+    rotCyl.boundingBox!.min.distanceTo(bevRotCyl!.boundingBox!.min) < 0.012 &&
+      rotCyl.boundingBox!.max.distanceTo(bevRotCyl!.boundingBox!.max) < 0.012,
+    'Beveled rotated CylinderGeometry must preserve exact world position & orientation envelope',
+  );
+  rotCyl.dispose();
+  bevRotCyl!.dispose();
+
+  // Verify skip guards protect hex nuts (6 segs), cones, ultra-thin decals, and tapered wedges
+  const hexNut = new THREE.CylinderGeometry(0.02, 0.02, 0.012, 6);
+  const cone = new THREE.CylinderGeometry(0, 0.05, 0.12, 16);
+  const thinDecal = new THREE.BoxGeometry(0.2, 0.1, 0.001);
+  const taperedWedge = new THREE.BoxGeometry(0.3, 0.2, 0.2);
+  const twPos = taperedWedge.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < twPos.count; i++) {
+    if (twPos.getY(i) > 0) twPos.setX(i, twPos.getX(i) * 0.5);
+  }
+  assert.equal(bevelRawPrimitiveGeometry(hexNut, 'chamfer'), null, 'Hex nuts (<=8 segs) must stay hexagonal');
+  assert.equal(bevelRawPrimitiveGeometry(cone, 'chamfer'), null, 'Cones must remain untouched');
+  assert.equal(bevelRawPrimitiveGeometry(thinDecal, 'roundover'), null, 'Ultra-thin decals must remain flat');
+  assert.equal(bevelRawPrimitiveGeometry(taperedWedge, 'chamfer'), null, 'Tapered/sheared wedges must remain untouched');
+  hexNut.dispose();
+  cone.dispose();
+  thinDecal.dispose();
+  taperedWedge.dispose();
+
+  // 3. Verify asset profile classifier cleanly separates appliances, mechanical assets & organic/structural exclusions
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('appliance_toaster_v1')), 'appliance_roundover');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('appliance_espresso_machine_v1')), 'appliance_roundover');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('const_appliance_fridge_v1')), 'appliance_roundover');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('hk_vacuum_cleaner_v1')), 'appliance_roundover');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('hk_washer_dryer_v1')), 'appliance_roundover');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('eng_v8_crossplane')), 'mechanical_chamfer');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('tool_cordless_drill_v1')), 'mechanical_chamfer');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('maker_prusa_mk4s_v1')), 'mechanical_chamfer');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('const_miter_saw_v1')), 'mechanical_chamfer');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('trex_creature_v2')), 'none');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('const_house_kit_v1')), 'none');
+  assert.equal(classifyCadBevelProfile(getDefaultCustomAssetRecipe('livestock_horse_v1')), 'none');
+
+  // Verify hit/dial proxies and textured displays are NEVER modified by applyUniversalCadBevelsToAsset
+  const proxyScene = new THREE.Group();
+  const housingMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.24, 0.26),
+    new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.35, metalness: 0.1 }),
+  );
+  const hitProxy = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.08, 0.08),
+    new THREE.MeshStandardMaterial({ transparent: true, opacity: 0 }),
+  );
+  hitProxy.userData.isHitProxy = true;
+  const lcdScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.06, 0.01),
+    new THREE.MeshStandardMaterial({ map: new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1) }),
+  );
+  proxyScene.add(housingMesh, hitProxy, lcdScreen);
+  const created = applyUniversalCadBevelsToAsset(
+    proxyScene,
+    getDefaultCustomAssetRecipe('appliance_toaster_v1'),
+  );
+  assert.equal(housingMesh.geometry.type, 'RoundedBoxGeometry', 'Appliance housing must upgrade to RoundedBoxGeometry');
+  assert.equal(hitProxy.geometry.type, 'BoxGeometry', 'Hit proxy must stay unmodified BoxGeometry');
+  assert.equal(lcdScreen.geometry.type, 'BoxGeometry', 'Textured LCD screen must stay unmodified BoxGeometry');
+  created.forEach((g) => g.dispose());
+  hitProxy.geometry.dispose();
+  lcdScreen.geometry.dispose();
+  (housingMesh.material as THREE.Material).dispose();
+  (hitProxy.material as THREE.Material).dispose();
+  ((lcdScreen.material as THREE.MeshStandardMaterial).map as THREE.Texture).dispose();
+  (lcdScreen.material as THREE.Material).dispose();
+
+  // 4. End-to-end Sanity Gate PASS sweep across 19 diverse mechanical & home appliance library assets
+  const sweepAssetIds = [
+    'appliance_toaster_v1',
+    'appliance_bbq_grill_v1',
+    'appliance_espresso_machine_v1',
+    'hk_washer_dryer_v1',
+    'tool_cordless_drill_v1',
+    'const_appliance_fridge_v1',
+    'const_appliance_range_oven_v1',
+    'const_appliance_microwave_v1',
+    'const_kitchen_appliances_v1',
+    'const_miter_saw_v1',
+    'const_air_compressor_v1',
+    'hk_vacuum_cleaner_v1',
+    'elec_service_panel_200a_v1',
+    'elec_circuit_breaker_v1',
+    'maker_prusa_mk4s_v1',
+    'pc_desktop_tower_v1',
+    'eng_v8_crossplane',
+    'eng_high_bypass_turbofan',
+    'robo_golden_gp162_chassis_v1',
+  ] as const;
+
+  const matBundle = buildMaterialBundle(
+    getDefaultCustomAssetRecipe('appliance_toaster_v1').materialParams,
+    9401,
+    false,
+  );
+
+  for (const id of sweepAssetIds) {
+    const recipe = getDefaultCustomAssetRecipe(id);
+    const gen = generateAssetForRecipe(recipe, matBundle, false);
+    const wrap = new THREE.Group();
+    wrap.add(gen.root);
+    const off = groundAssetRootWithOffset(wrap, 0);
+    const cols = synthesizeColliders(wrap, recipe);
+    const audit = runSanityGateAudit(wrap, cols, {
+      recipe,
+      vrmAnchors: offsetVrmAnchors(gen.vrmAnchors ?? [], off),
+      partSockets: gen.partSockets ? offsetPartSockets(gen.partSockets, off) : undefined,
+    });
+    assert.equal(
+      audit.overall,
+      'PASS',
+      `CAD-beveled ${id} failed Sanity Gate: ${audit.checks.map((c) => `${c.id}:${c.status}(${c.detail})`).join(' | ')}`,
+    );
+    assert.ok(
+      audit.triangles <= 65000,
+      `CAD-beveled ${id} exceeded 65k Sanity Gate triangle budget: ${audit.triangles}`,
+    );
+    gen.dispose();
+  }
+
+  matBundle.dispose();
+});
+
+
 

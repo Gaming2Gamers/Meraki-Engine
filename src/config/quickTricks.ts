@@ -1064,6 +1064,32 @@ const EXACT_ASSET_TRICKS: Record<string, AssetQuickTrick[]> = {
       tag: 'care',
     },
   ],
+  tank_tiger_british_v1: [
+    {
+      id: 'tiger_cutaway_layers',
+      title: 'Slide Cutaway from 0% to 100% to Peel Four Left-Side Armour Layers in Sequence',
+      tip: 'At 25% the left mudguard & tools peel away; at 50% the turret wall opens onto the QF 17-pdr breech; at 75% the hull sponson reveals 20 brass 17-pdr rounds; at 100% the rear engine deck opens onto the spinning Rolls-Royce Meteor V12.',
+      whyItWorks:
+        'Each cutaway tier isolates a real British conversion subsystem while keeping the right-hand armour, red 52 mudguard, and commander cupola intact for spatial context.',
+      tag: 'pro_hack',
+    },
+    {
+      id: 'tiger_christie_vs_interleaved',
+      title: 'Why Britain Swapped Tiger I Interleaved Road Wheels for 5 Large Christie Wheels',
+      tip: 'Hit Drive V12 on the Commander HUD to watch all five rubber-rimmed Christie wheels and 168 cast-steel track links roll smoothly without mud-trapping overlapping rims.',
+      whyItWorks:
+        'German Schachtellaufwerk interleaved wheels froze solid in mud and required removing three outer wheels to service one inner wheel; British Christie suspension gave superior cross-country travel and rapid field swaps.',
+      tag: 'care',
+    },
+    {
+      id: 'tiger_17pdr_apds',
+      title: 'Cycle QF 17-Pounder Ammunition Between APDS, APCBC & High Explosive',
+      tip: 'Switch to APDS Mk. 1T (1,204 m/s · 208 mm RHA @ 1,000 m) and click Fire 17-pdr (or press Space) to watch the sliding-wedge breech recoil inside the turret cutaway.',
+      whyItWorks:
+        'The British 76.2 mm L/55 Ordnance QF 17-pounder firing tungsten-cored discarding sabot out-penetrated the German 8.8 cm KwK 36 at combat ranges while fitting cleanly inside the Tiger horseshoe turret.',
+      tag: 'safety',
+    },
+  ],
   train_passenger_coach_v1: [
     {
       id: 'coach_aar_knuckle_check',
@@ -1749,6 +1775,32 @@ const EXACT_ASSET_TRICKS: Record<string, AssetQuickTrick[]> = {
       tip: 'Scrub water troughs weekly—a lactating dairy cow drinks 100–150 liters per day in summer.',
       whyItWorks:
         'Heat stress drops milk yield and hoof health rapidly when fresh water intake stalls.',
+      tag: 'care',
+    },
+  ],
+  livestock_horse_v1: [
+    {
+      id: 'horse_approach_shoulder',
+      title: 'Approach calmly at a 45° angle toward the left shoulder',
+      tip: 'Speak softly before entering a horse’s near-side personal space and let her sniff the back of your hand.',
+      whyItWorks:
+        'Horses have panoramic side vision with narrow blind spots straight ahead of the muzzle and directly behind the tail.',
+      tag: 'safety',
+    },
+    {
+      id: 'horse_girth_check',
+      title: 'Re-check cinch/girth tightness after walking 30 meters',
+      tip: 'Many horses relax their chest once moving away from the mounting block—snug the girth before trotting.',
+      whyItWorks:
+        'Prevents saddle roll during mounting, brisk turns, or sudden acceleration into a canter.',
+      tag: 'safety',
+    },
+    {
+      id: 'horse_hoof_pick',
+      title: 'Pick hooves from heel to toe before and after every ride',
+      tip: 'Clear packed mud and small pebbles along both frog grooves with a hoof pick.',
+      whyItWorks:
+        'Protects sensitive sole tissue from stone bruises and helps prevent anaerobic thrush.',
       tag: 'care',
     },
   ],
@@ -2571,6 +2623,35 @@ export function getAssetQuickTricks(
   const customId = recipe.customAssetId ?? '';
   if (customId && EXACT_ASSET_TRICKS[customId]) {
     return EXACT_ASSET_TRICKS[customId];
+  }
+
+  if (customId.startsWith('const_')) {
+    return [
+      {
+        id: 'const_measure_twice',
+        title: 'Snap Together via 16" OC Framing & Complementary PartSockets',
+        tip: 'Toggle the Part Sockets overlay in the viewport to inspect all 12 mating bays on the Modular House Kit—from slab anchor bolts and rough openings to wet walls and the 200A utility bay.',
+        whyItWorks:
+          'Standardizing lumber, drywall, doors, and windows on real 16" on-center metric modules ensures every Home Depot aisle component mates with zero drift.',
+        tag: 'pro_hack',
+      },
+      {
+        id: 'const_cutaway_stage',
+        title: 'Use the Build Stage & Explode Sliders to Inspect Hidden MEP Rough-In',
+        tip: 'Slide Build Stage from 1 (Slab) through 5 (Finished) or switch to Cutaway Framing & MEP to expose the 2x4 wall cavities, PVC/PEX wet wall, yellow Romex, and HVAC supply plenum.',
+        whyItWorks:
+          'Photographing and auditing hidden framing, plumbing, and electrical before closing walls prevents costly drywall rework later.',
+        tag: 'safety',
+      },
+      {
+        id: 'const_store_dry',
+        title: 'Elevate Sheet Goods & Lumber on Dunnage Stickers Before Install',
+        tip: 'Never stack plywood, drywall, or kiln-dried studs directly on raw damp concrete—raise them on dry 2x4 stickers with even spacing.',
+        whyItWorks:
+          'Airflow prevents warping, cupping, and wicking moisture from curing concrete slabs.',
+        tag: 'care',
+      },
+    ];
   }
 
   const cat = categoryHint || recipe.family || '';

@@ -736,11 +736,27 @@ export function buildFishingReelAsset(
   }
   reelGroup.add(spoolGroup);
 
-  // Rotating Bail Arm (Spinning Reel only)
+  // Rotating Bail Arm + Rotor Cup + Main Oscillation Spool Shaft (Spinning Reel)
   let bailRotor: THREE.Group | null = null;
   if (archetype === 0) {
+    const spoolShaft = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.0045, 0.0045, 0.072, 12)),
+      chromeMat,
+    );
+    spoolShaft.rotation.x = Math.PI * 0.5;
+    spoolShaft.position.set(0, 0, 0.032);
+    reelGroup.add(spoolShaft);
+
     bailRotor = new THREE.Group();
     bailRotor.position.set(0, 0, 0.034);
+    const rotorCup = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.033, 0.018, 0.018, 20)),
+      bodyMat,
+    );
+    rotorCup.rotation.x = Math.PI * 0.5;
+    rotorCup.position.set(0, 0, -0.004);
+    bailRotor.add(rotorCup);
+
     const armGeos: THREE.BufferGeometry[] = [];
     for (const sx of [-1, 1]) {
       const arm = new THREE.BoxGeometry(0.007, 0.01, 0.042);
@@ -760,10 +776,19 @@ export function buildFishingReelAsset(
     reelGroup.add(bailRotor);
   }
 
-  // Swept Crank Arm + Star Drag + Cork Handle Knob
+  // Swept Crank Arm + Drive-Shaft Boss + Star Drag + Cork Handle Knob
   const crankPivot = new THREE.Group();
   crankPivot.name = 'CrankHandle';
   crankPivot.position.set(archetype === 2 ? 0.022 : 0.038, -0.002, 0);
+
+  const driveShaftLen = archetype === 2 ? 0.022 : 0.036;
+  const driveShaft = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.0055, 0.0065, driveShaftLen, 12)),
+    chromeMat,
+  );
+  driveShaft.rotation.z = Math.PI * 0.5;
+  driveShaft.position.set(-driveShaftLen * 0.5 + 0.008, 0, 0);
+  crankPivot.add(driveShaft);
 
   if (archetype !== 2) {
     // 4-point star drag wheel
@@ -788,12 +813,20 @@ export function buildFishingReelAsset(
   crankArm.position.set(0.006, 0.022, 0);
   crankPivot.add(crankArm);
 
+  const knobPin = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.0038, 0.0038, 0.022, 10)),
+    chromeMat,
+  );
+  knobPin.rotation.z = Math.PI * 0.5;
+  knobPin.position.set(0.015, 0.044, 0);
+  crankPivot.add(knobPin);
+
   const knob = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.009, 0.008, 0.028, 12)),
     corkMat,
   );
   knob.rotation.z = Math.PI * 0.5;
-  knob.position.set(0.022, 0.044, 0);
+  knob.position.set(0.021, 0.044, 0);
   crankPivot.add(knob);
 
   reelGroup.add(crankPivot);

@@ -1182,6 +1182,81 @@ export function getAssetLifespanProfile(
     };
   }
 
+  if (
+    id === 'tank_tiger_british_v1' ||
+    id === 'tank_qf17pdr_turret_v1' ||
+    id === 'tank_rr_meteor_v12_v1' ||
+    id === 'tank_christie_running_gear_v1' ||
+    id === 'tank_17pdr_ammo_rack_v1'
+  ) {
+    return {
+      summaryLabel: 'British Tiger I QF 17-pdr Barrel, Rolls-Royce Meteor V12 & Christie Track Maintenance',
+      overallServiceLife: '50+ years RHA hull · 250–300 EFC QF 17-pdr barrel · 400 hr Meteor V12 overhaul · 1,600 km track pins',
+      shortShelfTag: '17-pdr barrel 250–300 rds · Meteor oil 50 hrs · Christie tires 2,400 km',
+      items: [
+        {
+          id: 'tiger_17pdr_barrel_liner',
+          partName: 'Ordnance QF 17-Pounder (76.2 mm L/55) Rifled Tube & Recoil Seals',
+          kind: 'wear_part',
+          averageLifespan: '250–300 full-charge APDS rounds (bore wear gauge check every 50 rds)',
+          minHours: 40,
+          maxHours: 240,
+          replacementCue: 'Muzzle velocity drop > 5% on chronograph or hydropneumatic recuperator fluid seep past stuffing box.',
+          storageOrCareTip: 'Swab cordite fouling after every firing serial and verify twin-baffle muzzle brake locking collar torque.',
+          matchKeywords: ['barrel', 'gun', 'breech', 'muzzle', 'turret', '17'],
+        },
+        {
+          id: 'tiger_meteor_radiators_tracks',
+          partName: 'Rolls-Royce Meteor 27L V12 Plugs, Copper Radiators & Christie Rubber Tires',
+          kind: 'wear_part',
+          averageLifespan: 'Spark plugs 100 hrs · Track pins 1,600 km · Christie rubber tyres 2,400 km',
+          minHours: 100,
+          maxHours: 800,
+          replacementCue: 'Coolant temp > 105 °C under load, chucking rubber on road-wheel rims, or track slack > 50 mm.',
+          storageOrCareTip: 'Flush glycol coolant loop and adjust rear idler track tensioner evenly on both flanks after muddy cross-country runs.',
+          matchKeywords: ['meteor', 'engine', 'radiator', 'track', 'christie', 'wheel', 'gearbox'],
+        },
+      ],
+    };
+  }
+
+  if (id.startsWith('const_')) {
+    const isHouse = id === 'const_house_kit_v1';
+    return {
+      summaryLabel: isHouse
+        ? 'Residential House Envelope, Roofing & MEP Maintenance Schedule'
+        : 'Construction Material Service Life & Jobsite Tool Care',
+      overallServiceLife: isHouse
+        ? '50–80+ years concrete/framing · 25–30 yr shingles · 15–20 yr HVAC · 25+ yr doors/windows'
+        : '10–50+ years rated IRC/ASTM structural service life with standard weatherproofing',
+      shortShelfTag: isHouse ? 'Shingles 25–30 yrs · HVAC filter 90 days · Paint 7–10 yrs' : 'Inspect fasteners yearly · Keep dry before install',
+      items: [
+        {
+          id: 'const_primary_wear',
+          partName: isHouse ? 'Architectural Shingles, Caulked Flashing & Weatherstrip' : 'Primary Contact Surface, Fasteners & Protective Finish',
+          kind: 'wear_part',
+          averageLifespan: isHouse ? '25–30 years roofing · 7–10 years exterior caulk/paint' : '10–30 years depending on UV & moisture exposure',
+          minHours: YEAR_H * 5,
+          maxHours: YEAR_H * 25,
+          replacementCue: 'Check for raised nail heads, cracked sealant joints, blistering paint, or dulled carbide saw teeth.',
+          storageOrCareTip: 'Store lumber & drywall flat on dunnage stickers out of standing water; clean steel tools dry and oil lightly.',
+          matchKeywords: ['roof', 'wood', 'saw', 'door', 'window', 'pipe', 'wire', 'concrete', 'paint'],
+        },
+        {
+          id: 'const_annual_check',
+          partName: 'Structural Tie-Downs, GFCI Protection & Moving Hardware',
+          kind: 'care_cycle',
+          averageLifespan: 'Annual inspection recommended',
+          minHours: YEAR_H,
+          maxHours: YEAR_H * 2,
+          replacementCue: 'Loose hinges, corroded joist hangers, tripped GFCI test button, or slack torsion springs.',
+          storageOrCareTip: 'Test GFCI outlets monthly, flush HVAC condensate lines each spring, and torque tool arbors before cutting.',
+          matchKeywords: ['hinge', 'hanger', 'bolt', 'panel', 'gfci', 'fan', 'mixer', 'ladder'],
+        },
+      ],
+    };
+  }
+
   // --- 0D. MUSICIAN STUDIO · INSTRUMENTS & SYNTHESIZERS ---
   if (id.startsWith('inst_') || id.startsWith('keytar_') || catL.includes('instrument')) {
     if (id === 'inst_upright_piano_v1') {
@@ -1906,7 +1981,7 @@ export function getAssetLifespanProfile(
   }
 
   // --- 3. LIVESTOCK COW ---
-  if (id === 'livestock_cow_v1' || catL.includes('livestock')) {
+  if (id === 'livestock_cow_v1' || id === 'livestock_horse_v1' || catL.includes('livestock')) {
     return {
       summaryLabel: 'Pasture Cow Lifespan, Care & Cuts Storage',
       overallServiceLife: '15–20 years as a cared-for pet companion',

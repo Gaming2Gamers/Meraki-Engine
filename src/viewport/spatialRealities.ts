@@ -996,7 +996,7 @@ export class SpatialRealityPreviewManager {
     if (mode === 'none') return;
 
     const s = this.activeStageScale;
-    const radius = 3.2 * s;
+    const radius = Math.max(3.6, 4.4 * s);
     const color = new THREE.Color(accentHex);
 
     if (mode === 'sphere') {
@@ -1242,7 +1242,7 @@ export class SpatialRealityPreviewManager {
   }
 
   public fitToAssetBounds(maxExtent: number): void {
-    const nextScale = maxExtent > 4 ? maxExtent / 3.4 : 1.0;
+    const nextScale = maxExtent > 2.2 ? Math.max(1.4, maxExtent / 1.85) : 1.0;
     if (Math.abs(nextScale - this.activeStageScale) > 0.01) {
       this.activeStageScale = nextScale;
       const spec = getSpatialRealitySpec(this.activeSelection);
@@ -1273,7 +1273,7 @@ export class SpatialRealityPreviewManager {
     this.activeEnclosure = enclosure;
 
     const maxExt = options?.maxAssetExtent ?? 1.2;
-    this.activeStageScale = maxExt > 4 ? maxExt / 3.4 : 1.0;
+    this.activeStageScale = maxExt > 2.2 ? Math.max(1.4, maxExt / 1.85) : 1.0;
 
     const spec = getSpatialRealitySpec(selection);
     if (!spec) {
@@ -1286,7 +1286,7 @@ export class SpatialRealityPreviewManager {
     const cycMat = studioRig.cycloramaMesh.material as THREE.MeshStandardMaterial;
     if (!options?.spatialBubbleHidden) {
       scene.background = new THREE.Color(spec.backgroundHex);
-      scene.fog = new THREE.Fog(spec.fogHex, 10 * this.activeStageScale, 26 * this.activeStageScale);
+      scene.fog = new THREE.Fog(spec.fogHex, 26 * this.activeStageScale, 54 * this.activeStageScale);
       cycMat.color.setHex(spec.floorHex);
       // Hide default studio floor grid on custom-floored realities (Minecraft, Cyber, Synthwave, Roblox)
       studioRig.floorGrid.visible = spec.id !== 2 && spec.id !== 4 && spec.id !== 7 && spec.id !== 8;

@@ -11,6 +11,7 @@ import {
   createChamferedBoxGeometry,
   createChamferedCylinderGeometry,
 } from '../../utils/chamferGeometry';
+import { bevelRawPrimitiveGeometry } from '../../utils/universalCadBeveler';
 import {
   createInitialPrusaMk4sState,
   dispatchPrusaMk4sAction,
@@ -56,8 +57,29 @@ function sanitizeUnitNormals(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 
 function safeMerge(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   if (geos.length === 0) return null;
+  let addedTris = 0;
+  const maxAddedTris = 4200;
   const prepared = geos.map((raw) => {
-    const g = raw.index ? raw.toNonIndexed() : raw.clone();
+    let source = raw;
+    if (addedTris < maxAddedTris && (raw.type === 'BoxGeometry' || raw.type === 'CylinderGeometry')) {
+      const beveled = bevelRawPrimitiveGeometry(raw, 'chamfer', { boxSegments: 1 });
+      if (beveled) {
+        const oldTris = raw.index
+          ? raw.index.count / 3
+          : (raw.getAttribute('position')?.count ?? 0) / 3;
+        const newTris = beveled.index
+          ? beveled.index.count / 3
+          : (beveled.getAttribute('position')?.count ?? 0) / 3;
+        if (addedTris + Math.max(0, newTris - oldTris) <= maxAddedTris) {
+          addedTris += Math.max(0, newTris - oldTris);
+          source = beveled;
+        } else {
+          beveled.dispose();
+        }
+      }
+    }
+    const g = source.index ? source.toNonIndexed() : source.clone();
+    if (source !== raw) source.dispose();
     sanitizeUnitNormals(g);
     if (!g.getAttribute('uv')) {
       const count = g.getAttribute('position').count;
@@ -775,41 +797,51 @@ export function buildPrusaMk4sAsset(
     metalness: 0.62,
     clearcoat: 0.12,
   });
-  const extrusionMat = new THREE.MeshStandardMaterial({
+  const extrusionMat = new THREE.MeshPhysicalMaterial({
     color: 0x1e232c,
-    roughness: 0.42,
-    metalness: 0.78,
+    roughness: 0.38,
+    metalness: 0.84,
+    anisotropy: 0.65,
+    clearcoat: 0.08,
   });
   const prusaPrintedMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(printedPartsAccentHex),
-    roughness: 0.46,
+    roughness: 0.44,
     metalness: 0.06,
-    clearcoat: 0.14,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.38,
   });
-  const stealthPetgMat = new THREE.MeshStandardMaterial({
+  const stealthPetgMat = new THREE.MeshPhysicalMaterial({
     color: 0x1b1f27,
-    roughness: 0.52,
+    roughness: 0.48,
     metalness: 0.08,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.42,
   });
   const chromeRodMat = new THREE.MeshPhysicalMaterial({
     color: 0xe2e8f0,
-    roughness: 0.12,
-    metalness: 0.96,
+    roughness: 0.11,
+    metalness: 0.97,
+    anisotropy: 0.72,
   });
-  const brassNozzleMat = new THREE.MeshStandardMaterial({
+  const brassNozzleMat = new THREE.MeshPhysicalMaterial({
     color: 0xd99b26,
-    roughness: 0.22,
-    metalness: 0.92,
+    roughness: 0.2,
+    metalness: 0.94,
+    anisotropy: 0.55,
+    clearcoat: 0.25,
   });
   const rubberMat = new THREE.MeshStandardMaterial({
     color: 0x111318,
     roughness: 0.88,
     metalness: 0.02,
   });
-  const psuBlackMat = new THREE.MeshStandardMaterial({
+  const psuBlackMat = new THREE.MeshPhysicalMaterial({
     color: 0x151921,
-    roughness: 0.36,
-    metalness: 0.68,
+    roughness: 0.34,
+    metalness: 0.72,
+    clearcoat: 0.14,
+    anisotropy: 0.45,
   });
   const redSwitchMat = new THREE.MeshStandardMaterial({
     color: 0xdc2626,
@@ -1178,21 +1210,28 @@ export function buildPrusaMk4sAsset(
     tierZArch.add(new THREE.Mesh(zBracketsMerged, prusaPrintedMat));
   }
 
-  // Top Double-Arm Injection-Molded T-Bar Spool Holder (mounts onto top of Z-arch)
-  const spoolArmY = 0.485;
-  const spoolArmZ = -0.052;
+  // Top Double-Arm Injection-Molded T-Bar Spool Holder (mounts onto top of Z-arch with >=26 mm spool clearance)
+  const spoolArmY = 0.524;
+  const spoolArmZ = -0.056;
   const tBarGeos: THREE.BufferGeometry[] = [];
-  // Clamp saddle over Z-arch top rail
-  addBox(tBarGeos, 0.044, 0.024, 0.026, 0, 0.398, zArchPlaneZ);
-  // Swept vertical stalk tilting slightly rearward for zero Z-collision
-  addBox(tBarGeos, 0.024, 0.105, 0.02, 0, 0.445, -0.037, -0.28, 0, 0);
-  // Left & Right Ø28 mm horizontal T-bar spool spindles + end retention lips
-  addCylinder(tBarGeos, 0.014, 0.014, 0.105, 18, -0.095, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
-  addCylinder(tBarGeos, 0.018, 0.018, 0.006, 18, -0.148, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
-  addCylinder(tBarGeos, 0.014, 0.014, 0.105, 18, 0.095, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
-  addCylinder(tBarGeos, 0.018, 0.018, 0.006, 18, 0.148, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
-  // Filament guide eyelet arm
-  addBox(tBarGeos, 0.018, 0.012, 0.032, -0.042, 0.412, -0.004);
+  // Clamp saddle straddling Z-arch top rail (y = 0.398 m, z = -0.022 m)
+  addBox(tBarGeos, 0.048, 0.026, 0.028, 0, 0.395, zArchPlaneZ);
+  // Continuous swept vertical stalk connecting clamp saddle cleanly into central T-crosshead hub
+  addBox(tBarGeos, 0.028, 0.146, 0.022, 0, 0.460, -0.039, -0.26, 0, 0);
+  // Central injection-molded T-crosshead hub welding vertical stalk to both horizontal spindles
+  addBox(tBarGeos, 0.052, 0.034, 0.032, 0, spoolArmY, spoolArmZ);
+  // Continuous Left & Right Ø28 mm horizontal T-bar spool spindles overlapping deep inside T-crosshead + retention lips
+  addCylinder(tBarGeos, 0.014, 0.014, 0.128, 18, -0.084, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
+  addCylinder(tBarGeos, 0.0185, 0.0185, 0.006, 18, -0.148, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
+  addCylinder(tBarGeos, 0.014, 0.014, 0.128, 18, 0.084, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
+  addCylinder(tBarGeos, 0.0185, 0.0185, 0.006, 18, 0.148, spoolArmY, spoolArmZ, 0, 0, Math.PI / 2);
+  // Snap-on Z-arch top-rail filament guide clip & eyelet loop (physically clamped to Z-arch clear of spool flanges)
+  addBox(tBarGeos, 0.016, 0.018, 0.018, -0.052, 0.395, zArchPlaneZ);
+  addBox(tBarGeos, 0.012, 0.010, 0.038, -0.052, 0.406, -0.001, -0.22, 0, 0);
+  const guideEyelet = new THREE.TorusGeometry(0.0055, 0.002, 8, 16);
+  guideEyelet.rotateX(Math.PI / 2 - 0.25);
+  guideEyelet.translate(-0.052, 0.413, 0.016);
+  tBarGeos.push(guideEyelet);
   const tBarMerged = safeMerge(tBarGeos);
   if (tBarMerged) {
     disposables.push(tBarMerged);
@@ -1325,10 +1364,27 @@ export function buildPrusaMk4sAsset(
   addBox(nxBlackGeos, 0.012, 0.036, 0.036, -0.027, 0.054, nzZ - 0.002);
 
   // ★ SIGNATURE MK4S HIGH-OUTPUT ANGLED FRONT RADIAL BLOWER TURBINE ★
-  // Real MK4S replaces the small MK4 side fan with an industrial HT90-derived front angled blower Snail!
-  addCylinder(nxBlackGeos, 0.027, 0.027, 0.020, 22, 0.004, 0.056, nzZ + 0.030, 0.34, 0, 0);
+  // Coaxial outward normal N = (0, sin(0.34), cos(0.34)) facing forward (+Z) & tilted 19.5° upward (+Y)
+  const blowerTiltRad = 0.34;
+  const blowerSin = Math.sin(blowerTiltRad);
+  const blowerCos = Math.cos(blowerTiltRad);
+  const blowerCenterY = 0.056;
+  const blowerCenterZ = nzZ + 0.028;
+  addCylinder(
+    nxBlackGeos,
+    0.026,
+    0.026,
+    0.020,
+    24,
+    0.004,
+    blowerCenterY,
+    blowerCenterZ,
+    Math.PI / 2 - blowerTiltRad,
+    0,
+    0,
+  );
   // Volute exit throat channeling massive airflow downward into the 360° dual-horn plenum
-  addBox(nxBlackGeos, 0.026, 0.028, 0.018, 0, 0.033, nzZ + 0.026, 0.28, 0, 0);
+  addBox(nxBlackGeos, 0.026, 0.028, 0.018, 0, 0.033, nzZ + 0.024, -0.28, 0, 0);
 
   // ★ SIGNATURE MK4S 360° WRAP-AROUND DUAL-HORN PART-COOLING SHROUD ★
   // Surrounds the CHT nozzle from front, left, right, and rear-angled vents at y = 0.007..0.021!
@@ -1349,10 +1405,14 @@ export function buildPrusaMk4sAsset(
   addBox(nxAccentGeos, 0.012, 0.030, 0.020, 0.023, 0.092, nzZ);
   // Signature circular 10:1 Planetary Gearbox inspection medallion behind upper front cowling
   addCylinder(nxAccentGeos, 0.017, 0.017, 0.008, 20, 0, 0.084, nzZ + 0.015, Math.PI / 2, 0, 0);
-  // MK4S orange intake louver ring on front angled blower turbine
-  const intakeRing = new THREE.TorusGeometry(0.018, 0.0024, 8, 22);
-  intakeRing.rotateX(0.34);
-  intakeRing.translate(0.004, 0.059, nzZ + 0.041);
+  // MK4S coaxial orange intake guard ring flush on the front face of the angled blower turbine
+  const intakeRing = new THREE.TorusGeometry(0.0185, 0.0024, 10, 24);
+  intakeRing.rotateX(-blowerTiltRad);
+  intakeRing.translate(
+    0.004,
+    blowerCenterY + blowerSin * 0.0104,
+    blowerCenterZ + blowerCos * 0.0104,
+  );
   nxAccentGeos.push(intakeRing);
   const nxAccentMerged = safeMerge(nxAccentGeos);
   if (nxAccentMerged) {
@@ -1360,10 +1420,14 @@ export function buildPrusaMk4sAsset(
     nextruderHead.add(new THREE.Mesh(nxAccentMerged, prusaPrintedMat));
   }
 
-  // Spinning Radial Blower Impeller Hub visible inside front turbine intake
+  // Spinning Radial Blower Impeller Hub coaxially seated inside front turbine intake
   const blowerRotor = new THREE.Group();
-  blowerRotor.position.set(0.004, 0.058, nzZ + 0.038);
-  blowerRotor.rotation.x = 0.34;
+  blowerRotor.position.set(
+    0.004,
+    blowerCenterY + blowerSin * 0.0086,
+    blowerCenterZ + blowerCos * 0.0086,
+  );
+  blowerRotor.rotation.x = -blowerTiltRad;
   const rotorGeos: THREE.BufferGeometry[] = [];
   addCylinder(rotorGeos, 0.006, 0.006, 0.006, 12, 0, 0, 0, Math.PI / 2, 0, 0);
   for (let b = 0; b < 7; b++) {
@@ -1397,12 +1461,12 @@ export function buildPrusaMk4sAsset(
   xGantryGroup.add(nextruderHead);
   tierNextruder.add(xGantryGroup);
 
-  // Live Flexible 1.75 mm Filament Strand arching from Top Left Prusament Spool into Nextruder Inlet!
+  // Live Flexible 1.75 mm Filament Strand unwinding tangentially off front of wound coil clear of both flanges!
   const initCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.095, spoolArmY + 0.072, spoolArmZ + 0.035),
-    new THREE.Vector3(-0.075, 0.47, -0.012),
-    new THREE.Vector3(-0.042, 0.415, -0.004),
-    new THREE.Vector3(-0.018, 0.31, 0.016),
+    new THREE.Vector3(-0.088, spoolArmY - 0.016, spoolArmZ + 0.083),
+    new THREE.Vector3(-0.082, 0.448, 0.026),
+    new THREE.Vector3(-0.052, 0.413, 0.016),
+    new THREE.Vector3(-0.022, 0.315, 0.019),
     new THREE.Vector3(0, peiSurfaceY + 0.122, nzZ),
   ]);
   const filamentTubeMesh = new THREE.Mesh(
@@ -1456,10 +1520,10 @@ export function buildPrusaMk4sAsset(
     if (forceLcd || Math.abs(elapsed - lastLcdRedrawSec) >= 0.08) {
       const headWorldX = pose.headOffsetX;
       const headInletY = peiSurfaceY + pose.gantryHeightY + 0.122;
-      _filamentPts[0].set(-0.095, spoolArmY + 0.072, spoolArmZ + 0.035);
-      _filamentPts[1].set(-0.072, 0.468, -0.01);
-      _filamentPts[2].set(-0.042, 0.412, -0.004);
-      _filamentPts[3].set(headWorldX * 0.55, (0.412 + headInletY) * 0.5 + 0.03, 0.014);
+      _filamentPts[0].set(-0.088, spoolArmY - 0.016, spoolArmZ + 0.083);
+      _filamentPts[1].set(-0.082, 0.448, 0.026);
+      _filamentPts[2].set(-0.052, 0.413, 0.016);
+      _filamentPts[3].set(headWorldX * 0.55 - 0.012, (0.413 + headInletY) * 0.5 + 0.022, 0.019);
       _filamentPts[4].set(headWorldX, headInletY, nzZ);
 
       const nextTube = new THREE.TubeGeometry(

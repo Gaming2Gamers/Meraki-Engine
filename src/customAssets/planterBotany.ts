@@ -869,11 +869,13 @@ export function buildPlanterBotanyAssembly(options: {
 
   floraGroup.add(canopySwayGroup, vineGroup);
 
-  const updateSway = (elapsedSec: number, wind: THREE.Vector3, pokeAmp: number, pokePhase: number) => {
-    const windMag = Math.min(3.0, Math.hypot(wind.x, wind.z));
+  const updateSway = (elapsedSec: number, wind?: THREE.Vector3, pokeAmp = 0, pokePhase = 0) => {
+    const wx = wind?.x ?? 0;
+    const wz = wind?.z ?? 0;
+    const windMag = Math.min(3.0, Math.hypot(wx, wz));
     const breeze = 0.014 + windMag * 0.018;
-    const windBiasX = THREE.MathUtils.clamp(wind.x * 0.025, -0.09, 0.09);
-    const windBiasZ = THREE.MathUtils.clamp(wind.z * 0.025, -0.09, 0.09);
+    const windBiasX = THREE.MathUtils.clamp(wx * 0.025, -0.09, 0.09);
+    const windBiasZ = THREE.MathUtils.clamp(wz * 0.025, -0.09, 0.09);
     const poke = Math.sin(pokePhase) * pokeAmp;
 
     canopySwayGroup.rotation.z =

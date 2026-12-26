@@ -333,6 +333,18 @@ export function getDefaultPartSocketsForAsset(recipe: ProceduralRecipe): PartSoc
         rotationEuler: defaultEulerForAxis([1, 0, 0]),
         interfaceSpec: { boreDiameterM: 0.022, clearanceM: 0.002 },
       },
+      {
+        id: 'panel_house_wall_plug',
+        socketId: 'electrical_service_wall',
+        role: 'plug',
+        label: '200A Flush Stud-Bay Enclosure Mount',
+        protocol: 'NEC 200A Load Center & Romex Bay',
+        position: [0, 0.36, -0.06],
+        axis: [0, 0, -1],
+        rotationEuler: defaultEulerForAxis([0, 0, -1]),
+        connectsToId: 'const_house_kit_v1',
+        interfaceSpec: { clearanceM: 0.02 },
+      },
     ];
   }
 
@@ -529,6 +541,382 @@ export function getDefaultPartSocketsForAsset(recipe: ProceduralRecipe): PartSoc
     ];
   }
 
+  if (id === 'tank_tiger_british_v1') {
+    return [
+      {
+        id: 'tiger_turret_ring_socket',
+        socketId: 'tank_turret_ring_2m',
+        role: 'receptacle',
+        label: '1.85 m Ball-Race Turret Ring',
+        protocol: 'British Heavy Cruiser Turret Ring Mount (2.0 m OD)',
+        position: [0, 1.78, 0.14],
+        axis: [0, 1, 0],
+        rotationEuler: defaultEulerForAxis([0, 1, 0]),
+        connectsToId: 'tank_qf17pdr_turret_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+      {
+        id: 'tiger_engine_bay_socket',
+        socketId: 'rr_meteor_engine_mount',
+        role: 'receptacle',
+        label: 'Rear Rolls-Royce Meteor V12 Bay',
+        protocol: 'Rolls-Royce Meteor Mk. IVB 4-Point Engine Cradle',
+        position: [0, 0.6, -2.16],
+        axis: [0, 1, 0],
+        rotationEuler: defaultEulerForAxis([0, 1, 0]),
+        connectsToId: 'tank_rr_meteor_v12_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+      {
+        id: 'tiger_suspension_left_socket',
+        socketId: 'christie_track_rail',
+        role: 'receptacle',
+        label: 'Left Christie 5-Wheel Suspension Rail',
+        protocol: 'British Christie 5-Wheel Track Pod Mount',
+        position: [1.42, 0.56, 0],
+        axis: [1, 0, 0],
+        rotationEuler: defaultEulerForAxis([1, 0, 0]),
+        connectsToId: 'tank_christie_running_gear_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+      {
+        id: 'tiger_ammo_bay_socket',
+        socketId: 'qf17pdr_sponson_bin',
+        role: 'receptacle',
+        label: 'Left Sponson 17-pdr Ammo & Wireless Rack',
+        protocol: 'QF 17-Pounder Honeycomb Stowage & Radio Mount',
+        position: [1.28, 1.22, -0.08],
+        axis: [0, 1, 0],
+        rotationEuler: defaultEulerForAxis([0, 1, 0]),
+        connectsToId: 'tank_17pdr_ammo_rack_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+    ];
+  }
+
+  if (id === 'tank_qf17pdr_turret_v1') {
+    return [
+      {
+        id: 'turret_ring_plug',
+        socketId: 'tank_turret_ring_2m',
+        role: 'plug',
+        label: 'Turret Ring Ball-Race Plug',
+        protocol: 'British Heavy Cruiser Turret Ring Mount (2.0 m OD)',
+        position: [0, 0.02, 0],
+        axis: [0, -1, 0],
+        rotationEuler: defaultEulerForAxis([0, -1, 0]),
+        connectsToId: 'tank_tiger_british_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+    ];
+  }
+
+  if (id === 'tank_rr_meteor_v12_v1') {
+    return [
+      {
+        id: 'meteor_cradle_plug',
+        socketId: 'rr_meteor_engine_mount',
+        role: 'plug',
+        label: 'Meteor V12 4-Point Engine Cradle',
+        protocol: 'Rolls-Royce Meteor Mk. IVB 4-Point Engine Cradle',
+        position: [0, 0.05, 0],
+        axis: [0, -1, 0],
+        rotationEuler: defaultEulerForAxis([0, -1, 0]),
+        connectsToId: 'tank_tiger_british_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+    ];
+  }
+
+  if (id === 'tank_christie_running_gear_v1') {
+    return [
+      {
+        id: 'christie_rail_plug',
+        socketId: 'christie_track_rail',
+        role: 'plug',
+        label: 'Christie Suspension Rail Mount',
+        protocol: 'British Christie 5-Wheel Track Pod Mount',
+        position: [-0.34, 0.68, 0],
+        axis: [-1, 0, 0],
+        rotationEuler: defaultEulerForAxis([-1, 0, 0]),
+        connectsToId: 'tank_tiger_british_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+    ];
+  }
+
+  if (id === 'tank_17pdr_ammo_rack_v1') {
+    return [
+      {
+        id: 'ammo_rack_plug',
+        socketId: 'qf17pdr_sponson_bin',
+        role: 'plug',
+        label: '17-pdr Sponson Stowage Base',
+        protocol: 'QF 17-Pounder Honeycomb Stowage & Radio Mount',
+        position: [0, 0.02, 0],
+        axis: [0, -1, 0],
+        rotationEuler: defaultEulerForAxis([0, -1, 0]),
+        connectsToId: 'tank_tiger_british_v1',
+        interfaceSpec: { clearanceM: 0.01 },
+      },
+    ];
+  }
+
+  // ── CONSTRUCTION & HOME DEPOT: MODULAR HOUSE KIT & ALL 26 PARTS ────────────
+  if (id === 'const_house_kit_v1') {
+    const D = 5.2;
+    const W = 6.4;
+    const slabH = 0.16;
+    const wallH = 2.44;
+    return [
+      { id: 'house_slab_sock', socketId: 'foundation_slab_anchor', role: 'receptacle', label: 'Concrete Slab Anchor Perimeter', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, slabH, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_foundation_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_wall_sock', socketId: 'wall_framing_plate', role: 'receptacle', label: 'Top/Bottom Framing Plate Rail', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [W * 0.5 - 0.07, slabH, 0], axis: [1, 0, 0], rotationEuler: defaultEulerForAxis([1, 0, 0]), connectsToId: 'const_house_wall_panel_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_door_sock', socketId: 'door_rough_opening', role: 'receptacle', label: 'Front Entry Door Rough Opening', protocol: '36"×80" Pre-Hung Jamb Rough-In', position: [-0.5, slabH + 1.01, D * 0.5 - 0.07], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_entry_door_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_win_sock', socketId: 'window_rough_opening', role: 'receptacle', label: 'Front Window Rough Opening', protocol: '48"×48" Flanged Window Sill', position: [1.75, slabH + 1.53, D * 0.5 - 0.07], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_window_unit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_truss_sock', socketId: 'roof_truss_bearing', role: 'receptacle', label: 'Double Top-Plate Truss Bearing', protocol: 'Hurricane-Tie Timber Truss Rail', position: [0, slabH + wallH, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_roof_truss_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_roof_sock', socketId: 'roof_shingle_deck', role: 'receptacle', label: 'Roof Sheathing Shingle Plane', protocol: '6:12 Pitch Roofing Deck', position: [-1.8, slabH + wallH + 0.9, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_roof_shingles_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_gutter_sock', socketId: 'gutter_fascia_edge', role: 'receptacle', label: 'Eaves Fascia Gutter Hanger', protocol: '5" K-Style Aluminum Fascia Rail', position: [-W * 0.5 - 0.4, slabH + wallH - 0.14, 0], axis: [-1, 0, 0], rotationEuler: defaultEulerForAxis([-1, 0, 0]), connectsToId: 'const_roof_shingles_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_porch_sock', socketId: 'deck_ledger_board', role: 'receptacle', label: 'Front Rim-Joist Deck Ledger', protocol: 'Simpson 2x8 Exterior Ledger', position: [-0.5, slabH, D * 0.5], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_house_porch_deck_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_elec_sock', socketId: 'electrical_service_wall', role: 'receptacle', label: '200A Utility Service Wall', protocol: 'NEC 200A Load Center & Romex Bay', position: [-2.55, slabH + 1.38, -D * 0.5 + 0.2], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'elec_service_panel_200a_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_plumb_sock', socketId: 'plumbing_wet_wall', role: 'receptacle', label: 'Kitchen/Bath Wet Wall Stack', protocol: '3" PVC DWV + PEX-A Manifold Bay', position: [-2.0, slabH + 0.9, -0.58], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_plumbing_pipes_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_hvac_sock', socketId: 'hvac_plenum_duct', role: 'receptacle', label: 'Attic HVAC Supply Plenum', protocol: 'Galvanized 14"×10" Trunk Duct', position: [0.4, slabH + wallH + 0.28, -0.4], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_hvac_unit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_floor_sock', socketId: 'subfloor_joist_bay', role: 'receptacle', label: 'Interior Finished Subfloor Bay', protocol: '3/4" Tongue-and-Groove Deck', position: [0.6, slabH + 0.02, 0.4], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_flooring_tile_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'house_rebar_dowel_sock', socketId: 'rebar_dowel_splice', role: 'receptacle', label: 'Perimeter Stem-Wall #4 Rebar Dowel Grid', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [-W * 0.5 + 0.1, slabH, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_cmu_wall_v1', interfaceSpec: { shaftDiameterM: 0.0127, boreDiameterM: 0.016, clearanceM: 0.004 } },
+    ];
+  }
+  if (id === 'const_house_foundation_v1') {
+    return [
+      { id: 'found_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Concrete Footing & J-Bolt Grid', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0.16, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'found_rebar_dowel', socketId: 'rebar_dowel_splice', role: 'receptacle', label: 'Slab Perimeter #4 Rebar Starter Dowels', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [-3.1, 0.16, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_cmu_wall_v1', interfaceSpec: { shaftDiameterM: 0.0127, boreDiameterM: 0.016, clearanceM: 0.004 } },
+    ];
+  }
+  if (id === 'const_house_wall_panel_v1') {
+    return [
+      { id: 'wall_plug', socketId: 'wall_framing_plate', role: 'plug', label: '2x4 Bottom Plate Snap Edge', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'wall_top_flange', socketId: 'roof_truss_bearing', role: 'flange', label: 'Double Top Plate Truss Bearing', protocol: 'Hurricane-Tie Timber Truss Rail', position: [0, 2.44, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_roof_truss_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_house_roof_truss_v1') {
+    return [
+      { id: 'truss_plug', socketId: 'roof_truss_bearing', role: 'plug', label: 'Truss Heel Hurricane-Tie Seat', protocol: 'Hurricane-Tie Timber Truss Rail', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'truss_roof_flange', socketId: 'roof_shingle_deck', role: 'flange', label: 'Top Chord Sheathing Plane', protocol: '6:12 Pitch Roofing Deck', position: [-1.2, 0.76, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_roof_shingles_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_house_porch_deck_v1') {
+    return [{ id: 'porch_plug', socketId: 'deck_ledger_board', role: 'plug', label: 'Rear 2x8 Rim-Joist Ledger', protocol: 'Simpson 2x8 Exterior Ledger', position: [0, 0.18, -0.8], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_lumber_rack_v1') {
+    return [{ id: 'lumber_plug', socketId: 'wall_framing_plate', role: 'plug', label: 'Nominal Stud Bundle End', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 0.045, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_plywood_sheet_v1') {
+    return [
+      { id: 'sheet_subfloor_plug', socketId: 'subfloor_joist_bay', role: 'plug', label: '4x8 Structural Subfloor Panel', protocol: '3/4" Tongue-and-Groove Deck', position: [0, 0.06, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'sheet_wall_plug', socketId: 'wall_framing_plate', role: 'flange', label: 'Sheathing Nailing Surface', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 0.28, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_wall_panel_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_concrete_block_v1') {
+    return [{ id: 'masonry_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Masonry Foundation Material', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_rebar_form_v1') {
+    return [
+      { id: 'rebar_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Slab Steel Reinforcement Cage', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'rebar_dowel_rec', socketId: 'rebar_dowel_splice', role: 'receptacle', label: '#4 Vertical L-Dowel Starter Rebar Splice', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [0, 0.115, 0.56], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_cmu_wall_v1', interfaceSpec: { shaftDiameterM: 0.0127, boreDiameterM: 0.016, clearanceM: 0.004 } },
+    ];
+  }
+  if (id === 'const_insulation_pack_v1') {
+    return [{ id: 'insul_plug', socketId: 'wall_framing_plate', role: 'plug', label: '16" OC Stud Cavity Batt', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_entry_door_v1') {
+    return [
+      { id: 'door_plug', socketId: 'door_rough_opening', role: 'plug', label: 'Pre-Hung Door Jamb Fit', protocol: '36"×80" Pre-Hung Jamb Rough-In', position: [0, 1.01, -0.06], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'door_lock_receptacle', socketId: 'door_deadbolt_bore', role: 'receptacle', label: '2-1/8" Deadbolt Bore', protocol: 'ANSI/BHMA Grade-1 Deadbolt', position: [0.36, 1.12, 0.035], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'keypad_lock_v2', interfaceSpec: { boreDiameterM: 0.054, clearanceM: 0.002 } },
+    ];
+  }
+  if (id === 'keypad_lock_v2') {
+    return [{ id: 'keypad_deadbolt_plug', socketId: 'door_deadbolt_bore', role: 'plug', label: 'Grade-1 Deadbolt Tailpiece & Bore', protocol: 'ANSI/BHMA Grade-1 Deadbolt', position: [0, 0.12, -0.04], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_entry_door_v1', interfaceSpec: { boreDiameterM: 0.054, clearanceM: 0.002 } }];
+  }
+  if (id === 'const_window_unit_v1') {
+    return [{ id: 'window_plug', socketId: 'window_rough_opening', role: 'plug', label: 'Vinyl Nail-Fin Window Flange', protocol: '48"×48" Flanged Window Sill', position: [0, 0.61, -0.055], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_roof_shingles_v1') {
+    return [
+      { id: 'shingle_plug', socketId: 'roof_shingle_deck', role: 'plug', label: 'Roof Deck Nailing Surface', protocol: '6:12 Pitch Roofing Deck', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'gutter_plug', socketId: 'gutter_fascia_edge', role: 'flange', label: 'Fascia Hanger Clip Rail', protocol: '5" K-Style Aluminum Fascia Rail', position: [0, 0.06, -0.06], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_garage_door_v1') {
+    return [{ id: 'garage_plug', socketId: 'door_rough_opening', role: 'plug', label: 'Overhead Garage Track Jamb', protocol: '36"×80" Pre-Hung Jamb Rough-In', position: [0, 1.06, -0.06], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_plumbing_pipes_v1') {
+    return [{ id: 'plumb_plug', socketId: 'plumbing_wet_wall', role: 'plug', label: 'Wet Wall Pipe Stub-Out', protocol: '3" PVC DWV + PEX-A Manifold Bay', position: [0, 0.62, -0.06], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_bathroom_fixture_v1') {
+    return [{ id: 'bath_plug', socketId: 'plumbing_wet_wall', role: 'plug', label: 'Rough-In Drain & Supply Stub', protocol: '3" PVC DWV + PEX-A Manifold Bay', position: [0, 0.3, -0.32], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_elec_roughin_v1') {
+    return [
+      { id: 'romex_plug', socketId: 'electrical_service_wall', role: 'plug', label: '12/2 NM-B Branch Home-Run', protocol: 'NEC 200A Load Center & Romex Bay', position: [0, 0.06, -0.08], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'romex_panel_plug', socketId: 'ac_120v_nema_5_15', role: 'plug', label: '200A Load Center Feeder', protocol: '120V 15A/20A Branch Circuit', position: [-0.1, 0.09, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'elec_service_panel_200a_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_hvac_unit_v1') {
+    return [{ id: 'hvac_plug', socketId: 'hvac_plenum_duct', role: 'plug', label: 'HVAC Trunk Plenum Flange', protocol: 'Galvanized 14"×10" Trunk Duct', position: [0, 0.91, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_flooring_tile_v1') {
+    return [{ id: 'floor_plug', socketId: 'subfloor_joist_bay', role: 'plug', label: 'Tongue-and-Groove Subfloor Base', protocol: '3/4" Tongue-and-Groove Deck', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_paint_station_v1') {
+    return [{ id: 'paint_plug', socketId: 'workbench_clamp_rail', role: 'plug', label: 'Bench Base Footprint', protocol: 'Heavy Jobsite Bench Surface', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_workbench_sawhorse_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_hardware_organizer_v1') {
+    return [{ id: 'hw_plug', socketId: 'workbench_clamp_rail', role: 'plug', label: 'Fastener Caddy Base', protocol: 'Heavy Jobsite Bench Surface', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_workbench_sawhorse_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_miter_saw_v1') {
+    return [{ id: 'miter_plug', socketId: 'workbench_clamp_rail', role: 'plug', label: 'Bench Mount Rail Foot', protocol: 'Heavy Jobsite Bench Surface', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_workbench_sawhorse_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_tool_chest_v1') {
+    return [{ id: 'chest_plug', socketId: 'workbench_clamp_rail', role: 'plug', label: 'Shop Bench Dock Edge', protocol: 'Heavy Jobsite Bench Surface', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_workbench_sawhorse_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_workbench_sawhorse_v1') {
+    return [
+      { id: 'bench_clamp_receptacle', socketId: 'workbench_clamp_rail', role: 'receptacle', label: 'Heavy Jobsite Bench Surface', protocol: 'Heavy Jobsite Bench Surface', position: [0, 0.924, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_miter_saw_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'bench_tool_mat_receptacle', socketId: 'workbench_esd_mat', role: 'receptacle', label: 'Cordless Drill & Tool Deck', protocol: 'Upright Tool Bench Footprint', position: [0.45, 0.924, 0.1], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'tool_cordless_drill_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_ladder_scaffold_v1') {
+    return [{ id: 'ladder_plug', socketId: 'roof_truss_bearing', role: 'plug', label: 'Attic Access Top Rail', protocol: 'Hurricane-Tie Timber Truss Rail', position: [0, 2.38, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_cement_mixer_v1') {
+    return [{ id: 'mixer_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Concrete Pour Station', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_jobsite_safety_v1') {
+    return [{ id: 'safety_elec_plug', socketId: 'electrical_service_wall', role: 'plug', label: 'Jobsite Temporary Power Lead', protocol: 'NEC 200A Load Center & Romex Bay', position: [0, 0.42, 0.23], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } }];
+  }
+  if (id === 'const_house_stairs_v1') {
+    return [
+      { id: 'stairs_plug', socketId: 'subfloor_joist_bay', role: 'plug', label: 'First-Floor Subfloor Base Anchor', protocol: '3/4" Tongue-and-Groove Deck', position: [0, 0, 1.225], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'stairs_top_flange', socketId: 'wall_framing_plate', role: 'flange', label: 'Upper Landing Rim-Joist Header', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 2.05, -1.325], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_kitchen_cabinet_v1') {
+    return [
+      { id: 'kitchen_plumb_plug', socketId: 'plumbing_wet_wall', role: 'plug', label: 'Kitchen Drain & Hot/Cold Stub', protocol: '3" PVC DWV + PEX-A Manifold Bay', position: [0, 0.52, -0.32], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'kitchen_floor_plug', socketId: 'subfloor_joist_bay', role: 'plug', label: 'Base Cabinet Floor Toe-Kick', protocol: '3/4" Tongue-and-Groove Deck', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_air_compressor_v1') {
+    return [
+      { id: 'comp_bench_plug', socketId: 'workbench_clamp_rail', role: 'plug', label: 'Jobsite Compressor Footprint', protocol: 'Heavy Jobsite Bench Surface', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_workbench_sawhorse_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'comp_framing_plug', socketId: 'wall_framing_plate', role: 'plug', label: 'Framing Nailer Fastening Bay', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0.34, 0.17, 0.14], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_water_heater_v1') {
+    return [
+      { id: 'wh_plumb_plug', socketId: 'plumbing_wet_wall', role: 'plug', label: 'Hot/Cold Water Heater Lines', protocol: '3" PVC DWV + PEX-A Manifold Bay', position: [0, 1.1, -0.24], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'wh_elec_plug', socketId: 'electrical_service_wall', role: 'plug', label: '240V / Utility Mechanical Feed', protocol: 'NEC 200A Load Center & Romex Bay', position: [0, 0.6, -0.24], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_drywall_tile_station_v1') {
+    return [
+      { id: 'tile_bench_plug', socketId: 'workbench_clamp_rail', role: 'plug', label: 'Bench Finish Station Base', protocol: 'Heavy Jobsite Bench Surface', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_workbench_sawhorse_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'tile_floor_plug', socketId: 'subfloor_joist_bay', role: 'plug', label: 'Flooring Prep Work Area', protocol: '3/4" Tongue-and-Groove Deck', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_fence_landscape_v1') {
+    return [
+      { id: 'fence_found_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Perimeter Yard / Retaining Base', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'fence_solar_plug', socketId: 'roof_shingle_deck', role: 'flange', label: 'Solar Roof Rack Rail / Ledger', protocol: '6:12 Pitch Roofing Deck', position: [0, 0.02, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_house_floor_joist_v1') {
+    return [
+      { id: 'joist_foundation_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Treated Mudsill Foundation Bearing', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'joist_subfloor_flange', socketId: 'subfloor_joist_bay', role: 'flange', label: '23/32" T&G Subfloor Nailing Deck', protocol: '3/4" Tongue-and-Groove Deck', position: [0, 0.3, -0.4], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_flooring_tile_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'joist_wall_plate_flange', socketId: 'wall_framing_plate', role: 'flange', label: 'Perimeter Rim-Joist Wall Plate Line', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 0.3, -0.9], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_wall_panel_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_house_gable_dormer_v1') {
+    return [
+      { id: 'dormer_roof_plug', socketId: 'roof_shingle_deck', role: 'plug', label: 'Dormer Valley Roof Tie-In', protocol: '6:12 Pitch Roofing Deck', position: [0, 0.04, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'dormer_truss_plug', socketId: 'roof_truss_bearing', role: 'plug', label: 'Doubled Trimmer Rafter Header Seat', protocol: 'Hurricane-Tie Timber Truss Rail', position: [0, 0.08, -0.68], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_roof_truss_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_house_exterior_siding_v1') {
+    return [
+      { id: 'siding_wall_plug', socketId: 'wall_framing_plate', role: 'plug', label: '2x4 Exterior Envelope Bottom Plate', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 0.14, -0.06], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'siding_foundation_flange', socketId: 'foundation_slab_anchor', role: 'flange', label: 'Foundation Stem-Wall Brick/Stone Ledge', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0.02], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_foundation_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_lvl_steel_beam_v1') {
+    return [
+      { id: 'beam_footing_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Lally Column Concrete Pier Anchor', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'beam_joist_bearing_flange', socketId: 'subfloor_joist_bay', role: 'flange', label: 'Top Wood Nailer Joist Bearing Rail', protocol: '3/4" Tongue-and-Groove Deck', position: [0, 1.71, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_floor_joist_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'beam_wall_header_plug', socketId: 'wall_framing_plate', role: 'plug', label: 'Load-Bearing Span Header Tie', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 1.71, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_wall_panel_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_sliding_patio_door_v1') {
+    return [
+      { id: 'patio_door_plug', socketId: 'door_rough_opening', role: 'plug', label: '72"x80" Flanged Patio Door Jamb', protocol: '36"×80" Pre-Hung Jamb Rough-In', position: [0, 1.02, -0.04], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'patio_deck_flange', socketId: 'deck_ledger_board', role: 'flange', label: 'Exterior Threshold Patio Deck Step-Out', protocol: 'Simpson 2x8 Exterior Ledger', position: [0, 0.02, 0.06], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_house_porch_deck_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_gutter_soffit_v1') {
+    return [
+      { id: 'gutter_fascia_plug', socketId: 'gutter_fascia_edge', role: 'plug', label: 'Fascia Gutter Hanger & Drip-Edge Clip', protocol: '5" K-Style Aluminum Fascia Rail', position: [0, 1.56, 0.25], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'gutter_roof_flange', socketId: 'roof_shingle_deck', role: 'flange', label: 'Eave Starter Shingle & Ice-Barrier Edge', protocol: '6:12 Pitch Roofing Deck', position: [0, 1.74, -0.02], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_roof_shingles_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_attic_vent_cupola_v1') {
+    return [
+      { id: 'attic_vent_roof_plug', socketId: 'roof_shingle_deck', role: 'plug', label: '6:12 Roof Ridge / Deck Flashing Seat', protocol: '6:12 Pitch Roofing Deck', position: [0, 0.04, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'attic_vent_truss_flange', socketId: 'roof_truss_bearing', role: 'flange', label: 'Attic Exhaust Ridge Slot', protocol: 'Hurricane-Tie Timber Truss Rail', position: [0, 0.18, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_roof_truss_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_crawlspace_sump_v1') {
+    return [
+      { id: 'sump_slab_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Recessed Sump Basin & Drain Trench', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'sump_discharge_plug', socketId: 'plumbing_wet_wall', role: 'plug', label: '1-1/2" PVC Check-Valve Discharge', protocol: '3" PVC DWV + PEX-A Manifold Bay', position: [0.21, 1.33, -0.28], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_plumbing_pipes_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_trim_millwork_pack_v1') {
+    return [
+      { id: 'millwork_wall_plug', socketId: 'wall_framing_plate', role: 'plug', label: 'Interior Drywall & Trim Nailing Backing', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 0, -0.04], axis: [0, 0, -1], rotationEuler: defaultEulerForAxis([0, 0, -1]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'millwork_door_flange', socketId: 'door_rough_opening', role: 'flange', label: 'Cased Doorway Architrave & Plinth Trim', protocol: '36"×80" Pre-Hung Jamb Rough-In', position: [0.28, 0.72, 0.02], axis: [0, 0, 1], rotationEuler: defaultEulerForAxis([0, 0, 1]), connectsToId: 'const_entry_door_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_chimney_chase_cap_v1') {
+    return [
+      { id: 'chimney_roof_plug', socketId: 'roof_shingle_deck', role: 'plug', label: 'Flashed Roof Penetration & Cricket Saddle', protocol: '6:12 Pitch Roofing Deck', position: [0, 0.06, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'chimney_hearth_flange', socketId: 'foundation_slab_anchor', role: 'flange', label: 'Lower Masonry Flue Hearth Stack Connection', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_fireplace_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_house_cmu_wall_v1') {
+    return [
+      { id: 'cmu_wall_rebar_base_plug', socketId: 'rebar_dowel_splice', role: 'plug', label: '#4 Vertical Starter Rebar Base Splice', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_foundation_v1', interfaceSpec: { shaftDiameterM: 0.0127, boreDiameterM: 0.016, clearanceM: 0.004 } },
+      { id: 'cmu_wall_rebar_top_rec', socketId: 'rebar_dowel_splice', role: 'receptacle', label: '#4 Protruding Vertical Rebar Dowel Coupler', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [0, 1.528, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_cmu_pilaster_corner_v1', interfaceSpec: { shaftDiameterM: 0.0127, boreDiameterM: 0.016, clearanceM: 0.004 } },
+      { id: 'cmu_wall_course_flange', socketId: 'cmu_course_bed_joint', role: 'flange', label: 'Top CMU Mortar Bed & Bond-Beam Course', protocol: 'ASTM C90 8"×16" Running-Bond CMU Bed Joint', position: [0, 1.293, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_cmu_pilaster_corner_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'cmu_wall_slab_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'CMU Starter Footing Mudsill Seat', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'cmu_wall_truss_flange', socketId: 'roof_truss_bearing', role: 'flange', label: 'Grouted CMU Top-Plate Bearing Sill', protocol: 'Hurricane-Tie Timber Truss Rail', position: [0, 1.293, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_roof_truss_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_cmu_pilaster_corner_v1') {
+    return [
+      { id: 'pilaster_rebar_base_plug', socketId: 'rebar_dowel_splice', role: 'plug', label: 'Footing Rebar Starter Lap-Splice Base', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [-0.3, 0, -0.3], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_rebar_form_v1', interfaceSpec: { shaftDiameterM: 0.0159, boreDiameterM: 0.0192, clearanceM: 0.004 } },
+      { id: 'pilaster_rebar_top_rec', socketId: 'rebar_dowel_splice', role: 'receptacle', label: 'Upper Lift #5 Pilaster Rebar Splice Coupler', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [-0.3, 1.36, -0.3], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_cmu_wall_v1', interfaceSpec: { shaftDiameterM: 0.0159, boreDiameterM: 0.0192, clearanceM: 0.004 } },
+      { id: 'pilaster_course_flange', socketId: 'cmu_course_bed_joint', role: 'flange', label: 'Interlocking CMU Course Bed Joint', protocol: 'ASTM C90 8"×16" Running-Bond CMU Bed Joint', position: [-0.3, 1.1, -0.3], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_cmu_wall_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'pilaster_slab_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Concrete Pier & Stem-Wall Footing Seat', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [-0.04, 0, -0.04], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+  if (id === 'const_masonry_arch_frame_v1') {
+    return [
+      { id: 'masonry_frame_rebar_base_plug', socketId: 'rebar_dowel_splice', role: 'plug', label: 'Starter Footing Rebar Lap-Splice Base', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_rebar_form_v1', interfaceSpec: { shaftDiameterM: 0.0127, boreDiameterM: 0.016, clearanceM: 0.004 } },
+      { id: 'masonry_frame_rebar_top_rec', socketId: 'rebar_dowel_splice', role: 'receptacle', label: 'Mechanical Threaded Rebar Splice Coupler', protocol: 'ASTM A615 #4/#5 Deformed Steel Rebar Lap-Splice & Coupler Grid', position: [0, 1.325, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_cmu_wall_v1', interfaceSpec: { shaftDiameterM: 0.0127, boreDiameterM: 0.016, clearanceM: 0.004 } },
+      { id: 'masonry_frame_course_flange', socketId: 'cmu_course_bed_joint', role: 'flange', label: 'Top Masonry Bond-Beam Bed Joint', protocol: 'ASTM C90 8"×16" Running-Bond CMU Bed Joint', position: [0, 1.095, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_cmu_wall_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'masonry_frame_wall_plate', socketId: 'wall_framing_plate', role: 'flange', label: 'Masonry Top Sill-Plate Framing Bearing', protocol: 'IRC 2x4 @ 16" OC Stud Plate', position: [0, 1.095, 0], axis: [0, 1, 0], rotationEuler: defaultEulerForAxis([0, 1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+      { id: 'masonry_frame_slab_plug', socketId: 'foundation_slab_anchor', role: 'plug', label: 'Masonry Portal Concrete Footing Anchor', protocol: 'ASTM C33 Slab & J-Bolt Grid', position: [0, 0, 0], axis: [0, -1, 0], rotationEuler: defaultEulerForAxis([0, -1, 0]), connectsToId: 'const_house_kit_v1', interfaceSpec: { clearanceM: 0.02 } },
+    ];
+  }
+
   if (id === 'safety_life_vest_v1') {
     return [
       {
@@ -617,7 +1005,7 @@ export function getDefaultPartSocketsForAsset(recipe: ProceduralRecipe): PartSoc
         role: 'receptacle',
         label: 'Right T-Bar Spool Spindle (Ø30mm)',
         protocol: 'Prusa MK4S T-Bar Spool Spindle (Ø30–52mm)',
-        position: [0.095, 0.485, -0.052],
+        position: [0.095, 0.524, -0.056],
         axis: [1, 0, 0],
         rotationEuler: [0, Math.PI / 2, 0],
         connectsToId: 'maker_prusament_spool_v1',
@@ -1192,6 +1580,18 @@ export function buildPartSocketGizmos(
     marker.renderOrder = 22;
     marker.userData = { partSocketData: s };
     pivot.add(marker);
+
+    // Enlarged invisible hit-proxy sphere so clicking 3D part sockets on stage is effortless
+    const hitProxy = new THREE.Mesh(
+      new THREE.SphereGeometry(Math.max(0.085, scale * 1.35), 8, 6),
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }),
+    );
+    hitProxy.userData = { isHitProxy: true, partSocketData: s };
+    pivot.add(hitProxy);
 
     // Real-world meter-scale bolt circle / bore preview ring when specified
     const boltCircleM = s.interfaceSpec?.boltCircleM;

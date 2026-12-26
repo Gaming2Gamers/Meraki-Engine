@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { AovModeId, ColorGradeId, CycloramaPresetId, StudioLightingPresetId } from '../types/recipe';
+import {
+  AovModeId,
+  ColorGradeId,
+  CycloramaPresetId,
+  StageLightingOverrides,
+  StudioLightingPresetId,
+} from '../types/recipe';
 import type { PmremGeneratorLike } from '../xr/passiveXr';
 
 export interface DirectionalLightSpec {
@@ -29,13 +35,13 @@ export const STUDIO_LIGHTING_PRESETS: readonly StudioLightingPresetSpec[] = [
   {
     id: 'cinematic_3point',
     label: '3-Point Cinematic',
-    description: 'Warm 45° key light, sculpted cyan-slate fill & crisp Kintsugi edge rim',
-    key: { position: [3.5, 5.3, 3.9], color: 0xfff3e2, intensity: 2.88 },
-    fill: { position: [-4.3, 3.0, 2.5], color: 0xb4dcff, intensity: 1.14 },
-    rim: { position: [-1.6, 4.1, -4.6], color: 0xffe8c2, intensity: 2.22 },
-    hemi: { skyColor: 0xd8ebff, groundColor: 0x202636, intensity: 0.68 },
+    description: 'Warm 45° key light, cool slate fill & crisp edge rim',
+    key: { position: [3.4, 5.2, 3.8], color: 0xfff1df, intensity: 2.75 },
+    fill: { position: [-4.2, 2.8, 2.2], color: 0xbcd8ff, intensity: 0.92 },
+    rim: { position: [-1.3, 3.6, -4.4], color: 0xffe6c7, intensity: 1.65 },
+    hemi: { skyColor: 0xd8e8ff, groundColor: 0x242830, intensity: 0.6 },
     environmentStyle: 'softbox',
-    environmentIntensity: 1.08,
+    environmentIntensity: 1.0,
     contactShadowMultiplier: 1.0,
   },
   {
@@ -67,17 +73,74 @@ export const STUDIO_LIGHTING_PRESETS: readonly StudioLightingPresetSpec[] = [
     label: 'Warm Golden Key',
     description: 'Low golden-hour directional key paired with cool twilight fill',
     key: { position: [5.2, 2.5, 3.0], color: 0xffb969, intensity: 3.25 },
-    fill: { position: [-4.2, 3.5, 1.8], color: 0x7aa6eb, intensity: 0.86 },
-    rim: { position: [-2.5, 2.9, -4.2], color: 0xffcf94, intensity: 2.28 },
-    hemi: { skyColor: 0xffdcb5, groundColor: 0x1e2636, intensity: 0.56 },
+    fill: { position: [-4.2, 3.5, 1.8], color: 0x7aa6eb, intensity: 0.78 },
+    rim: { position: [-2.5, 2.9, -4.2], color: 0xffcf94, intensity: 2.15 },
+    hemi: { skyColor: 0xffdcb5, groundColor: 0x1e2636, intensity: 0.52 },
     environmentStyle: 'softbox',
-    environmentIntensity: 1.0,
+    environmentIntensity: 0.94,
     contactShadowMultiplier: 1.08,
   },
 ] as const;
 
 export function getStudioLightingPreset(id?: StudioLightingPresetId): StudioLightingPresetSpec {
   return STUDIO_LIGHTING_PRESETS.find((preset) => preset.id === id) ?? STUDIO_LIGHTING_PRESETS[0];
+}
+
+/**
+ * Tanner Helland correlated color temperature (2700K..8500K) to sRGB hex integer.
+ */
+export function kelvinToHexColor(kelvin: number): number {
+  const temp = Math.max(1000, Math.min(40000, kelvin)) / 100;
+  let r: number;
+  let g: number;
+  let b: number;
+  if (temp <= 66) {
+    r = 255;
+    g = 99.4708025861 * Math.log(temp) - 161.1195681661;
+    b = temp <= 19 ? 0 : 138.5177312231 * Math.log(temp - 10) - 305.0447927307;
+  } else {
+    r = 329.698727446 * Math.pow(temp - 60, -0.1332047592);
+    g = 288.1221695283 * Math.pow(temp - 60, -0.0755148492);
+    b = 255;
+  }
+  const cr = Math.max(0, Math.min(255, Math.round(r)));
+  const cg = Math.max(0, Math.min(255, Math.round(g)));
+  const cb = Math.max(0, Math.min(255, Math.round(b)));
+  return (cr << 16) | (cg << 8) | cb;
+}
+
+/**
+ * Derives clean spherical key angles & base slider defaults from the active lighting preset.
+ */
+export function getPresetLightingDefaults(id?: StudioLightingPresetId): Required<StageLightingOverrides> {
+  const spec = getStudioLightingPreset(id);
+  const [kx, ky, kz] = spec.key.position;
+  const dist = Math.hypot(kx, ky, kz) || 1;
+  const elev = Math.round((Math.asin(Math.max(-1, Math.min(1, ky / dist))) * 180) / Math.PI);
+  let az = Math.round((Math.atan2(kx, kz) * 180) / Math.PI);
+  if (az < 0) az += 360;
+  const warmth =
+    spec.id === 'golden_studio'
+      ? 3600
+      : spec.id === 'dramatic_rim'
+        ? 4200
+        : spec.id === 'soft_overcast'
+          ? 6400
+          : 5200;
+  return {
+    keyElevationDeg: Math.max(10, Math.min(85, elev)),
+    keyAzimuthDeg: az,
+    keyIntensity: spec.key.intensity,
+    keyWarmthK: warmth,
+    fillIntensity: spec.fill.intensity,
+    rimIntensity: spec.rim.intensity,
+    envIntensity: spec.environmentIntensity,
+    shadowSoftness: spec.id === 'soft_overcast' ? 6.5 : 3.2,
+    shadowIntensity: spec.id === 'soft_overcast' ? 0.65 : 0.92,
+    shadowMapSize: 2048,
+    shadowBias: -0.0005,
+    contactShadowOpacity: 0.56,
+  };
 }
 
 export interface StudioRig {
@@ -91,11 +154,14 @@ export interface StudioRig {
   contactShadowMesh: THREE.Mesh;
   envTexture: THREE.Texture;
   applyCyclorama: (preset: CycloramaPresetId, scene: THREE.Scene) => void;
-  applyLightingPreset: (preset: StudioLightingPresetId, scene: THREE.Scene) => void;
+  applyLightingPreset: (
+    preset: StudioLightingPresetId,
+    scene: THREE.Scene,
+    overrides?: StageLightingOverrides,
+  ) => void;
   setStudioBackdropVisible: (visible: boolean, scene: THREE.Scene, preset: CycloramaPresetId) => void;
   applyColorGrade: (grade: ColorGradeId, renderer: THREE.WebGLRenderer | unknown, canvas: HTMLCanvasElement) => void;
   fitToAssetBounds: (maxExtent: number, scene: THREE.Scene) => void;
-  rebuildEnvironment: (pmrem: PmremGeneratorLike, scene: THREE.Scene) => void;
   dispose: () => void;
 }
 
@@ -106,11 +172,11 @@ export interface StudioRig {
  */
 function buildStudioSoftboxEnvScene(): THREE.Scene {
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x06070a);
+  envScene.background = new THREE.Color(0x06080c);
 
-  // Dark obsidian studio shell (creates deep reflection contrast)
-  const roomGeo = new THREE.BoxGeometry(16, 10, 16);
-  const roomMat = new THREE.MeshBasicMaterial({ color: 0x090b10, side: THREE.BackSide });
+  // Deep obsidian studio shell with subtle slate horizon gradient for rich metallic reflection contrast
+  const roomGeo = new THREE.BoxGeometry(18, 12, 18);
+  const roomMat = new THREE.MeshBasicMaterial({ color: 0x0a0d14, side: THREE.BackSide });
   envScene.add(new THREE.Mesh(roomGeo, roomMat));
 
   const addSoftbox = (
@@ -130,18 +196,25 @@ function buildStudioSoftboxEnvScene(): THREE.Scene {
     envScene.add(mesh);
   };
 
-  // Overhead hero softbox strip (warm studio daylight)
-  addSoftbox(8.8, 2.6, [0, 4.7, 0.5], [0, 0, 0], 0xfff8ee, 4.4);
-  // Key right vertical strip softbox (crisp specular bevel ribbon)
-  addSoftbox(2.3, 6.4, [6.2, 2.2, 4.0], [0, 0.6, 0], 0xffeedb, 5.4);
-  // Cool electric-cyan left fill softbox strip (lifts deep obsidian contours cleanly)
-  addSoftbox(2.6, 5.8, [-6.4, 2.1, 3.2], [0, 0.6, 0], 0xbfe4ff, 3.95);
-  // Subtle 24k Gold Kintsugi low-grazing accent kicker (enriches metallic collars & turntable bevels)
-  addSoftbox(3.8, 1.1, [4.6, 0.9, -4.8], [0, 0.5, 0], 0xd4af37, 2.45);
-  // High-contrast rear rim strip (silhouettes obsidian, chrome & glass edges)
-  addSoftbox(9.8, 1.4, [0, 3.5, -6.5], [0, 0.4, 0], 0xffffff, 6.1);
-  // Subtle obsidian/gold turntable floor bounce strip
-  addSoftbox(6.4, 6.4, [0, -4.6, 0], [0, 0, 0], 0x2c3040, 1.08);
+  // Overhead hero silk softbox (diffused outer halo + hot daylight core for smooth clearcoat roll-off)
+  addSoftbox(11.2, 4.4, [0, 5.45, 0.5], [0, 0, 0], 0xf3f6fb, 1.65);
+  addSoftbox(8.4, 2.3, [0, 5.35, 0.5], [0, 0, 0], 0xfff8ee, 4.45);
+
+  // Key right vertical softbox (outer wrap + intense warm specular bevel ribbon)
+  addSoftbox(4.2, 7.4, [7.2, 2.3, 4.4], [0, 0.6, 0], 0xffe9d2, 1.75);
+  addSoftbox(2.1, 6.2, [7.0, 2.3, 4.3], [0, 0.6, 0], 0xfff0de, 5.4);
+
+  // Cool sky-blue left fill softbox (outer wrap + crisp cool temperature contrast core)
+  addSoftbox(4.4, 6.8, [-7.4, 2.1, 3.5], [0, 0.6, 0], 0xb9dcff, 1.45);
+  addSoftbox(2.3, 5.6, [-7.2, 2.1, 3.4], [0, 0.6, 0], 0xd2e9ff, 3.85);
+
+  // High-contrast rear rim strip + 45° front-corner glass/faucet catchlight kicker
+  addSoftbox(10.5, 1.5, [0, 3.8, -7.4], [0, 0.4, 0], 0xffffff, 5.9);
+  addSoftbox(1.6, 4.8, [3.2, 2.4, 7.4], [0, 0.8, 0], 0xfff7ec, 2.65);
+
+  // Architectural horizon bounce band & warm travertine floor bounce card
+  addSoftbox(16.0, 1.1, [0, 0.35, -8.2], [0, 0.35, 0], 0x242c3a, 1.15);
+  addSoftbox(10.0, 10.0, [0, -5.4, 0], [0, 0, 0], 0x33302c, 1.15);
 
   return envScene;
 }
@@ -199,16 +272,17 @@ function disposeTempScene(tempScene: THREE.Scene): void {
 }
 
 function createRadialContactShadowTexture(): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
-  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.04, size / 2, size / 2, size * 0.49);
-  grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.62)');
-  grad.addColorStop(0.45, 'rgba(0, 0, 0, 0.28)');
-  grad.addColorStop(0.8, 'rgba(0, 0, 0, 0.06)');
-  grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.03, size / 2, size / 2, size * 0.495);
+  grad.addColorStop(0.0, 'rgba(5, 7, 12, 0.72)');
+  grad.addColorStop(0.34, 'rgba(6, 9, 15, 0.46)');
+  grad.addColorStop(0.64, 'rgba(8, 11, 18, 0.18)');
+  grad.addColorStop(0.86, 'rgba(8, 11, 18, 0.045)');
+  grad.addColorStop(1.0, 'rgba(8, 11, 18, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(c);
@@ -220,10 +294,10 @@ function createRadialContactShadowTexture(): THREE.CanvasTexture {
  * Generates a seamless 360° infinite curved studio cyclorama bowl (zero corner seams at any orbit angle).
  */
 function buildCycloramaGeometry(): THREE.BufferGeometry {
-  const flatRadius = 6.5;
-  const curveR = 5.5;
-  const wallTopY = 12.0;
-  const curveSegs = 16;
+  const flatRadius = 18.0;
+  const curveR = 14.0;
+  const wallTopY = 42.0;
+  const curveSegs = 20;
 
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(0.0, -0.002),
@@ -238,7 +312,7 @@ function buildCycloramaGeometry(): THREE.BufferGeometry {
   }
   pts.push(new THREE.Vector2(flatRadius + curveR, wallTopY));
 
-  const geo = new THREE.LatheGeometry(pts, 48);
+  const geo = new THREE.LatheGeometry(pts, 64);
   // Flip faces inward so the interior of the bowl faces the studio camera
   const index = geo.getIndex();
   if (index) {
@@ -264,30 +338,23 @@ export function createStudioRig(
   scene.add(contextRoot);
 
   // High-Contrast Studio Softbox + Soft Overcast Dome PMREM Environments
-  const buildEnvRenderTargets = (gen: PmremGeneratorLike) => {
-    const softboxEnvScene = buildStudioSoftboxEnvScene();
-    const softRt = gen.fromScene(softboxEnvScene, 0.02);
-    disposeTempScene(softboxEnvScene);
+  const softboxEnvScene = buildStudioSoftboxEnvScene();
+  const softboxEnvRt = pmrem.fromScene(softboxEnvScene, 0.02);
+  const softboxEnvTexture = softboxEnvRt.texture;
+  disposeTempScene(softboxEnvScene);
 
-    const overcastEnvScene = buildOvercastDomeEnvScene();
-    const overRt = gen.fromScene(overcastEnvScene, 0.04);
-    disposeTempScene(overcastEnvScene);
-
-    return { softRt, overRt };
-  };
-
-  let { softRt: softboxEnvRt, overRt: overcastEnvRt } = buildEnvRenderTargets(pmrem);
-  let softboxEnvTexture = softboxEnvRt.texture;
-  let overcastEnvTexture = overcastEnvRt.texture;
+  const overcastEnvScene = buildOvercastDomeEnvScene();
+  const overcastEnvRt = pmrem.fromScene(overcastEnvScene, 0.04);
+  const overcastEnvTexture = overcastEnvRt.texture;
+  disposeTempScene(overcastEnvScene);
 
   scene.environment = softboxEnvTexture;
 
   // 3-Point Warm/Cool Studio Rig (only 1 shadow caster for crisp performance)
-  const keyLight = new THREE.DirectionalLight(0xfff3e2, 2.88);
-  keyLight.position.set(3.5, 5.3, 3.9);
+  const keyLight = new THREE.DirectionalLight(0xfff1df, 2.75);
+  keyLight.position.set(3.4, 5.2, 3.8);
   keyLight.castShadow = !isSoftwareGl;
-  const shadowMapRes = isSoftwareGl ? 1024 : 2048;
-  keyLight.shadow.mapSize.set(shadowMapRes, shadowMapRes);
+  keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 0.5;
   keyLight.shadow.camera.far = 16;
   const d = 2.6;
@@ -295,35 +362,37 @@ export function createStudioRig(
   keyLight.shadow.camera.right = d;
   keyLight.shadow.camera.top = d;
   keyLight.shadow.camera.bottom = -d;
-  keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.normalBias = 0.018;
+  keyLight.shadow.bias = -0.00035;
+  keyLight.shadow.normalBias = 0.015;
+  keyLight.shadow.radius = 3.2;
+  keyLight.shadow.intensity = 0.92;
   contextRoot.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xb4dcff, 1.14);
-  fillLight.position.set(-4.3, 3.0, 2.5);
+  const fillLight = new THREE.DirectionalLight(0xbcd8ff, 0.92);
+  fillLight.position.set(-4.2, 2.8, 2.2);
   contextRoot.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0xffe8c2, 2.22);
-  rimLight.position.set(-1.6, 4.1, -4.6);
+  const rimLight = new THREE.DirectionalLight(0xffe6c7, 1.65);
+  rimLight.position.set(-1.3, 3.6, -4.4);
   contextRoot.add(rimLight);
 
-  const hemiLight = new THREE.HemisphereLight(0xd8ebff, 0x202636, 0.68);
+  const hemiLight = new THREE.HemisphereLight(0xd8e8ff, 0x242830, 0.6);
   contextRoot.add(hemiLight);
 
   // Seamless Infinite Cyclorama Backdrop
   const cycGeo = buildCycloramaGeometry();
   const cycMat = new THREE.MeshStandardMaterial({
-    color: 0x111526,
-    roughness: 0.88,
-    metalness: 0.06,
+    color: 0x161920,
+    roughness: 0.92,
+    metalness: 0.02,
   });
   const cycloramaMesh = new THREE.Mesh(cycGeo, cycMat);
   cycloramaMesh.name = 'StudioCyclorama';
   cycloramaMesh.receiveShadow = true;
   contextRoot.add(cycloramaMesh);
 
-  // Subtle Metric Scale Floor Grid (1m major, 0.2m subdivisions, polygonOffset prevents Z-fighting)
-  const floorGrid = new THREE.GridHelper(10, 40, 0x3b4252, 0x222731);
+  // Wide Metric Scale Lot & Studio Floor Grid (0.50m cells across 28m base, auto-scaled for large lots)
+  const floorGrid = new THREE.GridHelper(28, 56, 0x3b4252, 0x222731);
   floorGrid.position.y = 0.001;
   (floorGrid.material as THREE.Material).transparent = true;
   (floorGrid.material as THREE.Material).opacity = 0.48;
@@ -350,35 +419,46 @@ export function createStudioRig(
   let activeStageScale = 1.0;
   let activeCyclorama: CycloramaPresetId = 'dark_broadcast';
   let activeLightingPreset: StudioLightingPresetId = 'cinematic_3point';
+  let activeOverrides: StageLightingOverrides | undefined;
   let baseContactShadowOpacity = 0.62;
+  let currentShadowMapSize: 1024 | 2048 | 4096 = 2048;
 
   const syncFogForScale = (targetScene: THREE.Scene) => {
     if (targetScene.fog instanceof THREE.Fog) {
-      if (activeStageScale > 1.05) {
-        targetScene.fog.near = 18 * activeStageScale;
-        targetScene.fog.far = 48 * activeStageScale;
-      } else {
-        targetScene.fog.near = 9.5;
-        targetScene.fog.far = 22;
-      }
+      // Keep the entire hero object and surrounding yard 100% fog-free while blending only the far cyclorama horizon
+      targetScene.fog.near = 26 * activeStageScale;
+      targetScene.fog.far = 54 * activeStageScale;
     }
   };
 
   const syncLightingToStage = (targetScene: THREE.Scene) => {
     const spec = getStudioLightingPreset(activeLightingPreset);
+    const ov = activeOverrides;
     const s = activeStageScale;
 
-    keyLight.position.set(spec.key.position[0] * s, spec.key.position[1] * s, spec.key.position[2] * s);
-    keyLight.color.setHex(spec.key.color);
-    keyLight.intensity = spec.key.intensity;
+    if (ov?.keyElevationDeg !== undefined || ov?.keyAzimuthDeg !== undefined) {
+      const defaults = getPresetLightingDefaults(activeLightingPreset);
+      const dist = Math.hypot(...spec.key.position) * s;
+      const elevRad = (Math.max(10, Math.min(85, ov.keyElevationDeg ?? defaults.keyElevationDeg)) * Math.PI) / 180;
+      const azRad = (((ov.keyAzimuthDeg ?? defaults.keyAzimuthDeg) % 360) * Math.PI) / 180;
+      const horiz = dist * Math.cos(elevRad);
+      keyLight.position.set(horiz * Math.sin(azRad), dist * Math.sin(elevRad), horiz * Math.cos(azRad));
+    } else {
+      keyLight.position.set(spec.key.position[0] * s, spec.key.position[1] * s, spec.key.position[2] * s);
+    }
+
+    keyLight.color.setHex(
+      ov?.keyWarmthK !== undefined ? kelvinToHexColor(ov.keyWarmthK) : spec.key.color,
+    );
+    keyLight.intensity = ov?.keyIntensity !== undefined ? ov.keyIntensity : spec.key.intensity;
 
     fillLight.position.set(spec.fill.position[0] * s, spec.fill.position[1] * s, spec.fill.position[2] * s);
     fillLight.color.setHex(spec.fill.color);
-    fillLight.intensity = spec.fill.intensity;
+    fillLight.intensity = ov?.fillIntensity !== undefined ? ov.fillIntensity : spec.fill.intensity;
 
     rimLight.position.set(spec.rim.position[0] * s, spec.rim.position[1] * s, spec.rim.position[2] * s);
     rimLight.color.setHex(spec.rim.color);
-    rimLight.intensity = spec.rim.intensity;
+    rimLight.intensity = ov?.rimIntensity !== undefined ? ov.rimIntensity : spec.rim.intensity;
 
     // Preserve lighting preset character while adding a subtle floor-bounce lift on bright cycloramas
     const cycloramaBounceLift =
@@ -397,14 +477,42 @@ export function createStudioRig(
       spec.environmentStyle === 'overcast' ? overcastEnvTexture : softboxEnvTexture;
     if ('environmentIntensity' in targetScene) {
       (targetScene as THREE.Scene & { environmentIntensity: number }).environmentIntensity =
-        spec.environmentIntensity;
+        ov?.envIntensity !== undefined ? ov.envIntensity : spec.environmentIntensity;
     }
 
-    contactMat.opacity = Math.min(0.85, Math.max(0.18, baseContactShadowOpacity * spec.contactShadowMultiplier));
+    contactMat.opacity =
+      ov?.contactShadowOpacity !== undefined
+        ? Math.max(0, Math.min(1, ov.contactShadowOpacity))
+        : Math.min(0.85, Math.max(0.18, baseContactShadowOpacity * spec.contactShadowMultiplier));
+
+    // Apply advanced PCF shadow softness, darkness, bias & map resolution
+    keyLight.shadow.radius =
+      ov?.shadowSoftness !== undefined
+        ? Math.max(0.5, Math.min(12, ov.shadowSoftness))
+        : spec.id === 'soft_overcast'
+          ? 6.5
+          : 3.2;
+    keyLight.shadow.intensity =
+      ov?.shadowIntensity !== undefined
+        ? Math.max(0.1, Math.min(1.25, ov.shadowIntensity))
+        : spec.id === 'soft_overcast'
+          ? 0.65
+          : 0.92;
+    keyLight.shadow.bias = ov?.shadowBias !== undefined ? ov.shadowBias : -0.0005;
+
+    const desiredMapSize = ov?.shadowMapSize ?? 2048;
+    if (!isSoftwareGl && desiredMapSize !== currentShadowMapSize) {
+      currentShadowMapSize = desiredMapSize;
+      keyLight.shadow.mapSize.set(desiredMapSize, desiredMapSize);
+      if (keyLight.shadow.map) {
+        keyLight.shadow.map.dispose();
+        keyLight.shadow.map = null;
+      }
+    }
 
     keyLight.shadow.camera.near = Math.max(0.5, 0.5 * s);
-    keyLight.shadow.camera.far = Math.max(16, 18 * s);
-    const fd = Math.max(2.6, 2.8 * s);
+    keyLight.shadow.camera.far = Math.max(20, 24 * s);
+    const fd = Math.max(2.8, 2.8 * s);
     keyLight.shadow.camera.left = -fd;
     keyLight.shadow.camera.right = fd;
     keyLight.shadow.camera.top = fd;
@@ -417,36 +525,41 @@ export function createStudioRig(
     const mat = cycloramaMesh.material as THREE.MeshStandardMaterial;
     if (preset === 'bright_editorial') {
       targetScene.background = new THREE.Color(0xeaecef);
-      targetScene.fog = new THREE.Fog(0xeaecef, 9.5, 22);
+      targetScene.fog = new THREE.Fog(0xeaecef, 26, 54);
       mat.color.setHex(0xe8eaee);
       baseContactShadowOpacity = 0.42;
       (floorGrid.material as THREE.Material).opacity = 0.28;
     } else if (preset === 'neutral_studio') {
       targetScene.background = new THREE.Color(0x4b515c);
-      targetScene.fog = new THREE.Fog(0x4b515c, 9.5, 22);
+      targetScene.fog = new THREE.Fog(0x4b515c, 26, 54);
       mat.color.setHex(0x525864);
       baseContactShadowOpacity = 0.5;
       (floorGrid.material as THREE.Material).opacity = 0.36;
     } else if (preset === 'outdoor_sky') {
-      targetScene.background = new THREE.Color(0x88b4d8);
-      targetScene.fog = new THREE.Fog(0x9bc1de, 9.0, 22);
-      mat.color.setHex(0x6c756d);
-      baseContactShadowOpacity = 0.46;
-      (floorGrid.material as THREE.Material).opacity = 0.24;
+      targetScene.background = new THREE.Color(0x96c0e4);
+      targetScene.fog = new THREE.Fog(0x96c0e4, 26, 54);
+      mat.color.setHex(0x7c8a7a);
+      baseContactShadowOpacity = 0.48;
+      (floorGrid.material as THREE.Material).opacity = 0.28;
     } else {
-      // dark_broadcast — deep obsidian Kintsugi studio stage (#0b0d19)
-      targetScene.background = new THREE.Color(0x0b0d19);
-      targetScene.fog = new THREE.Fog(0x0b0d19, 10.5, 24);
-      mat.color.setHex(0x111626);
-      baseContactShadowOpacity = 0.64;
-      (floorGrid.material as THREE.Material).opacity = 0.38;
+      // dark_broadcast
+      targetScene.background = new THREE.Color(0x0f1218);
+      targetScene.fog = new THREE.Fog(0x0f1218, 26, 54);
+      mat.color.setHex(0x151922);
+      baseContactShadowOpacity = 0.62;
+      (floorGrid.material as THREE.Material).opacity = 0.42;
     }
     syncLightingToStage(targetScene);
     syncFogForScale(targetScene);
   };
 
-  const applyLightingPreset = (preset: StudioLightingPresetId, targetScene: THREE.Scene) => {
+  const applyLightingPreset = (
+    preset: StudioLightingPresetId,
+    targetScene: THREE.Scene,
+    overrides?: StageLightingOverrides,
+  ) => {
     activeLightingPreset = preset;
+    activeOverrides = overrides;
     syncLightingToStage(targetScene);
   };
 
@@ -467,10 +580,15 @@ export function createStudioRig(
   };
 
   const fitToAssetBounds = (maxExtent: number, targetScene: THREE.Scene) => {
-    const s = maxExtent > 8 ? maxExtent / 5.6 : 1.0;
+    // Expand cyclorama, contact shadow skirt, lot grid, lighting rig & horizon fog smoothly for houses, lots, vehicles & aircraft
+    const s = maxExtent > 2.2 ? Math.max(1.4, maxExtent / 1.85) : 1.0;
     activeStageScale = s;
     cycloramaMesh.scale.setScalar(s);
-    floorGrid.scale.setScalar(s);
+    // Scale the 2.4m base radial contact-shadow disc to hug the exact footprint of small props and full houses alike
+    const contactScale = Math.max(0.65, (Math.max(0.8, maxExtent) * 1.42) / 2.4);
+    contactShadowMesh.scale.setScalar(contactScale);
+    // Snap floorGrid scale to integer multiples so 0.50m lot-grid snap lines stay exact in world meters
+    floorGrid.scale.setScalar(Math.max(1, Math.round(s)));
     syncLightingToStage(targetScene);
     syncFogForScale(targetScene);
   };
@@ -501,19 +619,6 @@ export function createStudioRig(
     }
   };
 
-  const rebuildEnvironment = (nextPmrem: PmremGeneratorLike, targetScene: THREE.Scene) => {
-    const prevSoftRt = softboxEnvRt;
-    const prevOverRt = overcastEnvRt;
-    const rebuilt = buildEnvRenderTargets(nextPmrem);
-    softboxEnvRt = rebuilt.softRt;
-    overcastEnvRt = rebuilt.overRt;
-    softboxEnvTexture = softboxEnvRt.texture;
-    overcastEnvTexture = overcastEnvRt.texture;
-    syncLightingToStage(targetScene);
-    prevSoftRt.dispose();
-    prevOverRt.dispose();
-  };
-
   applyCyclorama('dark_broadcast', scene);
 
   return {
@@ -525,31 +630,22 @@ export function createStudioRig(
     cycloramaMesh,
     floorGrid,
     contactShadowMesh,
-    get envTexture() {
-      return softboxEnvTexture;
-    },
+    envTexture: softboxEnvTexture,
     applyCyclorama,
     applyLightingPreset,
     setStudioBackdropVisible,
     applyColorGrade,
     fitToAssetBounds,
-    rebuildEnvironment,
     dispose: () => {
       softboxEnvRt.dispose();
       overcastEnvRt.dispose();
-      keyLight.shadow.map?.dispose();
       cycGeo.dispose();
       cycMat.dispose();
       contactTex.dispose();
       contactGeo.dispose();
       contactMat.dispose();
       floorGrid.geometry.dispose();
-      const gridMat = floorGrid.material;
-      if (Array.isArray(gridMat)) {
-        gridMat.forEach((m) => m.dispose());
-      } else {
-        gridMat.dispose();
-      }
+      (floorGrid.material as THREE.Material).dispose();
     },
   };
 }
@@ -654,17 +750,13 @@ export class AovOverrideManager {
     });
   }
 
-  public clearCache(): void {
-    this.roughnessCache.forEach((m) => m.dispose());
-    this.roughnessCache.clear();
-  }
-
   public dispose(): void {
     this.normalMat.dispose();
     this.wireMat.dispose();
     this.depthMat.dispose();
     this.uvTex.dispose();
     this.uvMat.dispose();
-    this.clearCache();
+    this.roughnessCache.forEach((m) => m.dispose());
+    this.roughnessCache.clear();
   }
 }

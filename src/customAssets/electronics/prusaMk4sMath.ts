@@ -38,7 +38,7 @@ export interface PrusaPrintModelSpec {
 export const PRUSA_MK4S_SPECS = {
   frameWidthM: 0.50, // 500 mm X (xBuddy box left to 250W Black PSU right)
   frameHeightNoSpoolM: 0.40, // 400 mm Y (rubber feet bottom to hex Z-arch top)
-  totalHeightWithSpoolM: 0.585, // 585 mm Y including top T-bar & Ø200 mm Prusament 1kg spool
+  totalHeightWithSpoolM: 0.624, // 624 mm Y including elevated top T-bar & Ø200 mm Prusament 1kg spool
   frameDepthM: 0.55, // 550 mm Z (rear Y-stepper to front angled xLCD module)
   buildVolumeM: [0.25, 0.22, 0.21] as const, // 250 (X) × 220 (Y-height) × 210 (Z-bed) mm
   bedTravelHalfZM: 0.105, // ±105 mm i3 bed-slinger travel along Z

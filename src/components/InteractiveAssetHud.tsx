@@ -7,9 +7,13 @@ import {
   Calculator,
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Cpu,
   Crosshair,
   DoorOpen,
+  Droplets,
+  Eye,
   Flame,
   Frame,
   Gauge,
@@ -19,6 +23,7 @@ import {
   Lightbulb,
   Lock,
   LockOpen,
+  MapPin,
   Palette,
   Pause,
   Plane,
@@ -27,8 +32,10 @@ import {
   RefreshCw,
   RotateCw,
   ShieldAlert,
+  ShoppingCart,
   Sparkles,
   Sprout,
+  Sun,
   Thermometer,
   TrainFront,
   Trash2,
@@ -38,7 +45,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { B747_CAMERA_VIEWS } from '../customAssets/aircraft/b747Math';
-import { AssetInteractiveOverlayState } from '../families/types';
+import { AssetInteractiveOverlayState, HouseBuilderOverlaySnapshot } from '../families/types';
 import { PizzaMacronutrientChart } from './PizzaMacronutrientChart';
 import { ScratchPcbDesigner } from './ScratchPcbDesigner';
 import {
@@ -55,6 +62,11 @@ import {
   NVR2_BATTERY_LED_HEX,
   NVR2_FAULT_CODES,
 } from '../customAssets/robotics/goldenGp162Math';
+import {
+  HOUSE_HEAVY_LOAD_CATALOG,
+  HOUSE_ROOM_TEMPLATES,
+  HouseRoomTemplateId,
+} from '../customAssets/construction/houseBuilderSim';
 
 interface InteractiveAssetHudProps {
   state: AssetInteractiveOverlayState | null;
@@ -62,25 +74,162 @@ interface InteractiveAssetHudProps {
   onUploadFramePhoto?: (file: File, slotIndex: number) => void;
   isGrowTimelapseRunning?: boolean;
   showAedPadsOnVrm?: boolean;
+  onSendHouseBomToCart?: (bomItems: HouseBuilderOverlaySnapshot['bomItems']) => void;
+  onExportEngineeringPdf?: () => void;
+  onToggleFpWalk?: () => void;
+  fpWalkActive?: boolean;
+  onTogglePartSockets?: () => void;
+  partSocketsVisible?: boolean;
+  lotPlacedCount?: number;
+  onQuickPlaceOnLot?: (assetId: string, label: string) => void;
+  onClearLotItems?: () => void;
+}
+
+function getHudCompactSummary(state: AssetInteractiveOverlayState): { title: string; badge: string } {
+  if (state.kind === 'prusa_mk4s') {
+    return {
+      title: state.printerName,
+      badge: `${state.printProgressPct}% · ${state.nozzleTempC}°C`,
+    };
+  }
+  if (state.kind === 'house_builder') {
+    return {
+      title: 'Modular House',
+      badge: `${state.storyCount}F · ${state.floorAreaSqFt.toLocaleString()} sq ft`,
+    };
+  }
+  if (state.kind === 'pizza_process') {
+    return {
+      title: state.itemName,
+      badge: `Step ${state.stageStepNumber}/6`,
+    };
+  }
+  if (state.kind === 'british_tiger_tank') {
+    return {
+      title: 'British Tiger I',
+      badge: `${state.meteorRpm} rpm`,
+    };
+  }
+  if (state.kind === 'livestock_horse') {
+    return {
+      title: state.horseName,
+      badge: `${state.gaitLabel} · ${state.heightHands} hh`,
+    };
+  }
+  const rec = state as unknown as Record<string, unknown>;
+  const candidateKeys = [
+    'printerName',
+    'itemName',
+    'grillName',
+    'boardName',
+    'cowName',
+    'toasterName',
+    'panelName',
+    'vehicleName',
+    'weaponName',
+    'aircraftName',
+    'trainName',
+    'instrumentName',
+    'varietyLabel',
+  ];
+  for (const key of candidateKeys) {
+    const val = rec[key];
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return { title: val, badge: 'Live' };
+    }
+  }
+  return { title: 'Interactive Controls', badge: 'Live' };
+}
+
+export function InteractiveAssetHud(props: InteractiveAssetHudProps) {
+  const [hudMinimized, setHudMinimized] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640,
+  );
+  const { state } = props;
+  if (!state) return null;
+
+  if (hudMinimized) {
+    const summary = getHudCompactSummary(state);
+    return (
+      <aside
+        aria-label={`${summary.title} Minimized Controls`}
+        data-testid="minimized-asset-hud"
+        className="fixed top-[58px] sm:top-[60px] right-2 sm:right-4 z-20 flex items-center gap-2 bg-[#12161f] border border-[#2c3446] rounded-xl px-3 py-1.5 shadow-xl text-[#eceef2] select-none"
+      >
+        <Cpu className="w-3.5 h-3.5 text-[#f96515] shrink-0" />
+        <span className="text-xs font-semibold text-[#f8fafc] max-w-[180px] truncate">
+          {summary.title}
+        </span>
+        <span aria-hidden="true" className="text-[#4b566b]">·</span>
+        <span className="text-[10.5px] font-mono tabular-nums text-[#fb923c] whitespace-nowrap">
+          {summary.badge}
+        </span>
+        <button
+          type="button"
+          data-testid="hud-expand-button"
+          aria-label={`Expand ${summary.title} controls`}
+          title="Expand interactive controls"
+          onClick={() => setHudMinimized(false)}
+          className="ml-0.5 p-1 rounded-md bg-[#19202e] hover:bg-[#242e42] border border-[#2e3a52] text-[#dce4f2] transition-colors cursor-pointer"
+        >
+          <ChevronDown className="w-3 h-3" />
+        </button>
+      </aside>
+    );
+  }
+
+  return (
+    <>
+      <InteractiveAssetHudContent {...props} onMinimizeHud={() => setHudMinimized(true)} />
+      {state.kind !== 'prusa_mk4s' && state.kind !== 'house_builder' && (
+        <button
+          type="button"
+          data-testid="hud-minimize-button"
+          aria-label="Minimize interactive panel"
+          title="Minimize right-side interactive panel"
+          onClick={() => setHudMinimized(true)}
+          className="fixed bottom-14 right-3 sm:right-4 z-20 flex items-center gap-1 px-2.5 py-1 text-[10.5px] font-medium rounded-lg bg-[#12161f] hover:bg-[#1a202e] border border-[#2c3446] text-[#aeb8cc] hover:text-white shadow-lg transition-colors cursor-pointer"
+        >
+          <ChevronUp className="w-3 h-3" />
+          <span>Hide Panel</span>
+        </button>
+      )}
+    </>
+  );
 }
 
 /**
  * Compact, unobtrusive studio HUD anchored at the top-right beneath the Co-Designer Bar.
- * Appears only for live interactive game-logic assets (Keypad Lock & Apple Tree Harvest).
  */
-export function InteractiveAssetHud({
+function InteractiveAssetHudContent({
   state,
   onDispatch,
   onUploadFramePhoto,
   isGrowTimelapseRunning = false,
   showAedPadsOnVrm = false,
-}: InteractiveAssetHudProps) {
+  onSendHouseBomToCart,
+  onExportEngineeringPdf,
+  onToggleFpWalk,
+  fpWalkActive = false,
+  onTogglePartSockets,
+  partSocketsVisible = false,
+  lotPlacedCount = 0,
+  onQuickPlaceOnLot,
+  onClearLotItems,
+  onMinimizeHud,
+}: InteractiveAssetHudProps & { onMinimizeHud: () => void }) {
   const [customPinInput, setCustomPinInput] = useState('');
   const [showPinHint, setShowPinHint] = useState(true);
   const [isDragOverPhoto, setIsDragOverPhoto] = useState(false);
   const [showAnatomy, setShowAnatomy] = useState(false);
   const [showSkins, setShowSkins] = useState(false);
   const [gpTab, setGpTab] = useState<'drive' | 'diag' | 'specs'>('drive');
+  const [houseCompact, setHouseCompact] = useState(false);
+  const [houseTab, setHouseTab] = useState<'plan' | 'build' | 'disasters' | 'lot_bom'>('plan');
+  const [blueprintFloor, setBlueprintFloor] = useState<1 | 2 | 3>(1);
+  const [heavyTargetFloor, setHeavyTargetFloor] = useState<2 | 3>(2);
+  const [activeRoomBrush, setActiveRoomBrush] = useState<HouseRoomTemplateId | null>(null);
+  const [prusaSetupOpen, setPrusaSetupOpen] = useState(false);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const skinsSectionRef = useRef<HTMLDivElement | null>(null);
   const anatomySectionRef = useRef<HTMLDivElement | null>(null);
@@ -419,31 +568,43 @@ export function InteractiveAssetHud({
       <aside
         aria-label={`${state.printerName} Controls`}
         data-testid="prusa-mk4s-hud"
-        className="fixed top-[132px] sm:top-[62px] right-2.5 sm:right-4 z-20 w-[282px] sm:w-[318px] max-h-[280px] sm:max-h-[calc(100vh-330px)] overflow-y-auto bg-[#12161f] border border-[#2c3446] rounded-lg shadow-2xl p-2.5 sm:p-3 text-[#eceef2] select-none"
+        className="fixed top-[58px] sm:top-[60px] right-2 sm:right-4 z-20 w-[268px] sm:w-[296px] max-h-[calc(100vh-132px)] overflow-y-auto bg-[#12161f] border border-[#283040] rounded-xl shadow-2xl p-3 text-[#eceef2] select-none"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#232b3a]">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f8fafc] truncate">
+        {/* Header with Inline Minimize Chevron */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#222938]">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f8fafc] min-w-0">
             <Cpu className="w-3.5 h-3.5 text-[#f96515] shrink-0" />
             <span className="truncate">{state.printerName}</span>
           </div>
-          <span
-            data-testid="prusa-mk4s-status"
-            className="text-[9.5px] font-mono tabular-nums font-semibold text-[#f96515] whitespace-nowrap shrink-0"
-          >
-            {isProbing ? `MBL ${state.probePointDisplay}` : isComplete ? 'DONE · FLEX' : isPrinting ? 'HF0.4 · IS' : 'PAUSED'}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              data-testid="prusa-mk4s-status"
+              className="text-[10px] font-mono tabular-nums font-semibold text-[#fb923c] whitespace-nowrap"
+            >
+              {isProbing ? `MBL ${state.probePointDisplay}` : isComplete ? 'DONE' : isPrinting ? 'PRINTING' : 'PAUSED'}
+            </span>
+            <button
+              type="button"
+              data-testid="hud-minimize-button"
+              aria-label="Minimize printer panel"
+              title="Minimize printer panel"
+              onClick={onMinimizeHud}
+              className="p-1 rounded-md bg-[#181f2d] hover:bg-[#232d40] border border-[#2b364c] text-[#cbd5e1] hover:text-white transition-colors cursor-pointer"
+            >
+              <ChevronUp className="w-3 h-3" />
+            </button>
+          </div>
         </div>
 
-        {/* File, Progress & Layer Readout */}
-        <div className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 mb-2">
-          <div className="flex items-center justify-between gap-2 text-[10px] text-[#9fb0c8] mb-1">
+        {/* Clean Unboxed Progress & Layer Readout */}
+        <div className="py-2.5 border-b border-[#202736]">
+          <div className="flex items-center justify-between gap-2 text-[10.5px] text-[#a7b3c8] mb-1.5">
             <span className="font-mono truncate">{state.gcodeFile}</span>
             <span className="font-mono tabular-nums text-[#f8fafc] font-semibold shrink-0">
               {state.printProgressPct}%
             </span>
           </div>
-          <div className="w-full h-1.5 bg-[#1b2230] rounded overflow-hidden mb-1.5">
+          <div className="w-full h-1.5 bg-[#1b2230] rounded-full overflow-hidden mb-1.5">
             <div
               className={`h-full transition-transform duration-150 origin-left ${
                 isComplete ? 'bg-emerald-500' : isProbing ? 'bg-amber-500' : 'bg-[#f96515]'
@@ -451,163 +612,175 @@ export function InteractiveAssetHud({
               style={{ transform: `scaleX(${Math.max(0.02, state.printProgressPct / 100)})` }}
             />
           </div>
-          <div className="flex items-center justify-between text-[9.5px] text-[#94a3b8] font-mono tabular-nums">
+          <div className="flex items-center justify-between text-[10px] text-[#8d9bb0] font-mono tabular-nums">
             <span>
               Layer {state.currentLayer}/{state.totalLayers} · {state.estMinutesMk4s}m
             </span>
-            <span>CHT {state.chtFlowMm3s.toFixed(1)} mm³/s</span>
+            <span>{state.chtFlowMm3s.toFixed(1)} mm³/s</span>
           </div>
         </div>
 
-        {/* Nozzle / MK52 Heatbed / 360° Blower / Loadcell Telemetry */}
-        <div className="grid grid-cols-3 gap-1.5 mb-2 font-mono tabular-nums">
-          <div className="bg-[#161b26] border border-[#262f40] rounded px-1.5 py-1">
-            <div className="text-[9px] text-[#94a3b8]">Nozzle CHT</div>
+        {/* Clean Hairline Telemetry Row (No Cards-Within-Cards) */}
+        <div className="grid grid-cols-3 divide-x divide-[#222938] py-2 border-b border-[#202736] font-mono tabular-nums text-center">
+          <div className="pr-1.5">
+            <div className="text-[9.5px] text-[#8895aa]">Nozzle</div>
             <div className="text-[11px] font-semibold text-[#fb923c]">
-              {state.nozzleTempC}/{state.nozzleTargetC}°C
+              {state.nozzleTempC}°C
             </div>
           </div>
-          <div className="bg-[#161b26] border border-[#262f40] rounded px-1.5 py-1">
-            <div className="text-[9px] text-[#94a3b8]">MK52 Bed</div>
+          <div className="px-1.5">
+            <div className="text-[9.5px] text-[#8895aa]">Bed</div>
             <div className="text-[11px] font-semibold text-sky-300">
-              {state.bedTempC}/{state.bedTargetC}°C
+              {state.bedTempC}°C
             </div>
           </div>
-          <div className="bg-[#161b26] border border-[#262f40] rounded px-1.5 py-1">
-            <div className="text-[9px] text-[#94a3b8]">360° Fan</div>
+          <div className="pl-1.5">
+            <div className="text-[9.5px] text-[#8895aa]">360° Fan</div>
             <div className="text-[11px] font-semibold text-emerald-300">
-              {state.fan360Pct}% · {state.loadcellForceGrams}g
+              {state.fan360Pct}%
             </div>
           </div>
         </div>
 
-        {/* Primary Transport & 25-Pt Loadcell Probe */}
-        <div className="grid grid-cols-2 gap-1.5 mb-2">
+        {/* Primary Transport Actions */}
+        <div className="grid grid-cols-2 gap-1.5 pt-2.5">
           <button
             type="button"
             data-testid="prusa-btn-pause"
             onClick={() => onDispatch('toggle_pause')}
-            className={`text-[10.5px] font-semibold px-2 py-1.5 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+            className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
               isPrinting
-                ? 'bg-[#1b2230] hover:bg-[#253046] border-[#334059] text-[#f1f5f9]'
+                ? 'bg-[#19202e] hover:bg-[#232d40] border-[#2f3b52] text-[#f1f5f9]'
                 : 'bg-[#f96515]/20 hover:bg-[#f96515]/35 border-[#f96515]/60 text-orange-100'
             }`}
           >
             {isPrinting ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-            <span>{isPrinting ? 'Pause Print' : 'Resume Print'}</span>
+            <span>{isPrinting ? 'Pause' : 'Resume'}</span>
           </button>
           <button
             type="button"
             data-testid="prusa-btn-loadcell"
             onClick={() => onDispatch('run_loadcell_probe')}
-            className={`text-[10.5px] font-semibold px-2 py-1.5 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+            className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
               isProbing
                 ? 'bg-amber-500/25 border-amber-400/70 text-amber-100'
-                : 'bg-[#1b2230] hover:bg-[#f96515]/20 border-[#334059] hover:border-[#f96515]/55 text-[#f1f5f9]'
+                : 'bg-[#19202e] hover:bg-[#232d40] border-[#2f3b52] text-[#f1f5f9]'
             }`}
           >
             <Crosshair className="w-3 h-3 text-[#f96515]" />
-            <span>25-Pt Loadcell</span>
+            <span>Probe Bed</span>
           </button>
         </div>
 
-        {/* 3D Print Model Selector */}
-        <div className="grid grid-cols-3 gap-1 mb-2">
-          {(
-            [
-              { id: 'benchy', label: '3DBenchy' },
-              { id: 'hex_gear', label: 'Hex Gear' },
-              { id: 'cali_tower', label: '75° Arch' },
-            ] as const
-          ).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              data-testid={`prusa-model-${m.id}`}
-              onClick={() => onDispatch('set_model', m.id)}
-              className={`text-[10px] font-medium py-1 px-1.5 rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
-                state.modelId === m.id
-                  ? 'bg-[#f96515]/25 border-[#f96515]/70 text-white font-semibold'
-                  : 'bg-[#151a24] border-[#262f40] text-[#aab5c8] hover:text-white'
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+        {/* Progressive Disclosure Toggle for Print Job, Filament, PEI Sheet & Speed */}
+        <button
+          type="button"
+          data-testid="prusa-toggle-setup"
+          aria-expanded={prusaSetupOpen}
+          onClick={() => setPrusaSetupOpen((v) => !v)}
+          className="mt-2 w-full flex items-center justify-between px-2 py-1 text-[10.5px] font-medium text-[#9aa7bd] hover:text-white rounded-md hover:bg-[#181f2c] transition-colors cursor-pointer"
+        >
+          <span>Print Setup · {state.peiSheetLabel} · {state.speedMultiplier}×</span>
+          <ChevronDown className={`w-3 h-3 transition-transform ${prusaSetupOpen ? 'rotate-180' : ''}`} />
+        </button>
 
-        {/* Prusament Material Profile Selector */}
-        <div className="grid grid-cols-3 gap-1 mb-2">
-          {(
-            [
-              { id: 'pla', label: 'PLA 215°' },
-              { id: 'petg', label: 'PETG 240°' },
-              { id: 'pccf', label: 'PCCF 275°' },
-            ] as const
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              data-testid={`prusa-fil-${f.id}`}
-              onClick={() => onDispatch('set_filament', f.id)}
-              className={`text-[10px] font-mono tabular-nums py-1 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap ${
-                state.filamentId === f.id
-                  ? 'bg-sky-500/20 border-sky-400/65 text-sky-100 font-semibold'
-                  : 'bg-[#151a24] border-[#262f40] text-[#9fb0c8] hover:text-white'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        {prusaSetupOpen && (
+          <div className="mt-1.5 pt-2 border-t border-[#202736] space-y-1.5">
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'benchy', label: '3DBenchy' },
+                  { id: 'hex_gear', label: 'Hex Gear' },
+                  { id: 'cali_tower', label: '75° Arch' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  data-testid={`prusa-model-${m.id}`}
+                  onClick={() => onDispatch('set_model', m.id)}
+                  className={`text-[10px] font-medium py-1 px-1.5 rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                    state.modelId === m.id
+                      ? 'bg-[#f96515]/25 border-[#f96515]/70 text-white font-semibold'
+                      : 'bg-[#151a24] border-[#262f40] text-[#aab5c8] hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
 
-        {/* Magnetic PEI Sheet & Speed Controls */}
-        <div className="grid grid-cols-2 gap-1.5 mb-1.5">
-          <button
-            type="button"
-            data-testid="prusa-btn-sheet-type"
-            onClick={() => onDispatch('cycle_pei_sheet')}
-            className="text-[10px] font-medium py-1 px-2 rounded border bg-[#161b26] hover:bg-[#222a3b] border-[#2a3345] text-[#dce4f2] cursor-pointer whitespace-nowrap truncate"
-          >
-            Sheet: {state.peiSheetLabel}
-          </button>
-          <button
-            type="button"
-            data-testid="prusa-btn-flex-pop"
-            onClick={() => onDispatch('flex_pop_sheet')}
-            className={`text-[10px] font-semibold py-1 px-2 rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
-              isComplete
-                ? 'bg-emerald-500/25 border-emerald-400/65 text-emerald-100'
-                : 'bg-[#161b26] hover:bg-emerald-500/20 border-[#2a3345] text-[#dce4f2]'
-            }`}
-          >
-            {isComplete ? 'Start New Print' : 'Flex Pop PEI Sheet'}
-          </button>
-        </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(
+                [
+                  { id: 'pla', label: 'PLA 215°' },
+                  { id: 'petg', label: 'PETG 240°' },
+                  { id: 'pccf', label: 'PCCF 275°' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  data-testid={`prusa-fil-${f.id}`}
+                  onClick={() => onDispatch('set_filament', f.id)}
+                  className={`text-[10px] font-mono tabular-nums py-1 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                    state.filamentId === f.id
+                      ? 'bg-sky-500/20 border-sky-400/65 text-sky-100 font-semibold'
+                      : 'bg-[#151a24] border-[#262f40] text-[#9fb0c8] hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
 
-        {/* Speed Multiplier + Live Event Line */}
-        <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#222a3a]">
-          <span className="text-[9.5px] text-[#94a3b8] truncate">
-            Spool {state.spoolRemainingPct}% · Click 3D xLCD knob
-          </span>
-          <div className="flex items-center gap-1 shrink-0">
-            {([1, 2, 5] as const).map((sp) => (
+            <div className="grid grid-cols-2 gap-1.5">
               <button
-                key={sp}
                 type="button"
-                data-testid={`prusa-speed-${sp}`}
-                onClick={() => onDispatch('set_speed', String(sp))}
-                className={`px-1.5 py-0.5 text-[9.5px] font-mono tabular-nums rounded border cursor-pointer ${
-                  state.speedMultiplier === sp
-                    ? 'bg-[#f96515]/25 border-[#f96515]/70 text-white font-semibold'
-                    : 'bg-[#141923] border-[#253044] text-[#9ba6bc] hover:text-white'
+                data-testid="prusa-btn-sheet-type"
+                onClick={() => onDispatch('cycle_pei_sheet')}
+                className="text-[10px] font-medium py-1 px-2 rounded border bg-[#161b26] hover:bg-[#222a3b] border-[#2a3345] text-[#dce4f2] cursor-pointer whitespace-nowrap truncate"
+              >
+                Sheet: {state.peiSheetLabel}
+              </button>
+              <button
+                type="button"
+                data-testid="prusa-btn-flex-pop"
+                onClick={() => onDispatch('flex_pop_sheet')}
+                className={`text-[10px] font-semibold py-1 px-2 rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                  isComplete
+                    ? 'bg-emerald-500/25 border-emerald-400/65 text-emerald-100'
+                    : 'bg-[#161b26] hover:bg-emerald-500/20 border-[#2a3345] text-[#dce4f2]'
                 }`}
               >
-                {sp}×
+                {isComplete ? 'New Print' : 'Flex PEI Sheet'}
               </button>
-            ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[9.5px] text-[#8d9bb0] truncate">
+                Spool {state.spoolRemainingPct}% · Click 3D knob
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                {([1, 2, 5] as const).map((sp) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    data-testid={`prusa-speed-${sp}`}
+                    onClick={() => onDispatch('set_speed', String(sp))}
+                    className={`px-1.5 py-0.5 text-[9.5px] font-mono tabular-nums rounded border cursor-pointer ${
+                      state.speedMultiplier === sp
+                        ? 'bg-[#f96515]/25 border-[#f96515]/70 text-white font-semibold'
+                        : 'bg-[#141923] border-[#253044] text-[#9ba6bc] hover:text-white'
+                    }`}
+                  >
+                    {sp}×
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </aside>
     );
   }
@@ -1194,6 +1367,1389 @@ export function InteractiveAssetHud({
         <div className="pt-2 border-t border-[#222938] text-[9.5px] text-[#7b879d]">
           {state.hintText}
         </div>
+      </aside>
+    );
+  }
+
+  if (state.kind === 'house_builder') {
+    const stageButtons: Array<{ stage: number; short: string }> = [
+      { stage: 1, short: '1 Slab' },
+      { stage: 2, short: '2 Frame' },
+      { stage: 3, short: '3 Shell' },
+      { stage: 4, short: '4 MEP' },
+      { stage: 5, short: '5 Home' },
+    ];
+    const zones: Array<{ id: typeof state.inspectZone; label: string }> = [
+      { id: 'all', label: 'All Tiers' },
+      { id: 'framing', label: 'Framing' },
+      { id: 'envelope', label: 'Shell' },
+      { id: 'mep', label: 'MEP' },
+      { id: 'finishes', label: 'Interior' },
+    ];
+    const windowStyles: Array<{ idx: number; short: string }> = [
+      { idx: 0, short: 'Double-Hung' },
+      { idx: 1, short: 'Casement Crank' },
+      { idx: 2, short: 'Craftsman 3/1' },
+    ];
+    const doorStyles: Array<{ idx: number; short: string }> = [
+      { idx: 0, short: '6-Lite Craft' },
+      { idx: 1, short: '6-Panel Col' },
+      { idx: 2, short: 'Modern Glass' },
+    ];
+    const lockStyles: Array<{ idx: number; short: string }> = [
+      { idx: 0, short: 'Brass Bolt' },
+      { idx: 1, short: 'Smart Keypad' },
+      { idx: 2, short: '2K Cam + Lock' },
+    ];
+    const quakes: Array<{ mag: number; label: string }> = [
+      { mag: 0, label: 'Off' },
+      { mag: 5.2, label: 'M5.2' },
+      { mag: 6.8, label: 'M6.8' },
+      { mag: 7.9, label: 'M7.9' },
+      { mag: 9.0, label: 'M9.0' },
+    ];
+    const storms: Array<{ cat: number; label: string }> = [
+      { cat: 0, label: 'Clear' },
+      { cat: 1, label: 'Cat 1' },
+      { cat: 3, label: 'Cat 3' },
+      { cat: 5, label: 'Cat 5' },
+    ];
+    const fires: Array<{ id: HouseBuilderOverlaySnapshot['fireMode']; label: string }> = [
+      { id: 'none', label: 'No Fire' },
+      { id: 'kitchen', label: 'Kitchen' },
+      { id: 'attic', label: 'Attic' },
+      { id: 'wildfire', label: 'Wildfire' },
+    ];
+    const floods: Array<{ depth: number; label: string }> = [
+      { depth: 0, label: 'Dry 0m' },
+      { depth: 0.4, label: '0.4m' },
+      { depth: 0.9, label: '0.9m' },
+      { depth: 1.5, label: '1.5m' },
+    ];
+    const lotQuickItems: Array<{ id: string; label: string }> = [
+      { id: 'const_appliance_fridge_v1', label: '36" Fridge' },
+      { id: 'const_appliance_range_oven_v1', label: 'Pro Range' },
+      { id: 'const_appliance_dishwasher_v1', label: 'Dishwasher' },
+      { id: 'const_house_bed_suite_v1', label: 'King / Bunk Bed' },
+      { id: 'const_house_vanity_sink_v1', label: 'Ogee Vanity' },
+      { id: 'const_house_toilet_bidet_v1', label: 'Toilet / Bidet' },
+      { id: 'const_house_gym_equipment_v1', label: 'Home Gym' },
+      { id: 'const_house_patio_pergola_v1', label: 'Pergola & BBQ' },
+      { id: 'const_house_appliance_suite_v1', label: 'Chef Kitchen' },
+      { id: 'const_house_bath_shower_suite_v1', label: 'Shower & Tub' },
+      { id: 'const_house_media_hearth_set_v1', label: 'OLED & Sofa' },
+      { id: 'const_house_cmu_wall_v1', label: 'CMU Rebar Wall' },
+    ];
+    const isOverloadDetached = state.roofDetached01 > 0.08 && state.safetyUtilizationPct >= 100;
+    const statusText = isOverloadDetached
+      ? 'ROOF DETACHED'
+      : state.structuralStatus === 'CRITICAL_OVERSTRESS'
+        ? 'OVERSTRESS'
+        : state.structuralStatus === 'WARNING_DRIFT'
+          ? 'HIGH DRIFT'
+          : state.structuralStatus === 'ELASTIC_LOAD'
+            ? 'ELASTIC'
+            : 'NOMINAL';
+    const statusColor =
+      isOverloadDetached || state.structuralStatus === 'CRITICAL_OVERSTRESS'
+        ? 'text-rose-300'
+        : state.structuralStatus === 'WARNING_DRIFT'
+          ? 'text-amber-300'
+          : state.structuralStatus === 'ELASTIC_LOAD'
+            ? 'text-sky-300'
+            : 'text-emerald-300';
+
+    const planPresets: Array<{
+      id: 'ranch_1f' | 'wing_garage_1f' | 'colonial_2f' | 'townhome_3f';
+      title: string;
+      meta: string;
+    }> = [
+      { id: 'ranch_1f', title: '1F Ranch', meta: '1F · Core · 358 sf' },
+      { id: 'wing_garage_1f', title: '1F + Garage', meta: '1F · +East · 515 sf' },
+      { id: 'colonial_2f', title: '2F Colonial', meta: '2F · +Rear · 960 sf' },
+      { id: 'townhome_3f', title: '3F Estate', meta: '3F · Grand L · 1,475 sf' },
+    ];
+    const hasEastWing = (state.wingMode & 1) !== 0;
+    const hasRearWing = (state.wingMode & 2) !== 0;
+    const inspectedFloor: 1 | 2 | 3 =
+      state.activeFloorView !== 'all'
+        ? state.activeFloorView
+        : (Math.min(state.storyCount, blueprintFloor) as 1 | 2 | 3);
+    const floorRooms = state.roomSchedule.filter((r) => r.floor === inspectedFloor);
+    const findSlot = (id: string) => floorRooms.find((r) => r.slotId === id);
+    const activeBrushSpec = activeRoomBrush
+      ? HOUSE_ROOM_TEMPLATES.find((t) => t.id === activeRoomBrush) ?? null
+      : null;
+    const roomTone = (rt: string): string => {
+      switch (rt) {
+        case 'kitchen_island':
+          return 'bg-orange-500/22 border-orange-400/70 hover:border-orange-300 text-orange-100';
+        case 'kitchen':
+        case 'dining':
+          return 'bg-amber-500/18 border-amber-400/55 hover:border-amber-300 text-amber-100';
+        case 'bath':
+          return 'bg-sky-500/18 border-sky-400/55 hover:border-sky-300 text-sky-100';
+        case 'primary_bed':
+        case 'bedroom':
+          return 'bg-indigo-500/20 border-indigo-400/55 hover:border-indigo-300 text-indigo-100';
+        case 'office':
+          return 'bg-cyan-500/18 border-cyan-400/55 hover:border-cyan-300 text-cyan-100';
+        case 'laundry':
+          return 'bg-teal-500/20 border-teal-400/60 hover:border-teal-300 text-teal-100';
+        case 'garage':
+          return 'bg-slate-500/22 border-slate-400/55 hover:border-slate-300 text-slate-100';
+        case 'sunroom':
+          return 'bg-emerald-500/20 border-emerald-400/55 hover:border-emerald-300 text-emerald-100';
+        case 'theater':
+          return 'bg-purple-500/20 border-purple-400/60 hover:border-purple-300 text-purple-100';
+        case 'gym':
+          return 'bg-rose-500/20 border-rose-400/60 hover:border-rose-300 text-rose-100';
+        case 'bunk_room':
+          return 'bg-blue-500/20 border-blue-400/55 hover:border-blue-300 text-blue-100';
+        case 'pantry':
+          return 'bg-lime-500/18 border-lime-400/55 hover:border-lime-300 text-lime-100';
+        default:
+          return 'bg-[#1a2232] border-[#3b4c6b] hover:border-[#fb923c] text-[#f1f5f9]';
+      }
+    };
+    const renderRoomTile = (
+      slot: HouseBuilderOverlaySnapshot['roomSchedule'][number] | undefined,
+      extraClass = '',
+    ) => {
+      if (!slot) return null;
+      const isJustStamped = state.lastStampedSlotId === slot.slotId;
+      return (
+        <button
+          key={slot.slotId}
+          type="button"
+          data-testid={`house-room-slot-${slot.slotId}`}
+          aria-label={
+            activeBrushSpec
+              ? `Place ${activeBrushSpec.title} into Floor ${slot.floor} ${slot.zoneLabel} (${slot.areaSqFt} sq ft)`
+              : `Cycle Floor ${slot.floor} ${slot.zoneLabel} (${slot.roomLabel}, ${slot.areaSqFt} sq ft)`
+          }
+          onClick={() => {
+            if (activeBrushSpec) {
+              onDispatch('house_apply_room_template', `${activeBrushSpec.id}@${slot.slotId}`);
+            } else {
+              onDispatch('house_cycle_room', slot.slotId);
+            }
+          }}
+          className={`text-left rounded border p-1.5 transition-colors cursor-pointer flex flex-col justify-between min-h-[46px] ${roomTone(
+            slot.roomType,
+          )} ${isJustStamped ? 'ring-1 ring-white/75' : ''} ${extraClass}`}
+        >
+          <div className="flex items-center justify-between gap-1 text-[8px] font-sans font-medium tracking-normal opacity-85">
+            <span className="truncate">{slot.zoneLabel}</span>
+            <span className="font-mono tabular-nums shrink-0">{slot.areaSqFt} sf</span>
+          </div>
+          <div className="flex items-center justify-between gap-1 mt-0.5">
+            <span className="text-[10px] font-semibold leading-tight truncate">{slot.shortLabel}</span>
+            {slot.hasStairCore && (
+              <span className="text-[7.5px] font-mono px-1 py-0.2 rounded bg-black/35 text-orange-200 border border-orange-400/40 shrink-0">
+                Stairs
+              </span>
+            )}
+          </div>
+        </button>
+      );
+    };
+
+    return (
+      <aside
+        aria-label="Modular House Builder & Home Depot BOM Controls"
+        data-testid="house-builder-hud"
+        className="fixed top-[58px] sm:top-[60px] right-2 sm:right-4 z-20 w-[304px] sm:w-[348px] max-h-[330px] sm:max-h-[calc(100vh-136px)] overflow-y-auto bg-[#131720] border border-[#2a3242] rounded-xl shadow-2xl p-2.5 text-[#eceef2] select-none"
+      >
+        {/* Header with Compact Collapse Toggle */}
+        <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-[#232b3a]">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f3f6fb] min-w-0">
+            <Layers className="w-3.5 h-3.5 text-[#f96515] shrink-0" />
+            <span data-testid="house-header-summary" className="truncate">
+              {state.storyCount}F House · {state.roomCount} Rms · {state.floorAreaSqFt.toLocaleString()} sq ft
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <span
+              data-testid="house-sockets-readout"
+              className="text-[9.5px] font-mono tabular-nums font-semibold text-[#fb923c] whitespace-nowrap"
+            >
+              {state.activeSocketsCount}/12 Sockets
+            </span>
+            <button
+              type="button"
+              data-testid="house-hud-compact-toggle"
+              aria-label={houseCompact ? 'Expand House Builder HUD' : 'Collapse House Builder HUD'}
+              onClick={() => setHouseCompact((v) => !v)}
+              className="p-1 rounded bg-[#19202e] hover:bg-[#232c3f] border border-[#2c374d] text-[#cbd5e1] cursor-pointer"
+            >
+              {houseCompact ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            </button>
+          </div>
+        </div>
+
+        {houseCompact ? (
+          <div className="pt-1.5 flex items-center justify-between gap-2 text-[10px] font-mono tabular-nums">
+            <span className="text-[#cbd5e1] truncate">
+              {state.storyCount}F · {state.wingModeLabel}
+            </span>
+            <span className={`font-semibold shrink-0 ${statusColor}`}>
+              {statusText} {state.safetyUtilizationPct}%
+            </span>
+            <span className="text-emerald-300 font-semibold shrink-0">
+              ${state.totalEstimatedUsd.toLocaleString()}
+            </span>
+          </div>
+        ) : (
+          <>
+            {/* Always-Visible Multi-Floor Story & Floor-Plan Cutaway Strip */}
+            <div className="flex items-center justify-between gap-1 mt-2 px-1 sm:px-1.5 py-1 bg-[#0b0e14] border border-[#222a3a] rounded-md">
+              <div className="flex items-center gap-0.5 sm:gap-1">
+                <span className="text-[8px] sm:text-[8.5px] uppercase tracking-wide text-[#8e9ab0] mr-0.5">
+                  <span className="sm:hidden">Flr</span>
+                  <span className="hidden sm:inline">Stories</span>
+                </span>
+                {([1, 2, 3] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    data-testid={`house-story-${sc}`}
+                    aria-label={`Set ${sc} ${sc === 1 ? 'Story' : 'Stories'}`}
+                    onClick={() => {
+                      setBlueprintFloor((prev) => (Math.min(prev, sc) as 1 | 2 | 3));
+                      onDispatch('house_set_stories', String(sc));
+                    }}
+                    className={`px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[9.5px] font-mono font-semibold rounded border transition-colors cursor-pointer ${
+                      state.storyCount === sc
+                        ? 'bg-[#f96515]/25 border-[#f96515]/80 text-white'
+                        : 'bg-[#151b26] border-[#263044] text-[#9fb0c8] hover:text-white'
+                    }`}
+                  >
+                    {sc}F
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-0.5 sm:gap-1">
+                <span className="text-[8px] sm:text-[8.5px] uppercase tracking-wide text-[#8e9ab0] mr-0.5">View</span>
+                <button
+                  type="button"
+                  data-testid="house-floor-view-all"
+                  aria-label="View All Floors and Roof"
+                  onClick={() => onDispatch('house_set_floor_view', 'all')}
+                  className={`px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[9.5px] font-medium rounded border transition-colors cursor-pointer ${
+                    state.activeFloorView === 'all'
+                      ? 'bg-sky-500/25 border-sky-400/75 text-sky-100 font-semibold'
+                      : 'bg-[#151b26] border-[#263044] text-[#9fb0c8] hover:text-white'
+                  }`}
+                >
+                  Roof
+                </button>
+                {([1, 2, 3] as const).map((fv) => {
+                  const enabled = fv <= state.storyCount;
+                  const active = state.activeFloorView === fv;
+                  return (
+                    <button
+                      key={fv}
+                      type="button"
+                      disabled={!enabled}
+                      data-testid={`house-floor-view-${fv}`}
+                      aria-label={`Isolate Floor ${fv} Plan`}
+                      onClick={() => {
+                        setBlueprintFloor(fv);
+                        onDispatch('house_set_floor_view', String(fv));
+                      }}
+                      className={`px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[9.5px] font-mono rounded border transition-colors ${
+                        !enabled
+                          ? 'bg-[#0e121a] border-[#1a2130] text-[#475569] cursor-not-allowed'
+                          : active
+                            ? 'bg-sky-500/25 border-sky-400/75 text-sky-100 font-semibold cursor-pointer'
+                            : 'bg-[#151b26] border-[#263044] text-[#9fb0c8] hover:text-white cursor-pointer'
+                      }`}
+                    >
+                      F{fv}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Clean 4-Tab Switcher */}
+            <div className="grid grid-cols-4 gap-1 my-2 p-0.5 bg-[#0b0e14] border border-[#222a3a] rounded-md">
+              <button
+                type="button"
+                data-testid="house-tab-plan"
+                aria-label="Plan & Rooms"
+                onClick={() => setHouseTab('plan')}
+                className={`py-1 px-1 text-[9.5px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap truncate ${
+                  houseTab === 'plan'
+                    ? 'bg-[#222b3d] text-white font-semibold'
+                    : 'text-[#8e9ab0] hover:text-white'
+                }`}
+              >
+                <span className="sm:hidden">Plan</span>
+                <span className="hidden sm:inline">Plan &amp; Rooms</span>
+              </button>
+              <button
+                type="button"
+                data-testid="house-tab-build"
+                onClick={() => setHouseTab('build')}
+                className={`py-1 px-1 text-[9.5px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap truncate ${
+                  houseTab === 'build'
+                    ? 'bg-[#222b3d] text-white font-semibold'
+                    : 'text-[#8e9ab0] hover:text-white'
+                }`}
+              >
+                Build
+              </button>
+              <button
+                type="button"
+                data-testid="house-tab-disasters"
+                onClick={() => setHouseTab('disasters')}
+                className={`py-1 px-1 text-[9.5px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap truncate ${
+                  houseTab === 'disasters'
+                    ? 'bg-[#222b3d] text-white font-semibold'
+                    : 'text-[#8e9ab0] hover:text-white'
+                }`}
+              >
+                Disasters
+              </button>
+              <button
+                type="button"
+                data-testid="house-tab-bom"
+                onClick={() => setHouseTab('lot_bom')}
+                className={`py-1 px-1 text-[9.5px] font-medium rounded transition-colors cursor-pointer whitespace-nowrap truncate ${
+                  houseTab === 'lot_bom'
+                    ? 'bg-[#222b3d] text-white font-semibold'
+                    : 'text-[#8e9ab0] hover:text-white'
+                }`}
+              >
+                Lot &amp; BOM
+              </button>
+            </div>
+
+            {houseTab === 'plan' && (
+              <div data-testid="house-plan-panel" className="space-y-2">
+                {/* Architectural Multi-Floor Plan Presets */}
+                <div className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[9.5px]">
+                    <span className="font-semibold text-[#dce4f2]">Architectural Massing Presets</span>
+                    <span className="font-mono text-[9px] text-[#94a3b8]">{state.wingModeLabel}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {planPresets.map((pp) => {
+                      const active = state.activePlanPreset === pp.id;
+                      return (
+                        <button
+                          key={pp.id}
+                          type="button"
+                          data-testid={`house-preset-${pp.id}`}
+                          onClick={() => {
+                            setBlueprintFloor(1);
+                            setActiveRoomBrush(null);
+                            onDispatch('house_apply_plan_preset', pp.id);
+                          }}
+                          className={`text-left py-1 px-1.5 rounded border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#f96515]/22 border-[#f96515]/80 text-white'
+                              : 'bg-[#141923] hover:bg-[#1b2230] border-[#252f42] text-[#cbd5e1]'
+                          }`}
+                        >
+                          <div className="text-[10px] font-semibold leading-tight truncate">{pp.title}</div>
+                          <div className="text-[8.5px] font-mono text-[#94a3b8] truncate">{pp.meta}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Modular East & Rear Wing Expansion Toggles */}
+                  <div className="grid grid-cols-2 gap-1 pt-0.5">
+                    <button
+                      type="button"
+                      data-testid="house-toggle-east-wing"
+                      aria-pressed={hasEastWing}
+                      onClick={() => onDispatch('house_toggle_east_wing')}
+                      className={`py-1 px-1.5 rounded border text-[9.5px] font-semibold transition-colors cursor-pointer truncate ${
+                        hasEastWing
+                          ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-100'
+                          : 'bg-[#141923] hover:bg-[#1b2230] border-[#252f42] text-[#9fb0c8]'
+                      }`}
+                    >
+                      {hasEastWing ? '✓ East Wing (+Garage)' : '+ Add East Wing'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="house-toggle-rear-wing"
+                      aria-pressed={hasRearWing}
+                      onClick={() => onDispatch('house_toggle_rear_wing')}
+                      className={`py-1 px-1.5 rounded border text-[9.5px] font-semibold transition-colors cursor-pointer truncate ${
+                        hasRearWing
+                          ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-100'
+                          : 'bg-[#141923] hover:bg-[#1b2230] border-[#252f42] text-[#9fb0c8]'
+                      }`}
+                    >
+                      {hasRearWing ? '✓ Rear Wing (+Suite)' : '+ Add Rear Wing'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* One-Click Modular Room Preset Templates */}
+                <div
+                  data-testid="house-room-templates-panel"
+                  className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-1 text-[9.5px]">
+                    <span className="font-semibold text-[#dce4f2] truncate">Modular Room Presets</span>
+                    {activeBrushSpec ? (
+                      <button
+                        type="button"
+                        data-testid="house-clear-room-brush"
+                        aria-label={`Clear ${activeBrushSpec.title} stamp brush and return to cycle mode`}
+                        onClick={() => setActiveRoomBrush(null)}
+                        className="px-1.5 py-0.5 rounded border border-[#f96515]/70 bg-[#f96515]/18 hover:bg-[#f96515]/30 text-[8.5px] font-medium text-orange-100 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Stamp: {activeBrushSpec.title} ×
+                      </button>
+                    ) : (
+                      <span className="font-mono tabular-nums text-[9px] text-[#94a3b8] whitespace-nowrap shrink-0">
+                        1-Click → F{inspectedFloor}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    {HOUSE_ROOM_TEMPLATES.map((tpl) => {
+                      const isArmed = activeRoomBrush === tpl.id;
+                      const isPresentOnFloor = floorRooms.some((r) => r.roomType === tpl.roomType);
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          data-testid={`house-room-tpl-${tpl.id}`}
+                          aria-pressed={isArmed}
+                          onClick={() => {
+                            setActiveRoomBrush(tpl.id);
+                            if (
+                              (state.activeFloorView === 'all' && state.cutawayPct < 25) ||
+                              (state.activeFloorView !== 'all' && state.activeFloorView !== inspectedFloor)
+                            ) {
+                              onDispatch('house_set_floor_view', String(inspectedFloor));
+                            }
+                            onDispatch('house_apply_room_template', `${tpl.id}@auto:${inspectedFloor}`);
+                          }}
+                          className={`text-left py-1 px-1.5 rounded border transition-colors cursor-pointer ${
+                            isArmed
+                              ? 'bg-[#f96515]/22 border-[#f96515]/85 text-white'
+                              : isPresentOnFloor
+                                ? 'bg-[#172030] hover:bg-[#1e293d] border-[#334463] text-[#e2e8f0]'
+                                : 'bg-[#131822] hover:bg-[#1b2230] border-[#242e40] text-[#cbd5e1]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[9.5px] font-semibold leading-tight truncate">
+                              {tpl.title}
+                            </span>
+                            <span className="text-[8px] font-mono tabular-nums text-[#9fb0c8] shrink-0">
+                              ${tpl.costUsd.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="text-[8px] text-[#8e9ab0] truncate">{tpl.shortSpec}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Interactive 2D Spatial Room Blueprint + Deterministic Procedural Room Generator */}
+                <div className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1">
+                      <span className="text-[9.5px] font-semibold text-[#f3f6fb]">Floor Blueprint</span>
+                      {([1, 2, 3] as const)
+                        .filter((fl) => fl <= state.storyCount)
+                        .map((fl) => {
+                          const selected = inspectedFloor === fl;
+                          return (
+                            <button
+                              key={fl}
+                              type="button"
+                              data-testid={`house-bp-floor-${fl}`}
+                              aria-label={`Inspect Floor ${fl} Room Blueprint`}
+                              onClick={() => {
+                                setBlueprintFloor(fl);
+                                if (state.activeFloorView !== 'all') {
+                                  onDispatch('house_set_floor_view', String(fl));
+                                }
+                              }}
+                              className={`px-1.5 py-0.5 text-[9px] font-mono rounded border cursor-pointer ${
+                                selected
+                                  ? 'bg-[#222c40] border-sky-400/70 text-sky-100 font-semibold'
+                                  : 'bg-[#141923] border-[#252f42] text-[#8e9ab0] hover:text-white'
+                              }`}
+                            >
+                              F{fl}
+                            </button>
+                          );
+                        })}
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid="house-btn-generate-rooms"
+                      onClick={() => onDispatch('house_randomize_rooms')}
+                      className="inline-flex items-center gap-1 py-0.5 px-1.5 rounded border bg-[#f96515]/22 hover:bg-[#f96515]/35 border-[#f96515]/75 text-[9px] font-semibold text-orange-100 cursor-pointer shrink-0"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5 text-[#fdba74]" />
+                      <span>Generate Rooms</span>
+                    </button>
+                  </div>
+
+                  {/* Spatial 2D Architectural Plan Grid (North/-Z Rear at top, South/+Z Porch at bottom, +X East Wing on right) */}
+                  <div className="space-y-1 bg-[#070a0f] border border-[#1d2534] rounded p-1.5">
+                    {hasRearWing && inspectedFloor <= 2 && (
+                      <div className="grid grid-cols-12 gap-1">
+                        <div className="col-span-2 flex items-center justify-center text-[7.5px] font-mono text-[#64748b]">
+                          REAR
+                        </div>
+                        <div className={hasEastWing ? 'col-span-7' : 'col-span-10'}>
+                          {renderRoomTile(findSlot(`f${inspectedFloor}_rear_wing`))}
+                        </div>
+                      </div>
+                    )}
+                    {hasRearWing && inspectedFloor === 3 && (
+                      <div className="rounded border border-dashed border-amber-500/35 bg-amber-500/10 px-2 py-1 text-[8.5px] font-mono text-amber-200 flex items-center justify-between">
+                        <span>Rear Wing · 3F Walk-Out Cedar Sundeck</span>
+                        <span>112 sf</span>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-12 gap-1">
+                      <div className={hasEastWing ? 'col-span-8 space-y-1' : 'col-span-12 space-y-1'}>
+                        {/* Core Rear Row */}
+                        <div className="grid grid-cols-2 gap-1">
+                          {renderRoomTile(findSlot(`f${inspectedFloor}_west_rear`))}
+                          {renderRoomTile(findSlot(`f${inspectedFloor}_east_rear`))}
+                        </div>
+                        {/* Core Front Row */}
+                        <div className="grid grid-cols-2 gap-1">
+                          {renderRoomTile(findSlot(`f${inspectedFloor}_west_front`))}
+                          {renderRoomTile(findSlot(`f${inspectedFloor}_east_front`))}
+                        </div>
+                      </div>
+
+                      {hasEastWing && (
+                        <div className="col-span-4 flex flex-col">
+                          {inspectedFloor === 1 ? (
+                            renderRoomTile(findSlot('f1_east_wing'), 'h-full')
+                          ) : inspectedFloor === 2 ? (
+                            <div className="h-full rounded border border-dashed border-emerald-500/40 bg-emerald-500/10 p-1.5 flex flex-col justify-between text-emerald-200">
+                              <span className="text-[8px] uppercase tracking-wide opacity-80">East Wing</span>
+                              <span className="text-[9.5px] font-semibold leading-tight">2F Walk-Out Terrace</span>
+                              <span className="text-[8px] font-mono opacity-80">158 sf deck</span>
+                            </div>
+                          ) : (
+                            <div className="h-full rounded border border-dashed border-[#243044] bg-[#0d121b] p-1.5 flex items-center justify-center text-[8px] font-mono text-[#64748b] text-center">
+                              Below: 2F Terrace
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {inspectedFloor === 1 && (
+                      <div className="flex items-center justify-between gap-1 px-2 py-0.5 rounded bg-[#111723] border border-[#232e42] text-[8px] font-mono text-[#94a3b8]">
+                        <span className="truncate">FRONT (+Z) · Entry Porch</span>
+                        <span className="truncate">
+                          {activeBrushSpec
+                            ? `Click bay to stamp ${activeBrushSpec.title}`
+                            : 'Click bay to cycle program'}
+                        </span>
+                      </div>
+                    )}
+                    {inspectedFloor > 1 && (
+                      <div className="flex items-center justify-between gap-1 px-2 py-0.5 rounded bg-[#111723] border border-[#232e42] text-[8px] font-mono text-[#94a3b8]">
+                        <span className="truncate">View → F{inspectedFloor} peels upper roof</span>
+                        <span className="truncate">
+                          {activeBrushSpec
+                            ? `Click bay to stamp ${activeBrushSpec.title}`
+                            : 'Click bay to cycle'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {houseTab === 'build' && (
+              <div className="space-y-2">
+                {/* 5-Stage Construction Sequencer */}
+                <div>
+                  <div className="flex items-center justify-between text-[9.5px] text-[#9fb0c8] mb-1">
+                    <span className="truncate">{state.stageLabel}</span>
+                    <span className="font-mono tabular-nums text-[#94a3b8] shrink-0">
+                      {state.styleLabel}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {stageButtons.map((sb) => (
+                      <button
+                        key={sb.stage}
+                        type="button"
+                        data-testid={`house-stage-${sb.stage}`}
+                        onClick={() => onDispatch('house_set_stage', String(sb.stage))}
+                        className={`text-[9.5px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                          state.activeStage === sb.stage
+                            ? 'bg-[#f96515]/25 border-[#f96515]/75 text-white font-semibold'
+                            : 'bg-[#151a24] border-[#262f40] text-[#aab5c8] hover:text-white'
+                        }`}
+                      >
+                        {sb.short}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Roof & Wall Cutaway + Tier Isolation */}
+                <div className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <label htmlFor="house-cutaway-slider" className="font-medium text-[#dce4f2]">
+                      Roof &amp; Wall Cutaway
+                    </label>
+                    <span
+                      data-testid="house-cutaway-pct"
+                      className="font-mono tabular-nums font-semibold text-[#fb923c]"
+                    >
+                      {state.cutawayPct}%
+                    </span>
+                  </div>
+                  <input
+                    id="house-cutaway-slider"
+                    data-testid="house-cutaway-slider"
+                    aria-label="Roof and Wall Cutaway"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={state.cutawayPct}
+                    onChange={(e) => onDispatch('house_set_cutaway', e.target.value)}
+                    className="w-full accent-[#f96515] cursor-pointer h-1.5"
+                  />
+                  <div className="grid grid-cols-5 gap-1 pt-0.5">
+                    {zones.map((z) => (
+                      <button
+                        key={z.id}
+                        type="button"
+                        data-testid={`house-zone-${z.id}`}
+                        onClick={() => onDispatch('house_set_zone', z.id)}
+                        className={`text-[9px] font-medium py-0.5 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                          state.inspectZone === z.id
+                            ? 'bg-[#1f293d] border-[#4b6088] text-white font-semibold'
+                            : 'bg-[#141923] border-[#232b3a] text-[#94a3b8] hover:text-white'
+                        }`}
+                      >
+                        {z.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#1b2230]">
+                    <button
+                      type="button"
+                      data-testid="house-build-stress-xray"
+                      aria-pressed={state.stressXrayEnabled}
+                      onClick={() => onDispatch('house_toggle_stress_xray')}
+                      className={`flex-1 py-1 px-1.5 text-[9px] font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                        state.stressXrayEnabled
+                          ? 'bg-amber-500/25 border-amber-400/80 text-amber-100'
+                          : 'bg-[#141923] hover:bg-[#1c2332] border-[#263044] text-[#cbd5e1]'
+                      }`}
+                    >
+                      {state.stressXrayEnabled ? 'Stud Stress X-Ray ON' : 'Stud Stress X-Ray'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="house-build-open-load-lab"
+                      onClick={() => setHouseTab('disasters')}
+                      className="py-1 px-2 text-[9px] font-mono tabular-nums rounded border bg-[#141923] hover:bg-[#1c2332] border-[#263044] text-[#fb923c] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {state.peakStudStressPsi} PSI · +Loads
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Procedural Vinyl Windows, Entry Doors & Smart Locks / 2K Doorbell */}
+                <div
+                  data-testid="house-hardware-selectors"
+                  className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5"
+                >
+                  <div>
+                    <div className="flex items-center justify-between text-[9.5px] mb-1">
+                      <span className="font-semibold text-[#dce4f2]">Vinyl Window Type</span>
+                      <span className="text-[#94a3b8] truncate max-w-[165px]">{state.windowStyleLabel}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {windowStyles.map((ws) => (
+                        <button
+                          key={ws.idx}
+                          type="button"
+                          data-testid={`house-win-style-${ws.idx}`}
+                          onClick={() => onDispatch('house_set_window_style', String(ws.idx))}
+                          className={`text-[9px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer truncate ${
+                            state.windowStyle === ws.idx
+                              ? 'bg-sky-500/25 border-sky-400/75 text-sky-100 font-semibold'
+                              : 'bg-[#141923] border-[#242d3e] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          {ws.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between text-[9.5px] mb-1">
+                      <span className="font-semibold text-[#dce4f2]">Entry Door Slab</span>
+                      <span className="text-[#94a3b8] truncate max-w-[165px]">{state.doorStyleLabel}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {doorStyles.map((ds) => (
+                        <button
+                          key={ds.idx}
+                          type="button"
+                          data-testid={`house-door-style-${ds.idx}`}
+                          onClick={() => onDispatch('house_set_door_style', String(ds.idx))}
+                          className={`text-[9px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer truncate ${
+                            state.doorStyle === ds.idx
+                              ? 'bg-[#f96515]/25 border-[#f96515]/75 text-orange-100 font-semibold'
+                              : 'bg-[#141923] border-[#242d3e] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          {ds.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between text-[9.5px] mb-1">
+                      <span className="font-semibold text-[#dce4f2]">Lock &amp; Video Security</span>
+                      <span className="text-[#94a3b8] truncate max-w-[165px]">{state.lockStyleLabel}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {lockStyles.map((ls) => (
+                        <button
+                          key={ls.idx}
+                          type="button"
+                          data-testid={`house-lock-style-${ls.idx}`}
+                          onClick={() => onDispatch('house_set_lock_style', String(ls.idx))}
+                          className={`text-[9px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer truncate ${
+                            state.lockStyle === ls.idx
+                              ? 'bg-amber-500/25 border-amber-400/75 text-amber-100 font-semibold'
+                              : 'bg-[#141923] border-[#242d3e] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          {ls.short}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Door, Lights, First-Person Walkthrough & 3D Snap Sockets */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="house-btn-door"
+                    onClick={() => onDispatch('house_toggle_door')}
+                    className={`text-[10px] font-semibold py-1.5 px-2 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                      state.frontDoorOpen
+                        ? 'bg-[#f96515]/25 border-[#f96515]/75 text-orange-100'
+                        : 'bg-[#161b26] hover:bg-[#222a3b] border-[#2a3345] text-[#dce4f2]'
+                    }`}
+                  >
+                    <DoorOpen className="w-3 h-3 text-[#fb923c]" />
+                    <span>{state.frontDoorOpen ? 'Close Door (E)' : 'Open Door (E)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="house-btn-lights"
+                    onClick={() => onDispatch('house_toggle_lights')}
+                    className={`text-[10px] font-semibold py-1.5 px-2 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                      state.lightsOn
+                        ? 'bg-amber-500/20 border-amber-400/65 text-amber-100'
+                        : 'bg-[#161b26] hover:bg-[#222a3b] border-[#2a3345] text-[#9fb0c8]'
+                    }`}
+                  >
+                    <Lightbulb className="w-3 h-3 text-amber-300" />
+                    <span>{state.lightsOn ? '2700K ON' : 'Lights OFF'}</span>
+                  </button>
+                  {onToggleFpWalk && (
+                    <button
+                      type="button"
+                      data-testid="house-btn-fp-walk"
+                      onClick={onToggleFpWalk}
+                      className={`text-[10px] font-semibold py-1.5 px-2 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                        fpWalkActive
+                          ? 'bg-[#ea580c] border-[#fb923c] text-white'
+                          : 'bg-[#161b26] hover:bg-[#222a3b] border-[#2a3345] text-[#dce4f2]'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3 text-[#fb923c]" />
+                      <span>{fpWalkActive ? 'Exit FP Walk' : 'FP Walk Inside'}</span>
+                    </button>
+                  )}
+                  {onTogglePartSockets && (
+                    <button
+                      type="button"
+                      data-testid="house-btn-sockets"
+                      onClick={onTogglePartSockets}
+                      className={`text-[10px] font-semibold py-1.5 px-2 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                        partSocketsVisible
+                          ? 'bg-emerald-500/25 border-emerald-400/75 text-emerald-100'
+                          : 'bg-[#161b26] hover:bg-[#222a3b] border-[#2a3345] text-[#dce4f2]'
+                      }`}
+                    >
+                      <Crosshair className="w-3 h-3 text-emerald-300" />
+                      <span>{partSocketsVisible ? '3D Sockets ON' : 'Click 3D Sockets'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Backyard Pergola & BBQ, Fold-Down Attic Hatch Ladder & Yard Landscape Upgrades */}
+                <div
+                  data-testid="house-exterior-upgrades"
+                  className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-[9.5px]">
+                    <span className="font-semibold text-[#dce4f2]">Exterior, Attic &amp; Yard Additions</span>
+                    <span className="font-mono tabular-nums text-[8.5px] text-[#94a3b8]">Live BOM</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      data-testid="house-btn-patio-pergola"
+                      aria-pressed={state.patioPergolaInstalled}
+                      onClick={() => onDispatch('house_toggle_patio_pergola')}
+                      className={`py-1 px-1.5 text-[9px] font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                        state.patioPergolaInstalled
+                          ? 'bg-emerald-500/22 border-emerald-400/75 text-emerald-100'
+                          : 'bg-[#141923] hover:bg-[#1c2332] border-[#252f42] text-[#cbd5e1]'
+                      }`}
+                    >
+                      {state.patioPergolaInstalled ? '✓ Pergola+BBQ' : '+ Pergola+BBQ'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="house-btn-attic-ladder"
+                      aria-pressed={state.atticLadderOpen}
+                      onClick={() => onDispatch('house_toggle_attic_ladder')}
+                      className={`py-1 px-1.5 text-[9px] font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                        state.atticLadderOpen
+                          ? 'bg-amber-500/22 border-amber-400/75 text-amber-100'
+                          : 'bg-[#141923] hover:bg-[#1c2332] border-[#252f42] text-[#cbd5e1]'
+                      }`}
+                    >
+                      {state.atticLadderOpen ? '✓ Attic Ladder' : '+ Attic Ladder'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="house-btn-yard-landscape"
+                      aria-pressed={state.yardLandscapeInstalled}
+                      onClick={() => onDispatch('house_toggle_yard_landscape')}
+                      className={`py-1 px-1.5 text-[9px] font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap truncate ${
+                        state.yardLandscapeInstalled
+                          ? 'bg-sky-500/22 border-sky-400/75 text-sky-100'
+                          : 'bg-[#141923] hover:bg-[#1c2332] border-[#252f42] text-[#cbd5e1]'
+                      }`}
+                    >
+                      {state.yardLandscapeInstalled ? '✓ Yard+Fence' : '+ Yard+Fence'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {houseTab === 'disasters' && (
+              <div
+                data-testid="house-disaster-lab"
+                className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 text-[10px]">
+                  <span className="font-semibold text-[#f3f6fb]">Multi-Hazard &amp; Stud Stress Lab</span>
+                  <span
+                    data-testid="house-structural-status"
+                    className={`font-mono tabular-nums font-semibold whitespace-nowrap ${statusColor}`}
+                  >
+                    {statusText} · {state.safetyUtilizationPct}%
+                  </span>
+                </div>
+
+                {/* Upper-Floor Heavy Load & Load-Bearing Stud Stress Concentration */}
+                <div
+                  data-testid="house-stud-stress-panel"
+                  className="bg-[#111621] border border-[#273247] rounded p-1.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[9.5px] font-semibold text-[#f3f6fb]">
+                      Upper-Floor Heavy Load &amp; Stud Glow
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {([2, 3] as const).map((fl) => (
+                        <button
+                          key={fl}
+                          type="button"
+                          data-testid={`house-heavy-floor-${fl}`}
+                          aria-label={`Place heavy load on Floor ${fl}`}
+                          onClick={() => setHeavyTargetFloor(fl)}
+                          className={`px-1.5 py-0.5 text-[8.5px] font-mono rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                            heavyTargetFloor === fl
+                              ? 'bg-[#f96515]/28 border-[#f96515]/80 text-white font-semibold'
+                              : 'bg-[#161c28] border-[#283349] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          F{fl}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        data-testid="house-btn-stress-xray"
+                        aria-pressed={state.stressXrayEnabled}
+                        onClick={() => onDispatch('house_toggle_stress_xray')}
+                        className={`px-1.5 py-0.5 text-[8.5px] font-semibold rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                          state.stressXrayEnabled
+                            ? 'bg-amber-500/25 border-amber-400/80 text-amber-100'
+                            : 'bg-[#161c28] border-[#283349] text-[#cbd5e1] hover:text-white'
+                        }`}
+                      >
+                        {state.stressXrayEnabled ? 'X-Ray ON' : 'X-Ray'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1">
+                    {HOUSE_HEAVY_LOAD_CATALOG.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`house-heavy-btn-${item.id}`}
+                        onClick={() =>
+                          onDispatch('house_place_heavy_item', `${item.id}@${heavyTargetFloor}`)
+                        }
+                        className="text-left py-1 px-1.5 rounded border bg-[#161c28] hover:bg-[#1e2738] border-[#2a364d] text-[#e2e8f0] transition-colors cursor-pointer"
+                      >
+                        <div className="text-[9px] font-semibold leading-tight truncate">
+                          + {item.shortLabel} (F{heavyTargetFloor})
+                        </div>
+                        <div className="text-[8px] font-mono tabular-nums text-[#9fb0c8] truncate">
+                          {item.weightLbs.toLocaleString()} lb · {item.massKg} kg
+                        </div>
+                      </button>
+                    ))}
+                    {state.upperFloorHeavyItems.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="house-btn-clear-heavy"
+                        onClick={() => onDispatch('house_clear_heavy_items')}
+                        className="py-1 px-1.5 rounded border bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/60 text-rose-200 text-[9px] font-semibold transition-colors cursor-pointer whitespace-nowrap truncate"
+                      >
+                        Clear {state.upperFloorHeavyItems.length} Load{state.upperFloorHeavyItems.length === 1 ? '' : 's'}
+                      </button>
+                    )}
+                  </div>
+
+                  {state.upperFloorHeavyItems.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {state.upperFloorHeavyItems.map((placed) => (
+                        <button
+                          key={placed.uid}
+                          type="button"
+                          data-testid={`house-remove-heavy-${placed.uid}`}
+                          aria-label={`Remove ${placed.label} from Floor ${placed.floor}`}
+                          onClick={() => onDispatch('house_remove_heavy_item', placed.uid)}
+                          className="px-1.5 py-0.5 text-[8px] font-mono tabular-nums rounded border bg-[#182030] hover:bg-rose-500/20 border-[#2d3a52] text-[#cbd5e1] hover:text-rose-100 cursor-pointer whitespace-nowrap"
+                        >
+                          F{placed.floor} {placed.label} ×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* 4-Stop PBR Stud Color-Grading Ramp & Tabular NDS Stress Telemetry */}
+                  <div className="space-y-1 pt-0.5">
+                    <div
+                      aria-hidden="true"
+                      className="grid grid-cols-4 h-1.5 rounded overflow-hidden border border-[#253044]"
+                    >
+                      <div className="bg-[#d1aa76]" />
+                      <div className="bg-[#f59e0b]" />
+                      <div className="bg-[#f95316]" />
+                      <div className="bg-[#ff1c14]" />
+                    </div>
+                    <div className="flex items-center justify-between text-[8px] text-[#94a3b8] whitespace-nowrap">
+                      <span>SPF Pine</span>
+                      <span>Elastic</span>
+                      <span>Concentrated</span>
+                      <span>Critical Glow</span>
+                    </div>
+                    <div
+                      data-testid="house-stud-stress-metrics"
+                      className="flex items-center justify-between gap-2 text-[8.5px] font-mono tabular-nums text-[#dce4f2]"
+                    >
+                      <span>
+                        Peak {state.peakStudStressPsi} PSI ({state.studUtilizationPct}% NDS)
+                      </span>
+                      <span
+                        className={
+                          state.criticalStudCount > 0
+                            ? 'text-rose-300 font-semibold'
+                            : state.stressedStudCount > 0
+                              ? 'text-amber-300 font-semibold'
+                              : 'text-emerald-300'
+                        }
+                      >
+                        {state.stressedStudCount} Glowing · {state.upperHeavyLbs.toLocaleString()} lb
+                      </span>
+                    </div>
+                    <div
+                      data-testid="house-stud-stress-advisory"
+                      className="text-[8.5px] text-[#9fb0c8] leading-snug"
+                    >
+                      {state.studStressAdvisory}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Earthquake Moment Magnitude Controls */}
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider text-[#8e9ab0] mb-0.5">
+                    Seismic Shake-Table (Mw)
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {quakes.map((q) => {
+                      const active = Math.abs(state.quakeMagnitude - q.mag) < 0.05;
+                      return (
+                        <button
+                          key={q.label}
+                          type="button"
+                          data-testid={`house-quake-${q.mag}`}
+                          onClick={() => onDispatch('house_set_quake', String(q.mag))}
+                          className={`text-[9px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? q.mag > 0
+                                ? 'bg-amber-500/25 border-amber-400/75 text-amber-100 font-semibold'
+                                : 'bg-[#1f293d] border-[#4b6088] text-white font-semibold'
+                              : 'bg-[#141923] border-[#242d3e] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          {q.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Saffir-Simpson Hurricane Category Controls */}
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider text-[#8e9ab0] mb-0.5">
+                    Hurricane Wind Uplift (ASCE 7)
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {storms.map((st) => {
+                      const active = state.stormCategory === st.cat;
+                      return (
+                        <button
+                          key={st.label}
+                          type="button"
+                          data-testid={`house-storm-${st.cat}`}
+                          onClick={() => onDispatch('house_set_storm', String(st.cat))}
+                          className={`text-[9px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? st.cat > 0
+                                ? 'bg-sky-500/25 border-sky-400/75 text-sky-100 font-semibold'
+                                : 'bg-[#1f293d] border-[#4b6088] text-white font-semibold'
+                              : 'bg-[#141923] border-[#242d3e] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Fire Propagation Controls */}
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider text-[#8e9ab0] mb-0.5">
+                    Fire Scenario &amp; Smoke Alarm
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {fires.map((fm) => {
+                      const active = state.fireMode === fm.id;
+                      return (
+                        <button
+                          key={fm.id}
+                          type="button"
+                          data-testid={`house-fire-${fm.id}`}
+                          onClick={() => onDispatch('house_set_fire', fm.id)}
+                          className={`text-[9px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? fm.id !== 'none'
+                                ? 'bg-rose-500/25 border-rose-400/75 text-rose-100 font-semibold'
+                                : 'bg-[#1f293d] border-[#4b6088] text-white font-semibold'
+                              : 'bg-[#141923] border-[#242d3e] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          {fm.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Flood Surge Controls */}
+                <div>
+                  <div className="text-[8.5px] uppercase tracking-wider text-[#8e9ab0] mb-0.5">
+                    Hydrostatic Flood Surge
+                  </div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {floods.map((fl) => {
+                      const active = Math.abs(state.floodDepthM - fl.depth) < 0.05;
+                      return (
+                        <button
+                          key={fl.label}
+                          type="button"
+                          data-testid={`house-flood-${fl.depth}`}
+                          onClick={() => onDispatch('house_set_flood', String(fl.depth))}
+                          className={`text-[9px] font-medium py-1 px-1 rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? fl.depth > 0
+                                ? 'bg-cyan-500/25 border-cyan-400/75 text-cyan-100 font-semibold'
+                                : 'bg-[#1f293d] border-[#4b6088] text-white font-semibold'
+                              : 'bg-[#141923] border-[#242d3e] text-[#9fb0c8] hover:text-white'
+                          }`}
+                        >
+                          {fl.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 1-Click Simpson Retrofit + 4.2kW Solar / 13.5kWh Battery Microgrid */}
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    data-testid="house-btn-retrofit"
+                    aria-pressed={state.seismicStormRetrofit}
+                    onClick={() => onDispatch('house_toggle_retrofit')}
+                    className={`w-full text-[9.5px] font-semibold py-1.5 px-2 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                      state.seismicStormRetrofit
+                        ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                        : 'bg-[#161c28] hover:bg-[#1f2737] border-[#2d384d] text-[#dce4f2]'
+                    }`}
+                  >
+                    {state.seismicStormRetrofit ? (
+                      <Check className="w-3 h-3 text-emerald-300 shrink-0" />
+                    ) : (
+                      <Wrench className="w-3 h-3 text-[#fb923c] shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {state.seismicStormRetrofit
+                        ? 'Retrofit ON: HD3B + H2.5AZ + 24kW Gen'
+                        : 'Install Simpson Ties + Straps + 24kW Gen'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="house-btn-solar"
+                    aria-pressed={state.solarBatteryInstalled}
+                    onClick={() => onDispatch('house_toggle_solar')}
+                    className={`w-full text-[9.5px] font-semibold py-1.5 px-2 rounded border transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                      state.solarBatteryInstalled
+                        ? 'bg-sky-500/20 border-sky-400/70 text-sky-200'
+                        : 'bg-[#161c28] hover:bg-[#1f2737] border-[#2d384d] text-[#dce4f2]'
+                    }`}
+                  >
+                    <Sun className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span className="truncate">
+                      {state.solarBatteryInstalled
+                        ? `Solar ON: ${state.solarKw}kW PV + 13.5kWh (${state.batterySocPct}%)`
+                        : 'Install 4.2kW Rooftop Solar + 13.5kWh Battery'}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Live Structural & Utility Circuits Telemetry */}
+                <div className="pt-1 border-t border-[#1b2230] space-y-0.5 text-[9px] font-mono tabular-nums text-[#9fb0c8]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>PGA {state.pgaG.toFixed(2)}g · Drift {state.interStoryDriftPct.toFixed(2)}%</span>
+                    <span>
+                      Shear {state.baseShearKn}/{state.shearCapacityKn} kN
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Wind {state.windSpeedMph} mph · Flood {state.floodDepthM.toFixed(1)}m</span>
+                    <span>
+                      Uplift {state.roofUpliftLbs.toLocaleString()}/{state.trussTieCapacityLbs.toLocaleString()} lb
+                    </span>
+                  </div>
+                  <div
+                    data-testid="house-power-status"
+                    className={`text-[8.5px] font-semibold ${
+                      state.gridOnline
+                        ? 'text-[#cbd5e1]'
+                        : state.seismicStormRetrofit || state.solarBatteryInstalled
+                          ? 'text-emerald-300'
+                          : 'text-rose-300'
+                    }`}
+                  >
+                    Power ({state.houseLoadKw}kW load): {state.powerStatusLabel}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[8.5px]">
+                    <span className="inline-flex items-center gap-1 text-cyan-200 truncate">
+                      <Droplets className="w-2.5 h-2.5 shrink-0" />
+                      {state.waterMainStatus}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-amber-200 shrink-0">
+                      <Flame className="w-2.5 h-2.5 shrink-0" />
+                      {state.fireAlarmStatus}
+                    </span>
+                  </div>
+                </div>
+                <div
+                  data-testid="house-disaster-advisory"
+                  className="text-[9px] text-[#cbd5e1] leading-snug"
+                >
+                  {state.engineeringAdvisory}
+                </div>
+              </div>
+            )}
+
+            {houseTab === 'lot_bom' && (
+              <div className="space-y-2">
+                {/* Multi-Item 0.50m Lot Grid Stamper */}
+                {onQuickPlaceOnLot && (
+                  <div className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-[9.5px]">
+                      <span className="font-semibold text-[#f3f6fb] inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-emerald-400" />
+                        Stamp on 0.50m Lot Grid ({lotPlacedCount} placed)
+                      </span>
+                      {lotPlacedCount > 0 && onClearLotItems && (
+                        <button
+                          type="button"
+                          onClick={onClearLotItems}
+                          className="text-[9px] text-rose-300 hover:text-rose-200 cursor-pointer"
+                        >
+                          Clear Lot
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {lotQuickItems.map((lq) => (
+                        <button
+                          key={lq.id}
+                          type="button"
+                          data-testid={`house-lot-stamp-${lq.id}`}
+                          onClick={() => onQuickPlaceOnLot(lq.id, lq.label)}
+                          className="text-[9px] font-medium py-1 px-1.5 rounded bg-[#14231e] hover:bg-[#1b332b] border border-emerald-500/40 text-emerald-200 truncate cursor-pointer"
+                        >
+                          + {lq.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Quick Material Counts */}
+                <div className="grid grid-cols-3 gap-1 font-mono tabular-nums text-[9.5px]">
+                  <div className="bg-[#0b0e14] border border-[#222a3a] rounded px-1.5 py-1">
+                    <div className="text-[8.5px] text-[#94a3b8]">2×4 Studs</div>
+                    <div className="font-semibold text-[#f8fafc]">{state.studCount2x4} pcs</div>
+                  </div>
+                  <div className="bg-[#0b0e14] border border-[#222a3a] rounded px-1.5 py-1">
+                    <div className="text-[8.5px] text-[#94a3b8]">4×8 Sheets</div>
+                    <div className="font-semibold text-[#f8fafc]">{state.sheathingAndDrywallSheets} sht</div>
+                  </div>
+                  <div className="bg-[#0b0e14] border border-[#222a3a] rounded px-1.5 py-1">
+                    <div className="text-[8.5px] text-[#94a3b8]">80lb Concrete</div>
+                    <div className="font-semibold text-[#f8fafc]">{state.concreteBags80Lb} bags</div>
+                  </div>
+                </div>
+
+                {/* Live Home Depot Bill of Materials (BOM) & Cost Estimator */}
+                <div
+                  data-testid="house-bom-table"
+                  className="bg-[#0b0e14] border border-[#222a3a] rounded p-2 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-[10px] font-semibold text-[#f8fafc] pb-1 border-b border-[#1d2433]">
+                    <span>Home Depot Bill of Materials</span>
+                    <span
+                      data-testid="house-bom-total"
+                      className="font-mono tabular-nums text-emerald-300"
+                    >
+                      ${state.totalEstimatedUsd.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="space-y-1 max-h-[120px] overflow-y-auto pr-0.5">
+                    {state.bomItems.map((row) => (
+                      <div
+                        key={row.skuCategory}
+                        className="flex items-center justify-between gap-2 text-[9px] leading-tight"
+                      >
+                        <span className="text-[#cbd5e1] truncate" title={row.itemLabel}>
+                          {row.itemLabel}
+                        </span>
+                        <span className="font-mono tabular-nums text-[#9fb0c8] whitespace-nowrap shrink-0">
+                          {row.quantity} {row.unit} · ${row.lineTotalUsd.toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {onSendHouseBomToCart && (
+                    <button
+                      type="button"
+                      data-testid="house-send-bom-cart"
+                      onClick={() => onSendHouseBomToCart(state.bomItems)}
+                      className="w-full mt-1 py-1.5 px-2 text-[10px] font-semibold rounded bg-[#f96515]/25 hover:bg-[#f96515]/35 border border-[#f96515]/75 text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ShoppingCart className="w-3 h-3 text-[#fdba74]" />
+                      <span>Send House BOM to Project Cart</span>
+                    </button>
+                  )}
+                  {onExportEngineeringPdf && (
+                    <button
+                      type="button"
+                      data-testid="house-export-pdf"
+                      onClick={onExportEngineeringPdf}
+                      className="w-full mt-1 py-1.5 px-2 text-[10px] font-semibold rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/60 text-emerald-100 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Layers className="w-3 h-3 text-emerald-300" />
+                      <span>Export Engineering PDF</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Footer Event + Reset */}
+            <div className="flex items-center justify-between gap-2 pt-1.5 mt-1.5 border-t border-[#222938]">
+              <span className="text-[9px] text-[#8d9cb3] truncate">{state.lastEvent}</span>
+              <button
+                type="button"
+                data-testid="house-btn-reset"
+                onClick={() => {
+                  setBlueprintFloor(1);
+                  setActiveRoomBrush(null);
+                  onDispatch('house_reset');
+                }}
+                className="text-[9.5px] font-medium py-0.5 px-2 rounded border bg-[#161b26] hover:bg-[#222a3b] border-[#2a3345] text-[#dce4f2] cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Reset
+              </button>
+            </div>
+          </>
+        )}
       </aside>
     );
   }
@@ -2624,6 +4180,206 @@ export function InteractiveAssetHud({
           className="text-[10.5px] leading-relaxed text-[#a8b3c7]"
         >
           {state.lastEvent}
+        </div>
+      </aside>
+    );
+  }
+
+  if (state.kind === 'livestock_horse') {
+    const happyPct = Math.round(state.happiness01 * 100);
+    return (
+      <aside
+        aria-label="Articulated Riding Horse Breeds, Gaits and Tack Controls"
+        data-testid="livestock-horse-hud"
+        className="fixed top-[62px] right-4 z-20 w-[332px] max-h-[calc(100vh-140px)] overflow-y-auto bg-[#131720] border border-[#2a3242] rounded-lg shadow-2xl p-3 text-[#eceef2] select-none"
+      >
+        <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#232b3a]">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f3f6fb] truncate">
+            <Sparkles className="w-3.5 h-3.5 text-[#e59a38] shrink-0" />
+            <span className="truncate">{state.horseName}</span>
+          </div>
+          <span
+            data-testid="horse-stats-badge"
+            className="text-[10px] font-mono tabular-nums text-[#8fe3ff] whitespace-nowrap shrink-0"
+          >
+            {state.heightHands} hh · {state.weightKg} kg
+          </span>
+        </div>
+
+        {/* Gait Selector */}
+        <div className="mb-2.5">
+          <div className="flex items-center justify-between text-[10px] text-[#98a2b3] mb-1">
+            <span>Gait &amp; 2-Bone IK Stride</span>
+            <span className="font-mono tabular-nums text-[#e59a38]">
+              {state.gaitLabel} · {state.currentSpeedKmh.toFixed(1)} km/h
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {state.gaits.map((g) => {
+              const active = state.gaitId === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  data-testid={`horse-gait-${g.id}`}
+                  onClick={() => onDispatch('horse_set_gait', g.id)}
+                  className={`py-1 px-2 text-[10.5px] font-medium rounded border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#e59a38] text-[#111317] border-[#e59a38] font-semibold'
+                      : 'bg-[#191f2b] text-[#cbd5e1] border-[#293245] hover:text-white hover:bg-[#222a3a]'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Cervical Spine Pose Controls (live muscle bulge & skin tension deformation) */}
+        <div className="mb-2.5 p-2 rounded bg-[#161b26] border border-[#242d3e] space-y-1.5">
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-[#98a2b3] font-medium">Neck Pose &amp; Spine Curve</span>
+            {(Math.abs(state.neckFlexion) > 0.01 || Math.abs(state.neckBend) > 0.01) && (
+              <button
+                type="button"
+                data-testid="horse-reset-neck-pose"
+                onClick={() => onDispatch('horse_reset_neck_pose')}
+                className="text-[9.5px] text-[#e59a38] hover:text-[#f8b963] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <div>
+            <div className="flex items-center justify-between text-[9.5px] text-[#8f9bb0] mb-0.5">
+              <label htmlFor="horse-neck-flexion">Collection / Flexion</label>
+              <span className="font-mono tabular-nums text-[#dce4f2]">
+                {state.neckFlexion > 0.15
+                  ? `Collected +${Math.round(state.neckFlexion * 100)}%`
+                  : state.neckFlexion < -0.15
+                    ? `Extended ${Math.round(state.neckFlexion * 100)}%`
+                    : 'Natural'}
+              </span>
+            </div>
+            <input
+              id="horse-neck-flexion"
+              data-testid="horse-neck-flexion"
+              type="range"
+              min={-1}
+              max={1}
+              step={0.05}
+              value={state.neckFlexion}
+              onChange={(e) => onDispatch('horse_set_neck_flexion', e.target.value)}
+              className="w-full h-1.5 accent-[#e59a38] cursor-pointer"
+            />
+          </div>
+          <div>
+            <div className="flex items-center justify-between text-[9.5px] text-[#8f9bb0] mb-0.5">
+              <label htmlFor="horse-neck-bend">Lateral Bend</label>
+              <span className="font-mono tabular-nums text-[#dce4f2]">
+                {state.neckBend < -0.1
+                  ? `Left ${Math.round(Math.abs(state.neckBend) * 100)}%`
+                  : state.neckBend > 0.1
+                    ? `Right ${Math.round(state.neckBend * 100)}%`
+                    : 'Straight'}
+              </span>
+            </div>
+            <input
+              id="horse-neck-bend"
+              data-testid="horse-neck-bend"
+              type="range"
+              min={-1}
+              max={1}
+              step={0.05}
+              value={state.neckBend}
+              onChange={(e) => onDispatch('horse_set_neck_bend', e.target.value)}
+              className="w-full h-1.5 accent-[#e59a38] cursor-pointer"
+            />
+          </div>
+        </div>
+
+        {/* Breed & Coat Switcher */}
+        <div className="mb-2.5">
+          <div className="text-[10px] text-[#98a2b3] mb-1">Breed &amp; Coat</div>
+          <div className="flex flex-wrap gap-1">
+            {state.breeds.map((b) => {
+              const active = state.breedId === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  data-testid={`horse-breed-${b.id}`}
+                  onClick={() => onDispatch('horse_set_breed', b.id)}
+                  className={`py-0.5 px-2 text-[10px] rounded border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#2a3345] text-[#f5b459] border-[#e59a38]'
+                      : 'bg-[#171c26] text-[#aeb6c6] border-[#252d3c] hover:text-white'
+                  }`}
+                >
+                  {b.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[9.5px] text-[#8490a5] mt-1 leading-snug">{state.breedNote}</div>
+        </div>
+
+        {/* Tack & Care Actions */}
+        <div className="grid grid-cols-2 gap-1.5 mb-2">
+          <button
+            type="button"
+            data-testid="horse-toggle-saddle"
+            onClick={() => onDispatch('horse_toggle_saddle')}
+            className={`py-1.5 px-2 text-[10.5px] font-medium rounded border cursor-pointer ${
+              state.saddleMounted
+                ? 'bg-[#2b241d] text-[#f5b459] border-[#e59a38]/70'
+                : 'bg-[#171c26] text-[#cbd5e1] border-[#293245] hover:text-white'
+            }`}
+          >
+            {state.saddleMounted ? 'Tack: Mounted' : 'Tack: Bareback'}
+          </button>
+          <button
+            type="button"
+            data-testid="horse-whinny-btn"
+            onClick={() => onDispatch('horse_whinny')}
+            className="py-1.5 px-2 text-[10.5px] font-medium rounded border bg-[#19202e] hover:bg-[#232c40] border-[#2b3549] text-[#dce4f2] inline-flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <Volume2 className="w-3 h-3 text-[#e59a38]" />
+            <span>Whinny</span>
+          </button>
+          <button
+            type="button"
+            data-testid="horse-pet-btn"
+            onClick={() => onDispatch('horse_pet')}
+            className="py-1.5 px-2 text-[10.5px] font-medium rounded border bg-[#19202e] hover:bg-[#232c40] border-[#2b3549] text-[#dce4f2] cursor-pointer"
+          >
+            Pet ({state.petsGiven})
+          </button>
+          <button
+            type="button"
+            data-testid="horse-feed-apple"
+            onClick={() => onDispatch('horse_feed_apple')}
+            className="py-1.5 px-2 text-[10.5px] font-medium rounded border bg-[#1d281b] hover:bg-[#253622] border-emerald-500/40 text-emerald-100 inline-flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <Apple className="w-3 h-3 text-emerald-300" />
+            <span>Apple ({state.treatsFed})</span>
+          </button>
+        </div>
+
+        {/* Happiness Meter & Event Footer */}
+        <div className="pt-2 border-t border-[#222938] space-y-1">
+          <div className="flex items-center justify-between text-[10px]">
+            <span className="text-[#98a2b3]">Bond &amp; Happiness</span>
+            <span className="font-mono tabular-nums text-emerald-300">{happyPct}%</span>
+          </div>
+          <div className="w-full h-1.5 bg-[#1e2432] rounded-full overflow-hidden">
+            <div
+              className="h-full bg-[#3dd68c] transition-all"
+              style={{ width: `${happyPct}%` }}
+            />
+          </div>
+          <div className="text-[9.5px] text-[#8d9cb3] truncate pt-0.5">{state.lastEvent}</div>
         </div>
       </aside>
     );
@@ -5029,6 +6785,219 @@ export function InteractiveAssetHud({
         <div className="flex items-center justify-between gap-2 text-[10px] text-[#8d99b0] pt-1 border-t border-[#232b3a]">
           <span className="truncate">{state.lastEvent}</span>
           <span className="font-mono tabular-nums text-[#6d7a92] shrink-0">{state.trackGaugeMm}mm</span>
+        </div>
+      </aside>
+    );
+  }
+
+  if (state.kind === 'british_tiger_tank') {
+    return (
+      <aside
+        aria-label="British Tiger I Commander and Cutaway Controls"
+        data-testid="tank-british-tiger-hud"
+        className="fixed top-[62px] right-4 z-20 w-[308px] max-h-[calc(100vh-128px)] overflow-y-auto bg-[#131720] border border-[#2a3242] rounded-lg shadow-2xl p-3 text-[#eceef2] select-none"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#232b3a]">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#f3f6fb]">
+              <Crosshair className="w-3.5 h-3.5 text-[#e5a938] shrink-0" />
+              <span className="truncate">Tiger I, Built in Britain</span>
+            </div>
+            <div className="text-[10px] text-[#8e99ae] truncate">{state.liveryLabel}</div>
+          </div>
+          <span className="text-[10px] font-mono tabular-nums font-semibold text-[#f0c766] bg-[#241e12] border border-[#614a1b] px-1.5 py-0.5 rounded shrink-0">
+            {state.censusNumber}
+          </span>
+        </div>
+
+        {/* Turret / Gun / Progressive Left-Side Cutaway Sliders */}
+        <div className="space-y-2 pb-2.5 mb-2.5 border-b border-[#232b3a]">
+          <div>
+            <div className="flex items-center justify-between text-[10.5px] mb-0.5">
+              <span className="text-[#a8b3c7]">Turret Traverse</span>
+              <span data-testid="tiger-turret-readout" className="font-mono tabular-nums text-[#f0c766]">
+                {state.turretDeg}°
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="Turret Traverse Angle"
+              data-testid="tiger-turret-slider"
+              min={-180}
+              max={180}
+              step={1}
+              value={state.turretDeg}
+              onChange={(e) => onDispatch('set_turret_deg', e.target.value)}
+              className="w-full h-1.5 accent-[#e5a938] cursor-pointer"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-[10.5px] mb-0.5">
+              <span className="text-[#a8b3c7]">QF 17-pdr Elevation</span>
+              <span data-testid="tiger-gun-readout" className="font-mono tabular-nums text-[#f0c766]">
+                {state.gunDeg > 0 ? `+${state.gunDeg}°` : `${state.gunDeg}°`}
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="QF 17-pdr Gun Elevation"
+              data-testid="tiger-gun-slider"
+              min={-8}
+              max={20}
+              step={1}
+              value={state.gunDeg}
+              onChange={(e) => onDispatch('set_gun_deg', e.target.value)}
+              className="w-full h-1.5 accent-[#e5a938] cursor-pointer"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between text-[10.5px] mb-0.5">
+              <span className="text-[#a8b3c7]">Left-Side Interior Cutaway</span>
+              <span data-testid="tiger-cutaway-readout" className="font-mono tabular-nums text-[#7dd3fc]">
+                {state.cutawayPct}%
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="Left-Side Cutaway Percentage"
+              data-testid="tiger-cutaway-slider"
+              min={0}
+              max={100}
+              step={5}
+              value={state.cutawayPct}
+              onChange={(e) => onDispatch('set_cutaway_pct', e.target.value)}
+              className="w-full h-1.5 accent-[#e5a938] cursor-pointer"
+            />
+          </div>
+        </div>
+
+        {/* Live Telemetry Strip */}
+        <div className="grid grid-cols-3 gap-1.5 mb-2.5 text-center">
+          <div className="bg-[#0b0e14] border border-[#232b3a] rounded py-1 px-1">
+            <div className="text-[9.5px] text-[#7b879d]">Meteor V12</div>
+            <div className="text-[11px] font-bold font-mono tabular-nums text-[#dce2ee]">
+              {state.meteorRpm} <span className="text-[9px] font-normal text-[#7b879d]">rpm</span>
+            </div>
+          </div>
+          <div className="bg-[#0b0e14] border border-[#232b3a] rounded py-1 px-1">
+            <div className="text-[9.5px] text-[#7b879d]">17-pdr {state.ammoLabel}</div>
+            <div className="text-[11px] font-bold font-mono tabular-nums text-[#f0c766]">
+              {state.penetrationMm} <span className="text-[9px] font-normal text-[#7b879d]">mm</span>
+            </div>
+          </div>
+          <div className="bg-[#0b0e14] border border-[#232b3a] rounded py-1 px-1">
+            <div className="text-[9.5px] text-[#7b879d]">Speed / Rds</div>
+            <div className="text-[11px] font-bold font-mono tabular-nums text-[#7dd3fc]">
+              {state.speedKmh}k · {state.roundsRemaining}
+            </div>
+          </div>
+        </div>
+
+        {/* Primary Ordnance & Powerpack Actions */}
+        <div className="grid grid-cols-2 gap-1.5 mb-2">
+          <button
+            type="button"
+            data-testid="tiger-fire-btn"
+            onClick={() => onDispatch('fire_17pdr')}
+            className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold px-2 py-1.5 rounded bg-[#d9842c] hover:bg-[#ea963c] text-[#111317] border border-[#f0aa4b] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Flame className="w-3.5 h-3.5" />
+            Fire 17-pdr
+          </button>
+          <button
+            type="button"
+            data-testid="tiger-drive-btn"
+            onClick={() => onDispatch('toggle_drive')}
+            className={`inline-flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1.5 rounded border transition-colors cursor-pointer whitespace-nowrap ${
+              state.driving
+                ? 'bg-[#152921] border-[#275c45] text-[#4ade80] font-semibold'
+                : 'bg-[#171c26] hover:bg-[#1f2634] border-[#2b3447] text-[#dce2ee]'
+            }`}
+          >
+            {state.driving ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            {state.driving ? 'Halt Tracks' : 'Drive V12'}
+          </button>
+        </div>
+
+        {/* Secondary Utility Row */}
+        <div className="grid grid-cols-3 gap-1 mb-2.5">
+          <button
+            type="button"
+            data-testid="tiger-ammo-btn"
+            onClick={() => onDispatch('cycle_ammo')}
+            className="px-1.5 py-1 text-[10.5px] font-medium rounded bg-[#171c26] hover:bg-[#1f2634] border border-[#2b3447] text-[#dce2ee] transition-colors cursor-pointer whitespace-nowrap truncate"
+          >
+            Ammo: {state.ammoLabel}
+          </button>
+          <button
+            type="button"
+            data-testid="tiger-wireframe-btn"
+            onClick={() => onDispatch('toggle_wireframe')}
+            className={`px-1.5 py-1 text-[10.5px] font-medium rounded border transition-colors cursor-pointer whitespace-nowrap ${
+              state.wireframe
+                ? 'bg-[#132934] border-[#2e7c9e] text-[#8fe3ff] font-semibold'
+                : 'bg-[#171c26] hover:bg-[#1f2634] border-[#2b3447] text-[#dce2ee]'
+            }`}
+          >
+            Wireframe
+          </button>
+          <button
+            type="button"
+            data-testid="tiger-reset-btn"
+            onClick={() => onDispatch('reset_rig')}
+            className="inline-flex items-center justify-center gap-1 px-1.5 py-1 text-[10.5px] font-medium rounded bg-[#171c26] hover:bg-[#1f2634] border border-[#2b3447] text-[#dce2ee] transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <RefreshCw className="w-2.5 h-2.5" />
+            Reset
+          </button>
+        </div>
+
+        {/* British Engineering Subsystem Inspector ("What the British would change") */}
+        <div className="pt-2 border-t border-[#232b3a]">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9aa5ba] mb-1.5">
+            British Engineering Details
+          </div>
+          <div className="flex flex-wrap gap-1 mb-2">
+            {state.details.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                data-testid={`tiger-detail-${d.id}`}
+                onClick={() => onDispatch('select_detail', d.id)}
+                className={`px-1.5 py-0.5 text-[10px] rounded border transition-colors cursor-pointer whitespace-nowrap ${
+                  state.selectedDetailId === d.id
+                    ? 'bg-[#2a2216] border-[#a87c2b] text-[#f5c869] font-semibold'
+                    : 'bg-[#171c26] hover:bg-[#1f2634] border-[#2b3447] text-[#b4bfd3]'
+                }`}
+              >
+                {d.shortLabel}
+              </button>
+            ))}
+          </div>
+          <div
+            data-testid="tiger-detail-card"
+            className="bg-[#0b0e14] border border-[#232b3a] rounded p-2 mb-1.5"
+          >
+            <div className="text-[11px] font-semibold text-[#f3f6fb] leading-snug">
+              {state.selectedDetailTitle}
+            </div>
+            <div className="text-[10px] text-[#9aa5ba] leading-relaxed mt-0.5">
+              {state.selectedDetailSummary}
+            </div>
+            <div className="text-[9.5px] font-mono tabular-nums text-[#7dd3fc] mt-1">
+              {state.selectedDetailSpec}
+            </div>
+          </div>
+        </div>
+
+        <div
+          data-testid="tiger-last-event"
+          className="text-[10px] text-[#8d99b0] truncate pt-1 border-t border-[#232b3a]"
+        >
+          {state.lastEvent}
         </div>
       </aside>
     );

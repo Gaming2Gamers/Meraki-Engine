@@ -127,28 +127,75 @@
     </div>
     <script>
       (function () {
+        var retryCount = 0;
+        var maxRetries = 3;
+        var retryTimer = null;
+        var bootEntryUrl = '/src/main.tsx';
+
+        var setBootMsg = function (msg) {
+          var sub = document.getElementById('forge-boot-msg');
+          if (sub && msg) sub.textContent = msg;
+        };
+
         var showBootErr = function (msg) {
           var box = document.getElementById('forge-boot-err');
           var txt = document.getElementById('forge-boot-err-text');
           if (box && txt) {
-            txt.textContent = String(msg || 'Network interruption while loading studio bundle. Wait a few seconds and click Reload Studio.');
+            txt.textContent = String(
+              msg || 'Network interruption while loading studio bundle. Wait a few seconds and click Reload Studio.'
+            );
             box.style.display = 'block';
           }
         };
+
+        var scheduleBootRetry = function (failedSrc, fallbackMsg) {
+          if (window.__MERAKI_MOUNTED__) return;
+          if (retryCount >= maxRetries) {
+            showBootErr(fallbackMsg);
+            return;
+          }
+          if (retryTimer) return;
+          retryCount += 1;
+          var targetBase = (failedSrc || bootEntryUrl).split('?')[0];
+          setBootMsg('Reconnecting to 3D procedural studio… (' + retryCount + '/' + maxRetries + ')');
+          retryTimer = window.setTimeout(function () {
+            retryTimer = null;
+            if (window.__MERAKI_MOUNTED__) return;
+            var s = document.createElement('script');
+            s.type = 'module';
+            s.crossOrigin = 'anonymous';
+            s.src = targetBase + '?boot_retry=' + retryCount + '&t=' + Date.now();
+            document.body.appendChild(s);
+          }, 650 * retryCount);
+        };
+
         window.addEventListener(
           'error',
           function (e) {
             if (window.__MERAKI_MOUNTED__) return;
-            var reason =
-              e && (e.message || (e.target && e.target.src ? 'Failed to load ' + e.target.src : ''));
+            var target = e && e.target;
+            if (target && target !== window) {
+              if (target.tagName === 'SCRIPT' && target.src) {
+                bootEntryUrl = target.src;
+                scheduleBootRetry(target.src, 'Failed to load ' + target.src.split('?')[0]);
+              }
+              return;
+            }
+            var reason = e && e.message;
             if (reason) showBootErr(reason);
           },
           true
         );
+
         window.addEventListener('unhandledrejection', function (e) {
           if (window.__MERAKI_MOUNTED__) return;
           var r = e && e.reason;
-          showBootErr(r && (r.message || String(r)));
+          var msg = (r && (r.message || String(r))) || '';
+          if (/dynamically imported module|module script failed|Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+            scheduleBootRetry(bootEntryUrl, msg);
+            return;
+          }
+          showBootErr(msg);
         });
       })();
     </script>

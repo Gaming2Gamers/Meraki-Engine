@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { mergeGeometries as rawMergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries as rawMergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GeneratedAssetHandle, VehicleControlOverlaySnapshot } from '../../families/types';
 import { MaterialBundle } from '../../materials/pbrForge';
 import { computeSolidAssetBox } from '../../physics/colliders';
 import { PartSocket, ProceduralRecipe, VrmAnchor } from '../../types/recipe';
+import { bevelRawPrimitiveGeometry } from '../../utils/universalCadBeveler';
 import { makeChamferedBoxGeo } from '../heavyEquipmentMath';
 import {
   createInitialDrillState,
@@ -15,8 +16,27 @@ import {
 } from './expansionMath';
 
 function mergeGeometries(geos: THREE.BufferGeometry[], useGroups = false): THREE.BufferGeometry {
+  let addedTris = 0;
+  const maxAddedTris = 4500;
   const normalized = geos.map((g) => {
-    const ng = g.index ? g.toNonIndexed() : g.clone();
+    let source = g;
+    if (addedTris < maxAddedTris && (g.type === 'BoxGeometry' || g.type === 'CylinderGeometry')) {
+      const beveled = bevelRawPrimitiveGeometry(g, 'chamfer', { boxSegments: 1 });
+      if (beveled) {
+        const oldTris = g.index ? g.index.count / 3 : (g.getAttribute('position')?.count ?? 0) / 3;
+        const newTris = beveled.index
+          ? beveled.index.count / 3
+          : (beveled.getAttribute('position')?.count ?? 0) / 3;
+        if (addedTris + Math.max(0, newTris - oldTris) <= maxAddedTris) {
+          addedTris += Math.max(0, newTris - oldTris);
+          source = beveled;
+        } else {
+          beveled.dispose();
+        }
+      }
+    }
+    const ng = source.index ? source.toNonIndexed() : source.clone();
+    if (source !== g) source.dispose();
     if (!ng.getAttribute('normal')) ng.computeVertexNormals();
     const count = ng.getAttribute('position')?.count ?? 0;
     if (!ng.getAttribute('uv')) {

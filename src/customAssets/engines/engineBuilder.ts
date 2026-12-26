@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bevelRawPrimitiveGeometry } from '../../utils/universalCadBeveler';
 import {
   EngineId,
   EngineSpec,
@@ -39,8 +40,29 @@ function mergeGeos(
   geos: THREE.BufferGeometry[],
   disposables: Array<{ dispose: () => void }>,
 ): THREE.BufferGeometry {
+  let addedTris = 0;
+  const maxAddedTris = 3800;
   const prepared = geos.map((raw) => {
-    const g = raw.index ? raw.toNonIndexed() : raw.clone();
+    let source = raw;
+    if (addedTris < maxAddedTris && (raw.type === 'BoxGeometry' || raw.type === 'CylinderGeometry')) {
+      const beveled = bevelRawPrimitiveGeometry(raw, 'chamfer', { boxSegments: 1 });
+      if (beveled) {
+        const oldTris = raw.index
+          ? raw.index.count / 3
+          : (raw.getAttribute('position')?.count ?? 0) / 3;
+        const newTris = beveled.index
+          ? beveled.index.count / 3
+          : (beveled.getAttribute('position')?.count ?? 0) / 3;
+        if (addedTris + Math.max(0, newTris - oldTris) <= maxAddedTris) {
+          addedTris += Math.max(0, newTris - oldTris);
+          source = beveled;
+        } else {
+          beveled.dispose();
+        }
+      }
+    }
+    const g = source.index ? source.toNonIndexed() : source.clone();
+    if (source !== raw) source.dispose();
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) {
       const count = g.attributes.position.count;

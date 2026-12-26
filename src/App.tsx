@@ -13,10 +13,6 @@ import {
   SyncTargetUrls,
 } from './components/CoDesignerBar';
 import { ControlDock } from './components/ControlDock';
-import {
-  FmuCoSimInspectorDrawer,
-  IncomingFmuPayload,
-} from './components/FmuCoSimInspectorDrawer';
 import { InteractiveAssetHud } from './components/InteractiveAssetHud';
 import { IsoCalibrationPanel } from './components/IsoCalibrationPanel';
 import {
@@ -72,13 +68,19 @@ import {
   togglePinnedAssetId,
 } from './config/libraryPrefs';
 import { InteractivePartMetadata } from './export/elysiumSchema';
-import { packageGlbAndRecipeAsFmu } from './export/exporter';
+import { AssetInteractiveOverlayState, HouseBuilderOverlaySnapshot } from './families/types';
+import { HomeDepotSkuRecord } from './config/homeDepotSkuCatalog';
 import {
-  createSyntheticFrictionResidualSafetensors,
-  derivePhysicsParamsFromRecipe,
-  type FmuPhysicsPresetId,
-} from './fmu';
-import { AssetInteractiveOverlayState } from './families/types';
+  addBuilderRecipeToCart,
+  addSkuToCart,
+  formatProjectCartCsv,
+  importHouseBomToCart,
+  loadProjectCartFromStorage,
+  ProjectCartLineItem,
+  removeCartItem,
+  saveProjectCartToStorage,
+  updateCartItemQty,
+} from './config/projectCart';
 import { CUSTOM_PARAMETRIC_ASSETS, getCustomParametricAsset, getDefaultCustomAssetRecipe } from './customAssets';
 import { B747_CAMERA_VIEWS } from './customAssets/aircraft/b747Math';
 import {
@@ -238,6 +240,7 @@ export default function App() {
     cutawayAxis: 'x',
     cutawayOffset: 0,
     vrmWalkMode: false,
+    firstPersonWalkMode: false,
     showAedPadsOnVrm: false,
     showIsoCalibration: false,
     showIsoClearanceGate: false,
@@ -254,18 +257,6 @@ export default function App() {
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const [libraryPrefs, setLibraryPrefs] = useState<LibraryPrefsState>(() => loadLibraryPrefs());
   const [portDrawerOpen, setPortDrawerOpen] = useState(false);
-  const [fmuInspectorOpen, setFmuInspectorOpen] = useState(false);
-  const [isExportingFmu, setIsExportingFmu] = useState(false);
-  const [incomingFmuPayload, setIncomingFmuPayload] = useState<IncomingFmuPayload | null>(null);
-  const [lastExportedFmu, setLastExportedFmu] = useState<{
-    bytes: Uint8Array;
-    filename: string;
-    packagingMs: number;
-    dof: number;
-  } | null>(null);
-  const [windowFmuDragOver, setWindowFmuDragOver] = useState(false);
-  const fmuSeqRef = useRef<number>(1);
-  const fmuBannerTimerRef = useRef<number>(0);
   const activeProfession = getProfessionProfile(professionId);
   const [pokeMode, setPokeMode] = useState(true);
   const [muted, setMuted] = useState(false);
@@ -297,6 +288,17 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [attachedChildren, setAttachedChildren] = useState<AttachedAssemblyChild[]>([]);
+  const [projectCart, setProjectCart] = useState<ProjectCartLineItem[]>(() =>
+    loadProjectCartFromStorage(),
+  );
+  const [lotPlaceCandidate, setLotPlaceCandidate] = useState<{
+    label: string;
+    assetId: string;
+    customRecipe?: ProceduralRecipe;
+    skuNumber?: string;
+    priceUsd?: number;
+    lotYawDeg: number;
+  } | null>(null);
   const [simFxEnabled, setSimFxEnabled] = useState(true);
   const [simVisualFx, setSimVisualFx] = useState<SimVisualEffectsState | null>(null);
   const [easyConditionPreset, setEasyConditionPreset] = useState<EasyConditionPresetId>('fresh');
@@ -361,6 +363,10 @@ export default function App() {
     saveLibraryPrefs(libraryPrefs);
   }, [libraryPrefs]);
 
+  useEffect(() => {
+    saveProjectCartToStorage(projectCart);
+  }, [projectCart]);
+
   const handleToggleFavorite = useCallback((entryId: string) => {
     setLibraryPrefs((prev) => ({
       ...prev,
@@ -394,7 +400,6 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setPortDrawerOpen(false);
-        setFmuInspectorOpen(false);
         setQuickJumpOpen(false);
         setLibraryDrawerOpen(false);
         setInspectedPart(null);
@@ -551,7 +556,6 @@ export default function App() {
       if (growTimelapseTimerRef.current !== null) {
         window.clearInterval(growTimelapseTimerRef.current);
       }
-      window.clearTimeout(fmuBannerTimerRef.current);
     };
   }, []);
 
@@ -1537,120 +1541,17 @@ export default function App() {
     }
   }, [showToast]);
 
-  const handleBuildCurrentAssetFmu = useCallback(
-    async (options: {
-      preset?: FmuPhysicsPresetId;
-      useSyntheticResidual?: boolean;
-      download?: boolean;
-    }) => {
-      if (!viewportApiRef.current) {
-        throw new Error('3D Studio Viewport not ready for FMU export');
-      }
-      const glbBytes = await viewportApiRef.current.captureCleanGlbBytes();
-      const derived = derivePhysicsParamsFromRecipe(recipe, options.preset);
-      const neuralResidualBytes = options.useSyntheticResidual
-        ? createSyntheticFrictionResidualSafetensors(derived.dof, 1.15, 0.55)
-        : undefined;
-      const summary = packageGlbAndRecipeAsFmu(glbBytes, recipe, {
-        preset: options.preset,
-        neuralResidualBytes,
-        download: options.download ?? false,
-      });
-      return {
-        bytes: summary.result.fmuBytes,
-        filename: summary.result.filename,
-        packagingMs: summary.result.packagingMs,
-        dof: summary.dof,
-      };
-    },
-    [recipe],
-  );
-
-  const handleExportFmu = useCallback(async () => {
-    if (isExportingFmu) return;
-    setIsExportingFmu(true);
+  const handleExportPdf = useCallback(async () => {
+    if (!viewportApiRef.current) return;
     try {
-      const built = await handleBuildCurrentAssetFmu({ download: true });
-      setLastExportedFmu(built);
-      window.clearTimeout(fmuBannerTimerRef.current);
-      fmuBannerTimerRef.current = window.setTimeout(() => setLastExportedFmu(null), 10_000);
+      const res = await viewportApiRef.current.exportEngineeringPdf();
       showToast(
-        `Exported ${built.filename} (${(built.bytes.byteLength / 1024).toFixed(1)} KB · ${built.dof}-DOF · ${built.packagingMs.toFixed(1)} ms)`,
+        `Exported ${res.filename} (${res.pageCount} pages, ${(res.byteLength / 1024).toFixed(1)} KB)`,
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'FMU export failed');
-    } finally {
-      setIsExportingFmu(false);
+      showToast(err instanceof Error ? err.message : 'Engineering PDF export failed');
     }
-  }, [handleBuildCurrentAssetFmu, isExportingFmu, showToast]);
-
-  const handleOpenFmuInspector = useCallback(() => {
-    setPortDrawerOpen(false);
-    setQuickJumpOpen(false);
-    setFmuInspectorOpen((v) => !v);
-  }, []);
-
-  const handleInspectLastExportedFmu = useCallback(() => {
-    if (!lastExportedFmu) return;
-    setPortDrawerOpen(false);
-    setQuickJumpOpen(false);
-    fmuSeqRef.current += 1;
-    setIncomingFmuPayload({
-      bytes: lastExportedFmu.bytes,
-      filename: lastExportedFmu.filename,
-      seq: fmuSeqRef.current,
-    });
-    setFmuInspectorOpen(true);
-    setLastExportedFmu(null);
-  }, [lastExportedFmu]);
-
-  const handleWindowDragOver = useCallback((e: React.DragEvent<HTMLElement>) => {
-    const items = e.dataTransfer?.items;
-    const files = e.dataTransfer?.files;
-    let mayBeFile = false;
-    if (files && files.length > 0) {
-      mayBeFile = Array.from(files).some((f) => f.name.toLowerCase().endsWith('.fmu'));
-    } else if (items && items.length > 0) {
-      mayBeFile = Array.from(items).some((it) => it.kind === 'file');
-    }
-    if (mayBeFile) {
-      e.preventDefault();
-      if (!fmuInspectorOpen) {
-        setWindowFmuDragOver(true);
-      }
-    }
-  }, [fmuInspectorOpen]);
-
-  const handleWindowDragLeave = useCallback((e: React.DragEvent<HTMLElement>) => {
-    if (e.currentTarget === e.target) {
-      setWindowFmuDragOver(false);
-    }
-  }, []);
-
-  const handleWindowDrop = useCallback(
-    async (e: React.DragEvent<HTMLElement>) => {
-      setWindowFmuDragOver(false);
-      const file = e.dataTransfer?.files?.[0];
-      if (!file || !file.name.toLowerCase().endsWith('.fmu')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      try {
-        const buf = await file.arrayBuffer();
-        fmuSeqRef.current += 1;
-        setPortDrawerOpen(false);
-        setQuickJumpOpen(false);
-        setIncomingFmuPayload({
-          bytes: new Uint8Array(buf),
-          filename: file.name,
-          seq: fmuSeqRef.current,
-        });
-        setFmuInspectorOpen(true);
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Could not read dropped .fmu archive');
-      }
-    },
-    [showToast],
-  );
+  }, [showToast]);
 
   const handleSaveSyncGameUrls = useCallback(
     (nextUrls: SyncTargetUrls) => {
@@ -1969,6 +1870,178 @@ export default function App() {
     showToast('Cleared snapped 3D attachments');
   }, [showToast]);
 
+  const handlePartSocketClick = useCallback(
+    (socket: PartSocket) => {
+      const exactForSocket = compatibleMates.filter((c) => c.hostSocketId === socket.id);
+      let pick: CompatibleMateCandidate | undefined =
+        exactForSocket.find((c) => c.alreadyAttachedCount === 0) ?? exactForSocket[0];
+
+      if (!pick && socket.connectsToId) {
+        const def = CUSTOM_PARAMETRIC_ASSETS.find((a) => a.id === socket.connectsToId);
+        if (def) {
+          const childRecipe = getDefaultCustomAssetRecipe(def.id);
+          const childSockets = resolvePartSockets(childRecipe);
+          const cs =
+            childSockets.find((s) => s.socketId === socket.socketId) ?? childSockets[0];
+          if (cs) {
+            pick = {
+              targetId: def.id,
+              targetLabel: def.shortLabel ?? def.name,
+              hostSocketId: socket.id,
+              hostSocketName: socket.label ?? socket.id,
+              childSocketId: cs.id,
+              childSocketName: cs.label ?? cs.id,
+              socketTypeId: socket.socketId,
+              protocol: socket.protocol ?? socket.socketId,
+              summary: `Mates directly to ${socket.label ?? socket.id}`,
+              relation: 'accepts_part',
+              exactSocketMatch: true,
+              alreadyAttachedCount: 0,
+            };
+          }
+        }
+      }
+
+      if (!pick && compatibleMates.length > 0) {
+        const sameType = compatibleMates.find((c) => c.socketTypeId === socket.socketId);
+        if (sameType) {
+          pick = {
+            ...sameType,
+            hostSocketId: socket.id,
+            hostSocketName: socket.label ?? socket.id,
+          };
+        }
+      }
+
+      if (pick) {
+        handleSnapMate(pick);
+      } else {
+        showToast(`Socket "${socket.label ?? socket.id}" ready — open Assembly Bay to pick a mate`);
+      }
+    },
+    [compatibleMates, handleSnapMate, showToast],
+  );
+
+  const handleArmLotPlacement = useCallback(
+    (candidate: {
+      label: string;
+      assetId: string;
+      customRecipe?: ProceduralRecipe;
+      skuNumber?: string;
+      priceUsd?: number;
+    }) => {
+      setSpatialPlaceArmed(false);
+      setCaliperArmed(false);
+      setLotPlaceCandidate({
+        ...candidate,
+        lotYawDeg: 0,
+      });
+      showToast(`Lot Grid armed for "${candidate.label}" — click anywhere on the 0.50m floor grid`);
+    },
+    [showToast],
+  );
+
+  const handleLotGridPlace = useCallback(
+    (posM: [number, number, number]) => {
+      if (!lotPlaceCandidate) return;
+      const baseRecipe =
+        lotPlaceCandidate.customRecipe ?? getDefaultCustomAssetRecipe(lotPlaceCandidate.assetId);
+      const yawRad = (lotPlaceCandidate.lotYawDeg * Math.PI) / 180;
+      const qy = Number(Math.sin(yawRad * 0.5).toFixed(4));
+      const qw = Number(Math.cos(yawRad * 0.5).toFixed(4));
+      const attachmentId = `lot_${posM[0].toFixed(2)}_${posM[2].toFixed(2)}_${lotPlaceCandidate.assetId}`;
+      const nextItem: AttachedAssemblyChild = {
+        attachmentId,
+        childAssetId: lotPlaceCandidate.assetId,
+        childLabel: lotPlaceCandidate.label,
+        hostSocketId: 'lot_grid_050m',
+        hostSocketName: `Lot Grid (${posM[0].toFixed(1)}m, ${posM[2].toFixed(1)}m)`,
+        childSocketId: 'ground_footprint',
+        childSocketName: 'Bottom-Center Datum (y=0)',
+        socketTypeId: 'lot_grid_050m',
+        protocol: '0.50m Lot Snap',
+        seed: baseRecipe.seed,
+        positionM: posM,
+        quaternion: [0, qy, 0, qw],
+        axis: [0, 1, 0],
+        distanceErrorM: 0,
+        compatible: true,
+        summary: `Placed on 0.50m lot grid at (${posM[0].toFixed(2)}m, ${posM[2].toFixed(2)}m)`,
+        placementMode: 'lot_grid',
+        lotPositionM: posM,
+        lotYawDeg: lotPlaceCandidate.lotYawDeg,
+        customRecipe: lotPlaceCandidate.customRecipe,
+        skuNumber: lotPlaceCandidate.skuNumber,
+        priceUsd: lotPlaceCandidate.priceUsd,
+      };
+      setAttachedChildren((prev) => {
+        const filtered = prev.filter((c) => c.attachmentId !== attachmentId);
+        return [...filtered, nextItem];
+      });
+      showToast(
+        `Placed "${lotPlaceCandidate.label}" at (${posM[0].toFixed(1)}m, ${posM[2].toFixed(1)}m)`,
+      );
+    },
+    [lotPlaceCandidate, showToast],
+  );
+
+  const handleClearLotItems = useCallback(() => {
+    setAttachedChildren((prev) => prev.filter((c) => c.placementMode !== 'lot_grid'));
+    setLotPlaceCandidate(null);
+    showToast('Cleared lot-grid placed items');
+  }, [showToast]);
+
+  const handleAddSkuToCart = useCallback(
+    (sku: HomeDepotSkuRecord) => {
+      setProjectCart((prev) => addSkuToCart(prev, sku, 1));
+      showToast(`Added ${sku.skuNumber} (${sku.realDimsLabel}) to Project Cart`);
+    },
+    [showToast],
+  );
+
+  const handleAddRecipeToCart = useCallback(
+    (targetRecipe: ProceduralRecipe) => {
+      setProjectCart((prev) => addBuilderRecipeToCart(prev, cloneRecipe(targetRecipe), undefined, 1));
+      showToast(`Added "${targetRecipe.name}" to Project Cart`);
+    },
+    [showToast],
+  );
+
+  const handleSendHouseBomToCart = useCallback(
+    (bomItems: HouseBuilderOverlaySnapshot['bomItems']) => {
+      setProjectCart((prev) => importHouseBomToCart(prev, bomItems));
+      showToast(`Imported ${bomItems.length} Modular House BOM line items to Project Cart`);
+    },
+    [showToast],
+  );
+
+  const handleUpdateCartQty = useCallback((itemId: string, nextQty: number) => {
+    setProjectCart((prev) => updateCartItemQty(prev, itemId, nextQty));
+  }, []);
+
+  const handleRemoveCartItem = useCallback((itemId: string) => {
+    setProjectCart((prev) => removeCartItem(prev, itemId));
+  }, []);
+
+  const handleClearCart = useCallback(() => {
+    setProjectCart([]);
+    showToast('Cleared Project Cart');
+  }, [showToast]);
+
+  const handleDownloadCartCsv = useCallback(() => {
+    const csv = formatProjectCartCsv(projectCart);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `meraki_project_cart_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Downloaded Project Cart CSV receipt');
+  }, [projectCart, showToast]);
+
   const handleOpenAssemblyBay = useCallback(() => {
     setInspectedPart(null);
     setIsoCalibrationOpen(false);
@@ -2119,9 +2192,6 @@ export default function App() {
 
   return (
     <main
-      onDragOver={handleWindowDragOver}
-      onDragLeave={handleWindowDragLeave}
-      onDrop={(e) => void handleWindowDrop(e)}
       className={`relative w-screen h-screen overflow-hidden transition-colors duration-200 ${mainBgClass}`}
       data-family={recipe.family}
       data-profession={professionId}
@@ -2142,6 +2212,7 @@ export default function App() {
         benchTest={benchTest}
         pokeMode={pokeMode}
         spatialPlaceArmed={spatialPlaceArmed}
+        lotPlaceArmed={Boolean(lotPlaceCandidate)}
         isEmbeddedHost={isEmbeddedHost}
         attachedChildren={attachedChildren}
         simVisualFx={simVisualFx}
@@ -2149,6 +2220,8 @@ export default function App() {
         caliperPointA={caliperPointA}
         caliperPointB={caliperPointB}
         onCaliperPointPick={handleCaliperPointPick}
+        onLotGridPlace={handleLotGridPlace}
+        onPartSocketClick={handlePartSocketClick}
         onDialAngleChange={handleDialAngleChange}
         onAuditUpdate={handleAuditUpdate}
         onCapabilitiesReady={setCapabilities}
@@ -2160,6 +2233,43 @@ export default function App() {
         onSpatialStatusChange={setSpatialStatus}
         onSpatialPlaceCommit={handleSpatialPlaceCommit}
       />
+
+      {/* Armed 0.50m Lot-Grid Placement Banner (Stamp multiple items, rotate 90°, or exit) */}
+      {lotPlaceCandidate && (
+        <div
+          role="region"
+          aria-label="Lot Grid Placement Controls"
+          data-testid="lot-place-armed-bar"
+          className="fixed top-[64px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 bg-[#0e1a16] border border-emerald-500/65 text-[#e6fff5] text-xs px-3.5 py-1.5 rounded-md shadow-xl"
+        >
+          <span className="font-semibold text-emerald-300 truncate max-w-[220px]">
+            0.50m Lot Stamp: {lotPlaceCandidate.label}
+          </span>
+          <span className="font-mono text-[11px] text-emerald-200/80">
+            {lotPlaceCandidate.lotYawDeg}°
+          </span>
+          <button
+            type="button"
+            data-testid="lot-place-rotate-btn"
+            onClick={() =>
+              setLotPlaceCandidate((prev) =>
+                prev ? { ...prev, lotYawDeg: (prev.lotYawDeg + 90) % 360 } : null,
+              )
+            }
+            className="px-2 py-0.5 text-[11px] font-medium rounded border border-emerald-500/45 bg-[#152b23] hover:bg-[#1c3b30] text-emerald-100 cursor-pointer whitespace-nowrap"
+          >
+            Rotate 90°
+          </button>
+          <button
+            type="button"
+            data-testid="lot-place-done-btn"
+            onClick={() => setLotPlaceCandidate(null)}
+            className="px-2.5 py-0.5 text-[11px] font-semibold rounded bg-emerald-400 text-[#07130e] hover:bg-emerald-300 cursor-pointer whitespace-nowrap"
+          >
+            Done
+          </button>
+        </div>
+      )}
 
       {/* Armed-but-not-yet-dragging Spatial Bubble Guidance Whisper */}
       {spatialPlaceArmed && (spatialStatus.phase === 'idle' || spatialStatus.phase === 'ready_in_bubble') && (
@@ -2338,13 +2448,30 @@ export default function App() {
         }}
       />
 
-      {/* Live Interactive Asset HUD (Emergency Trainers / Photo Frame / Keypad Lock / Harvest / Vehicle Controls) */}
+      {/* Live Interactive Asset HUD (Emergency Trainers / Photo Frame / Keypad Lock / Harvest / House & Lot Controls) */}
       <InteractiveAssetHud
-        state={fmuInspectorOpen ? null : interactiveState}
+        state={interactiveState}
         onDispatch={handleInteractiveDispatch}
         onUploadFramePhoto={handleUploadFramePhoto}
         isGrowTimelapseRunning={isGrowTimelapseRunning}
         showAedPadsOnVrm={Boolean(lookDev.showAedPadsOnVrm)}
+        onSendHouseBomToCart={handleSendHouseBomToCart}
+        onExportEngineeringPdf={handleExportPdf}
+        fpWalkActive={Boolean(lookDev.firstPersonWalkMode)}
+        onToggleFpWalk={() =>
+          handleChangeLookDev(
+            lookDev.firstPersonWalkMode
+              ? { firstPersonWalkMode: false }
+              : { firstPersonWalkMode: true, vrmWalkMode: false },
+          )
+        }
+        partSocketsVisible={Boolean(lookDev.showPartSockets)}
+        onTogglePartSockets={() =>
+          handleChangeLookDev({ showPartSockets: !lookDev.showPartSockets })
+        }
+        lotPlacedCount={attachedChildren.filter((c) => c.placementMode === 'lot_grid').length}
+        onQuickPlaceOnLot={(assetId, label) => handleArmLotPlacement({ assetId, label })}
+        onClearLotItems={handleClearLotItems}
       />
 
       {/* Top Co-Designer Bar + Profession Switcher + Mode-Aware Studio Actions */}
@@ -2391,10 +2518,7 @@ export default function App() {
         onExportElysium={handleExportElysium}
         onExportGlb={handleExportGlb}
         onExportAtlas={handleExportAtlas}
-        onExportFmu={() => void handleExportFmu()}
-        onOpenFmuInspector={handleOpenFmuInspector}
-        fmuInspectorOpen={fmuInspectorOpen}
-        isExportingFmu={isExportingFmu}
+        onExportPdf={handleExportPdf}
       />
 
       {/* Keep-Open Live Left Side Shelf Library (non-dimming so 3D viewport stays interactive!) */}
@@ -2413,6 +2537,7 @@ export default function App() {
             activeRecipe={recipe}
             savedBlueprints={kitBlueprints}
             prefs={libraryPrefs}
+            projectCart={projectCart}
             onClose={() => setLibraryDrawerOpen(false)}
             onOpenQuickJump={() => {
               setLibraryDrawerOpen(false);
@@ -2432,6 +2557,13 @@ export default function App() {
             onToggleKeepOpen={() =>
               setLibraryPrefs((prev) => ({ ...prev, keepOpen: !prev.keepOpen }))
             }
+            onAddSkuToCart={handleAddSkuToCart}
+            onAddRecipeToCart={handleAddRecipeToCart}
+            onUpdateCartQty={handleUpdateCartQty}
+            onRemoveCartItem={handleRemoveCartItem}
+            onClearCart={handleClearCart}
+            onDownloadCartCsv={handleDownloadCartCsv}
+            onArmLotPlacement={handleArmLotPlacement}
           />
         </Suspense>
       )}
@@ -2476,81 +2608,8 @@ export default function App() {
             onLoadFromKit={handleLoadFromKit}
             onDeleteFromKit={handleDeleteFromKit}
             onToast={showToast}
-            onExportFmu={() => void handleExportFmu()}
-            onOpenFmuInspector={handleOpenFmuInspector}
-            isExportingFmu={isExportingFmu}
           />
         </Suspense>
-      )}
-
-      {/* Gemmai ∞ FMI 3.0 + FMI-LS-WASM Live Co-Sim Inspector Drawer */}
-      <FmuCoSimInspectorDrawer
-        open={fmuInspectorOpen}
-        recipe={recipe}
-        muted={muted}
-        incomingPayload={incomingFmuPayload}
-        onClose={() => setFmuInspectorOpen(false)}
-        onBuildCurrentAssetFmu={handleBuildCurrentAssetFmu}
-        onMountExternalGlb={async (glbBytes, label, fmuHint) => {
-          if (!viewportApiRef.current) {
-            throw new Error('3D Studio Viewport not initialized');
-          }
-          return viewportApiRef.current.loadExternalGlbBytes(glbBytes, label, fmuHint);
-        }}
-        onUnloadExternalGlb={() => {
-          viewportApiRef.current?.unloadExternalGlb();
-        }}
-        onApplyLivePose={(qPos, qVel, impulse) => {
-          viewportApiRef.current?.applyFmuLivePose(qPos, qVel, impulse);
-        }}
-        onToggleMute={handleToggleMute}
-        onToast={showToast}
-      />
-
-      {/* Window-Level .FMU Drop Overlay */}
-      {windowFmuDragOver && !fmuInspectorOpen && (
-        <div
-          data-testid="fmu-window-drop-overlay"
-          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#0b0d19]/82"
-        >
-          <div className="rounded-xl bg-[#0b0d19] border-2 border-dashed border-[#0095ff] px-8 py-6 text-center shadow-[0_0_40px_rgba(0,149,255,0.28)]">
-            <div className="text-sm font-bold text-[#f7f2df]">
-              Drop <span className="text-[#d4af37]">.FMU</span> Archive for Gemmai ∞ Live Co-Sim
-            </div>
-            <div className="text-xs text-[#72c8ff] mt-1 font-mono-tabular">
-              Unpacks FMI 3.0 + FMI-LS-WASM + GLB at 144 Hz in memory
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 1-Click "Inspect in Live Co-Sim" Action Banner After .FMU Export */}
-      {lastExportedFmu && !fmuInspectorOpen && (
-        <div
-          role="status"
-          data-testid="fmu-export-inspect-banner"
-          className="fixed top-[104px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 bg-[#0b0d19] border border-[#d4af37]/70 text-[#f5ecd0] text-xs px-3.5 py-2 rounded-lg shadow-[0_10px_34px_rgba(0,0,0,0.65),0_0_18px_rgba(0,149,255,0.2)]"
-        >
-          <span className="font-mono-tabular text-[11px] text-[#72c8ff]">
-            {lastExportedFmu.filename} ({lastExportedFmu.packagingMs.toFixed(1)} ms)
-          </span>
-          <button
-            type="button"
-            data-testid="fmu-inspect-exported-btn"
-            onClick={handleInspectLastExportedFmu}
-            className="px-2.5 py-1 text-[11px] font-semibold rounded bg-[#0095ff] text-[#0b0d19] hover:bg-[#33abff] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            Inspect in Live Co-Sim
-          </button>
-          <button
-            type="button"
-            onClick={() => setLastExportedFmu(null)}
-            aria-label="Dismiss FMU inspect prompt"
-            className="text-[#8a9ab8] hover:text-white text-xs px-1 cursor-pointer"
-          >
-            ×
-          </button>
-        </div>
       )}
 
       {/* Quiet Transient Feedback Toast (Bottom-Top edge, never blocks subject) */}
@@ -2644,10 +2703,6 @@ export default function App() {
           onOpenAssemblyBay={handleOpenAssemblyBay}
           onCopyRobotSpec={handleCopyRobotSpec}
           onDownloadRobotSpec={handleDownloadRobotSpec}
-          onExportFmu={() => void handleExportFmu()}
-          onOpenFmuInspector={handleOpenFmuInspector}
-          fmuInspectorOpen={fmuInspectorOpen}
-          isExportingFmu={isExportingFmu}
           onSelectFamily={handleSelectFamily}
           onSelectCustomAsset={handleSelectCustomAsset}
           onOpenLibrary={() => {

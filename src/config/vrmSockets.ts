@@ -219,6 +219,59 @@ export function classifyUsageCategory(
   if (cid === 'elec_solar_power_station_v1') {
     return 'electronics';
   }
+  if (cid.startsWith('const_')) {
+    if (
+      cid === 'const_miter_saw_v1' ||
+      cid === 'const_paint_station_v1' ||
+      cid === 'const_hardware_organizer_v1' ||
+      cid === 'const_jobsite_safety_v1' ||
+      cid === 'const_tool_chest_v1' ||
+      cid === 'const_air_compressor_v1' ||
+      cid === 'const_drywall_tile_station_v1' ||
+      cid === 'const_lawn_pressure_washer_v1'
+    ) {
+      return 'handheld_tool';
+    }
+    if (cid === 'const_elec_roughin_v1' || cid === 'const_smart_home_security_v1') {
+      return 'electronics';
+    }
+    if (
+      cid === 'const_hvac_unit_v1' ||
+      cid === 'const_cement_mixer_v1' ||
+      cid === 'const_water_heater_v1' ||
+      cid === 'const_kitchen_appliances_v1' ||
+      cid === 'const_lighting_ceiling_fan_v1' ||
+      cid === 'const_storm_seismic_retro_v1' ||
+      cid === 'const_solar_ev_station_v1' ||
+      cid === 'const_crawlspace_sump_v1' ||
+      cid === 'const_house_appliance_suite_v1' ||
+      cid === 'const_house_bath_shower_suite_v1' ||
+      cid.startsWith('const_appliance_') ||
+      cid === 'const_house_vanity_sink_v1' ||
+      cid === 'const_house_laundry_station_v1' ||
+      cid === 'const_house_gym_equipment_v1'
+    ) {
+      return 'appliance';
+    }
+    if (
+      cid === 'const_house_media_hearth_set_v1' ||
+      cid === 'const_house_patio_pergola_v1' ||
+      cid === 'const_house_bed_suite_v1' ||
+      cid === 'const_house_toilet_bidet_v1'
+    ) {
+      return 'seating';
+    }
+    if (
+      cid === 'const_workbench_sawhorse_v1' ||
+      cid === 'const_kitchen_cabinet_v1' ||
+      cid === 'const_garage_rack_shelving_v1' ||
+      cid === 'const_house_dresser_wardrobe_v1' ||
+      cid === 'const_house_office_bookcase_v1'
+    ) {
+      return 'table_surface';
+    }
+    return 'interactive_architecture';
+  }
   if (cid.startsWith('wpn_') || cat.includes('weapon') || cat.includes('armory')) {
     return 'weapon';
   }
@@ -343,6 +396,7 @@ export function classifyUsageCategory(
     cid.includes('excavator') ||
     cid.includes('b747') ||
     cid.includes('cow') ||
+    cid.includes('horse') ||
     cid.includes('trex') ||
     cid.includes('brachio') ||
     cid === 'boat_fishing_skiff_v1' ||

@@ -8,11 +8,11 @@ export interface SynthesizedPbrMaps {
   roughnessCanvas: HTMLCanvasElement;
   aoCanvas: HTMLCanvasElement;
   emissiveCanvas: HTMLCanvasElement;
-  albedoTex: THREE.CanvasTexture;
-  normalTex: THREE.CanvasTexture;
-  roughnessTex: THREE.CanvasTexture;
-  aoTex: THREE.CanvasTexture;
-  emissiveTex: THREE.CanvasTexture;
+  albedoTex: THREE.Texture;
+  normalTex: THREE.Texture;
+  roughnessTex: THREE.Texture;
+  aoTex: THREE.Texture;
+  emissiveTex: THREE.Texture;
   dispose: () => void;
 }
 
@@ -123,30 +123,46 @@ export function synthesizePbrMaps(
     }
   }
 
-  const makeCanvas = () => {
-    const c = document.createElement('canvas');
-    c.width = n;
-    c.height = n;
-    return c;
+  const hasDomCanvas =
+    typeof document !== 'undefined' && typeof document.createElement === 'function';
+
+  const makeBufferSurface = () => {
+    if (hasDomCanvas) {
+      const c = document.createElement('canvas');
+      c.width = n;
+      c.height = n;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        const img = ctx.createImageData(n, n);
+        return { canvas: c, ctx, img, data: img.data };
+      }
+    }
+    const stub = { width: n, height: n } as HTMLCanvasElement;
+    return {
+      canvas: stub,
+      ctx: null,
+      img: null,
+      data: new Uint8ClampedArray(n * n * 4),
+    };
   };
 
-  const albedoCanvas = makeCanvas();
-  const normalCanvas = makeCanvas();
-  const roughnessCanvas = makeCanvas();
-  const aoCanvas = makeCanvas();
-  const emissiveCanvas = makeCanvas();
+  const albedoSurf = makeBufferSurface();
+  const normalSurf = makeBufferSurface();
+  const roughnessSurf = makeBufferSurface();
+  const aoSurf = makeBufferSurface();
+  const emissiveSurf = makeBufferSurface();
 
-  const albedoCtx = albedoCanvas.getContext('2d')!;
-  const normalCtx = normalCanvas.getContext('2d')!;
-  const roughCtx = roughnessCanvas.getContext('2d')!;
-  const aoCtx = aoCanvas.getContext('2d')!;
-  const emCtx = emissiveCanvas.getContext('2d')!;
+  const albedoCanvas = albedoSurf.canvas;
+  const normalCanvas = normalSurf.canvas;
+  const roughnessCanvas = roughnessSurf.canvas;
+  const aoCanvas = aoSurf.canvas;
+  const emissiveCanvas = emissiveSurf.canvas;
 
-  const albedoImg = albedoCtx.createImageData(n, n);
-  const normalImg = normalCtx.createImageData(n, n);
-  const roughImg = roughCtx.createImageData(n, n);
-  const aoImg = aoCtx.createImageData(n, n);
-  const emImg = emCtx.createImageData(n, n);
+  const albedoImg = { data: albedoSurf.data };
+  const normalImg = { data: normalSurf.data };
+  const roughImg = { data: roughnessSurf.data };
+  const aoImg = { data: aoSurf.data };
+  const emImg = { data: emissiveSurf.data };
 
   const sampleH = (x: number, y: number): number => {
     const wx = ((x % n) + n) % n;
@@ -238,14 +254,22 @@ export function synthesizePbrMaps(
     }
   }
 
-  albedoCtx.putImageData(albedoImg, 0, 0);
-  normalCtx.putImageData(normalImg, 0, 0);
-  roughCtx.putImageData(roughImg, 0, 0);
-  aoCtx.putImageData(aoImg, 0, 0);
-  emCtx.putImageData(emImg, 0, 0);
-
-  const setupTex = (canvas: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture => {
-    const tex = new THREE.CanvasTexture(canvas);
+  const setupTex = (
+    surf: ReturnType<typeof makeBufferSurface>,
+    isColor: boolean,
+  ): THREE.Texture => {
+    let tex: THREE.Texture;
+    if (surf.ctx && surf.img) {
+      surf.ctx.putImageData(surf.img, 0, 0);
+      tex = new THREE.CanvasTexture(surf.canvas);
+    } else {
+      const raw = new Uint8Array(surf.data.buffer, surf.data.byteOffset, surf.data.byteLength);
+      const dt = new THREE.DataTexture(raw, n, n, THREE.RGBAFormat);
+      dt.generateMipmaps = true;
+      dt.minFilter = THREE.LinearMipmapLinearFilter;
+      dt.magFilter = THREE.LinearFilter;
+      tex = dt;
+    }
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -254,11 +278,11 @@ export function synthesizePbrMaps(
     return tex;
   };
 
-  const albedoTex = setupTex(albedoCanvas, true);
-  const normalTex = setupTex(normalCanvas, false);
-  const roughnessTex = setupTex(roughnessCanvas, false);
-  const aoTex = setupTex(aoCanvas, false);
-  const emissiveTex = setupTex(emissiveCanvas, true);
+  const albedoTex = setupTex(albedoSurf, true);
+  const normalTex = setupTex(normalSurf, false);
+  const roughnessTex = setupTex(roughnessSurf, false);
+  const aoTex = setupTex(aoSurf, false);
+  const emissiveTex = setupTex(emissiveSurf, true);
 
   return {
     albedoCanvas,
@@ -315,6 +339,8 @@ export function buildMaterialBundle(
     normalScale: new THREE.Vector2(params.normalStrength, params.normalStrength),
     roughnessMap: maps.roughnessTex,
     roughness: 1.0,
+    aoMap: maps.aoTex,
+    aoMapIntensity: 0.62,
     metalness: isGlass ? 0.04 : params.metalness,
     clearcoat: params.clearcoat,
     clearcoatRoughness: Math.max(0.04, params.roughness * 0.45),
@@ -353,8 +379,11 @@ export function buildMaterialBundle(
   // Accent machined hardware (gold/brass/amber/copper contrast)
   const accent = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(params.accentColor),
+    normalMap: maps.normalTex,
+    normalScale: new THREE.Vector2(0.12, 0.12),
     roughness: 0.18,
     metalness: 0.92,
+    anisotropy: 0.68,
     clearcoat: 0.6,
     clearcoatRoughness: 0.1,
     envMapIntensity: 1.45,

@@ -312,7 +312,7 @@ export function buildCrawlerUndercarriage(opts: CrawlerUndercarriageOptions): Cr
       tooth.translate(0, Math.cos(a) * (sprocketR * 0.90), Math.sin(a) * (sprocketR * 0.90));
       parts.push(tooth);
     }
-    return mergeStaticGeometries(parts);
+    return mergeStaticGeometries(parts, 'none');
   };
   const sprocketGeo = buildSprocketGeo();
   disposables.push(sprocketGeo);
@@ -361,7 +361,7 @@ export function buildCrawlerUndercarriage(opts: CrawlerUndercarriageOptions): Cr
   chainLink.translate(0, -0.016, 0);
   shoeParts.push(chainLink);
 
-  const shoeGeo = mergeStaticGeometries(shoeParts);
+  const shoeGeo = mergeStaticGeometries(shoeParts, 'none');
   disposables.push(shoeGeo);
 
   const leftGrousers = new THREE.InstancedMesh(shoeGeo, chassisMat, SHOE_COUNT);

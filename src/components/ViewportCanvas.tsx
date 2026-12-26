@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { runSanityGateAudit } from '../audit/sanityGate';
 import { foleySynth } from '../audio/foleySynth';
 import {
@@ -36,8 +35,8 @@ import {
   exportElysiumMultiLodBundle,
   exportFourPanelPbrAtlas,
   exportGlbAndSidecar,
-  serializeCleanGlbBytes,
 } from '../export/exporter';
+import { triggerEngineeringPdfDownload } from '../export/engineeringPdfReport';
 import { generateAssetForRecipe } from '../families';
 import { AssetInteractiveOverlayState, GeneratedAssetHandle } from '../families/types';
 import { buildMaterialBundle, MaterialBundle } from '../materials/pbrForge';
@@ -75,12 +74,6 @@ import {
   buildCaliperGizmoGroup,
   buildIsoDimensionCageGroup,
 } from '../viewport/calibrationGizmos';
-import {
-  buildFmuHardwareDigitalTwinFallback,
-  buildFmuKintsugiTurntableStage,
-  type FmuExplicitJointMeta,
-  type FmuMountVisualHint,
-} from '../viewport/fmuDigitalTwins';
 import { AovOverrideManager, createStudioRig, StudioRig } from '../viewport/lookdev';
 import { SpatialRealityPreviewManager } from '../viewport/spatialRealities';
 import {
@@ -126,19 +119,7 @@ export interface ViewportApi {
     lodSummary: string;
   }>;
   exportPbrAtlas: () => Promise<string>;
-  captureCleanGlbBytes: () => Promise<Uint8Array>;
-  loadExternalGlbBytes: (
-    glbBytes: Uint8Array,
-    label?: string,
-    fmuHint?: FmuMountVisualHint,
-  ) => Promise<{
-    meshCount: number;
-    jointCount: number;
-    usedProceduralFallback: boolean;
-    boundsM: { w: number; h: number; d: number };
-  }>;
-  unloadExternalGlb: () => void;
-  applyFmuLivePose: (qPos: ArrayLike<number>, qVel: ArrayLike<number>, impulse?: number) => void;
+  exportEngineeringPdf: () => Promise<{ filename: string; pageCount: number; byteLength: number }>;
   dispatchInteractiveAction: (action: string, payload?: string) => void;
   exitSpatialBubble: () => void;
   armPlaceAnother: () => void;
@@ -151,6 +132,7 @@ interface ViewportCanvasProps {
   benchTest: boolean;
   pokeMode: boolean;
   spatialPlaceArmed?: boolean;
+  lotPlaceArmed?: boolean;
   caliperArmed?: boolean;
   caliperPointA?: CaliperPoint3D | null;
   caliperPointB?: CaliperPoint3D | null;
@@ -174,6 +156,8 @@ interface ViewportCanvasProps {
   onSpatialStatusChange?: (status: SpatialBubbleStatus) => void;
   onSpatialPlaceCommit?: (placement: SpatialPlacementPose, contract: ElysiumInteractionContract) => void;
   onCaliperPointPick?: (point: CaliperPoint3D) => void;
+  onLotGridPlace?: (posM: [number, number, number]) => void;
+  onPartSocketClick?: (socket: PartSocket) => void;
 }
 
 interface CachedOrigPbr {
@@ -291,69 +275,21 @@ function applySimVisualFxToObject(
   });
 }
 
-const DISPOSABLE_MATERIAL_TEXTURE_SLOTS = [
-  'map',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-  'aoMap',
-  'emissiveMap',
-  'bumpMap',
-  'alphaMap',
-  'lightMap',
-  'displacementMap',
-  'clearcoatMap',
-  'clearcoatNormalMap',
-  'clearcoatRoughnessMap',
-  'sheenColorMap',
-  'sheenRoughnessMap',
-  'transmissionMap',
-  'thicknessMap',
-  'specularIntensityMap',
-  'specularColorMap',
-  'iridescenceMap',
-  'iridescenceThicknessMap',
-  'anisotropyMap',
-] as const;
-
 function disposeObjectTree(group: THREE.Object3D): void {
-  const disposedGeos = new Set<THREE.BufferGeometry>();
-  const disposedMats = new Set<THREE.Material>();
-  const disposedTextures = new Set<THREE.Texture>();
-
   group.traverse((obj) => {
-    const inst = obj as THREE.InstancedMesh;
-    if (inst.isInstancedMesh && typeof inst.dispose === 'function') {
-      inst.dispose();
-    }
-    const renderable = obj as THREE.Mesh | THREE.Line | THREE.Points | THREE.Sprite;
-    if (renderable.geometry && !disposedGeos.has(renderable.geometry)) {
-      disposedGeos.add(renderable.geometry);
-      renderable.geometry.dispose();
-    }
-    if (renderable.material) {
+    const m = obj as THREE.Mesh;
+    if (m.geometry) m.geometry.dispose();
+    if (m.material) {
       const disposeMat = (mat: THREE.Material) => {
-        if (disposedMats.has(mat)) return;
-        disposedMats.add(mat);
-        const record = mat as unknown as Record<string, unknown>;
-        for (const slot of DISPOSABLE_MATERIAL_TEXTURE_SLOTS) {
-          const candidate = record[slot];
-          if (
-            candidate &&
-            typeof candidate === 'object' &&
-            typeof (candidate as THREE.Texture).dispose === 'function'
-          ) {
-            const tex = candidate as THREE.Texture;
-            if (!disposedTextures.has(tex)) {
-              disposedTextures.add(tex);
-              tex.dispose();
-            }
-          }
-        }
+        const std = mat as THREE.MeshStandardMaterial;
+        if (std.map) std.map.dispose();
+        if (std.normalMap) std.normalMap.dispose();
+        if (std.roughnessMap) std.roughnessMap.dispose();
+        if (std.aoMap) std.aoMap.dispose();
         mat.dispose();
       };
-      if (Array.isArray(renderable.material)) renderable.material.forEach(disposeMat);
-      else disposeMat(renderable.material);
+      if (Array.isArray(m.material)) m.material.forEach(disposeMat);
+      else disposeMat(m.material);
     }
   });
 }
@@ -433,135 +369,6 @@ function clonePlacedAssetSnapshot(sourceRoot: THREE.Group): THREE.Group {
   return snapshot;
 }
 
-interface FmuJointBinding {
-  obj: THREE.Object3D;
-  basePos: THREE.Vector3;
-  baseRot: THREE.Euler;
-  dofIndex: number;
-  axis: 'x' | 'y' | 'z';
-  mode: 'rot' | 'linear_y' | 'linear_x';
-  scale: number;
-  offset: number;
-  minDelta: number;
-  maxDelta: number;
-  explicit: boolean;
-}
-
-const FMU_JOINT_NAME_RE =
-  /(joint|j\d+|arm|leg|foot|hand|link|spine|lift|carriage|rail|rotor|spin|hinge|door|lid|wheel|axle|boom|bucket|blade|lever|turret|pivot|fan|pulley|wrist|elbow|shoulder|gripper)/i;
-const FMU_LINEAR_NAME_RE = /(lift|carriage|rail|piston|slider|linear|prismatic)/i;
-const FMU_EXPLICIT_REVOLUTE_RE = /(?:^|_)(pitch|roll|yaw)$/i;
-
-function discoverFmuJointBindings(root: THREE.Object3D): FmuJointBinding[] {
-  const bindings: FmuJointBinding[] = [];
-  const seen = new Set<THREE.Object3D>();
-  const axesCycle: Array<'x' | 'y' | 'z'> = ['y', 'x', 'z'];
-
-  // Pass 1: Explicit multi-DOF hardware digital twin joint tags (`userData.fmuJoint`)
-  root.traverse((obj) => {
-    if (obj === root || seen.has(obj)) return;
-    const explicitMeta = obj.userData?.fmuJoint as FmuExplicitJointMeta | undefined;
-    if (!explicitMeta) return;
-    seen.add(obj);
-    bindings.push({
-      obj,
-      basePos: obj.position.clone(),
-      baseRot: obj.rotation.clone(),
-      dofIndex: Math.max(0, Math.floor(explicitMeta.dofIndex)),
-      axis: explicitMeta.axis,
-      mode: explicitMeta.mode,
-      scale: typeof explicitMeta.scale === 'number' ? explicitMeta.scale : 1.0,
-      offset: typeof explicitMeta.offset === 'number' ? explicitMeta.offset : 0.0,
-      minDelta: typeof explicitMeta.minDelta === 'number' ? explicitMeta.minDelta : -Math.PI,
-      maxDelta: typeof explicitMeta.maxDelta === 'number' ? explicitMeta.maxDelta : Math.PI,
-      explicit: true,
-    });
-  });
-
-  if (bindings.length > 0) {
-    return bindings;
-  }
-
-  // Pass 2: Named articulated nodes in external GLB scenes
-  root.traverse((obj) => {
-    if (obj === root || seen.has(obj)) return;
-    if (
-      obj.name === 'VRM_Anchors' ||
-      obj.name === 'Part_Sockets' ||
-      obj.name.startsWith('VRM_ANCHOR_') ||
-      obj.name.startsWith('PART_SOCKET_') ||
-      obj.userData.vrmAnchorContainer ||
-      obj.userData.partSocketContainer ||
-      obj.userData.isDialProxy ||
-      obj.userData.isHitProxy
-    ) {
-      return;
-    }
-    if (obj.name && FMU_JOINT_NAME_RE.test(obj.name)) {
-      seen.add(obj);
-      const lower = obj.name.toLowerCase();
-      const isRevolute = FMU_EXPLICIT_REVOLUTE_RE.test(lower);
-      const isLinear =
-        !isRevolute && (FMU_LINEAR_NAME_RE.test(lower) || lower.includes('hgr20') || lower.endsWith('_m'));
-      const axis: 'x' | 'y' | 'z' =
-        lower.includes('yaw') || lower.includes('turret')
-          ? 'y'
-          : lower.includes('pitch') || lower.includes('elbow')
-            ? 'x'
-            : lower.includes('roll')
-              ? 'z'
-              : axesCycle[bindings.length % axesCycle.length];
-      bindings.push({
-        obj,
-        basePos: obj.position.clone(),
-        baseRot: obj.rotation.clone(),
-        dofIndex: bindings.length,
-        axis,
-        mode: isLinear ? 'linear_y' : 'rot',
-        scale: isLinear ? 0.45 : 0.6,
-        offset: 0,
-        minDelta: isLinear ? -0.35 : -Math.PI,
-        maxDelta: isLinear ? 0.68 : Math.PI,
-        explicit: false,
-      });
-    }
-  });
-
-  // Pass 3: Fallback top-level child groups/meshes for untagged multi-part GLBs
-  if (bindings.length === 0) {
-    const firstLevel =
-      root.children.length === 1 && root.children[0].children.length > 0
-        ? root.children[0].children
-        : root.children;
-    for (const child of firstLevel) {
-      if (
-        child.name === 'VRM_Anchors' ||
-        child.name === 'Part_Sockets' ||
-        child.userData.vrmAnchorContainer ||
-        child.userData.partSocketContainer
-      ) {
-        continue;
-      }
-      if (bindings.length >= 8) break;
-      bindings.push({
-        obj: child,
-        basePos: child.position.clone(),
-        baseRot: child.rotation.clone(),
-        dofIndex: bindings.length,
-        axis: axesCycle[bindings.length % axesCycle.length],
-        mode: 'rot',
-        scale: 0.55,
-        offset: 0,
-        minDelta: -Math.PI,
-        maxDelta: Math.PI,
-        explicit: false,
-      });
-    }
-  }
-
-  return bindings;
-}
-
 function buildPlacementRingHelper(): THREE.Group {
   const g = new THREE.Group();
   g.name = 'SpatialPlacementRing';
@@ -616,6 +423,11 @@ function buildSpatialBubbleStageGroup(): THREE.Group {
   stage.name = 'SpatialBubbleStage';
   stage.visible = false;
 
+  const floorScaleGroup = new THREE.Group();
+  floorScaleGroup.name = 'SpatialBubbleFloorGroup';
+  floorScaleGroup.userData.isBubbleFloorGroup = true;
+  stage.add(floorScaleGroup);
+
   // Translucent dark-glass floor disc representing the player's Spatial Bubble boundary
   const floorGeo = new THREE.CircleGeometry(4.6, 64);
   floorGeo.rotateX(-Math.PI / 2);
@@ -627,9 +439,9 @@ function buildSpatialBubbleStageGroup(): THREE.Group {
   });
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
   floorMesh.position.y = -0.002;
-  stage.add(floorMesh);
+  floorScaleGroup.add(floorMesh);
 
-  // Concentric luminous spatial-bubble distance rings (1.2m, 2.6m, 4.6m perimeter)
+  // Concentric luminous spatial-bubble distance rings (1.2m, 2.6m, 4.6m perimeter; auto-scaled for houses & lots)
   const ringRadii: Array<[number, number, number, number]> = [
     [1.18, 1.205, 0x38bdf8, 0.24],
     [2.58, 2.61, 0x38bdf8, 0.2],
@@ -647,10 +459,15 @@ function buildSpatialBubbleStageGroup(): THREE.Group {
     });
     const rMesh = new THREE.Mesh(rGeo, rMat);
     rMesh.position.y = 0.001;
-    stage.add(rMesh);
+    floorScaleGroup.add(rMesh);
   }
 
-  // Translucent demo Workbench Tabletop Surface so handheld props snap naturally onto elevated surfaces
+  // Translucent demo Workbench Tabletop Surface for handheld props (hidden automatically on houses & large assets)
+  const tabletopGroup = new THREE.Group();
+  tabletopGroup.name = 'SpatialBubbleTabletopGroup';
+  tabletopGroup.userData.isSmallPropTabletop = true;
+  stage.add(tabletopGroup);
+
   const tbl = DEFAULT_BUBBLE_TABLE_SURFACE;
   const topThickness = 0.028;
   const topGeo = new THREE.BoxGeometry(tbl.halfW * 2, topThickness, tbl.halfD * 2);
@@ -663,7 +480,7 @@ function buildSpatialBubbleStageGroup(): THREE.Group {
   });
   const topMesh = new THREE.Mesh(topGeo, topMat);
   topMesh.position.set(tbl.centerX, tbl.topY - topThickness * 0.5, tbl.centerZ);
-  stage.add(topMesh);
+  tabletopGroup.add(topMesh);
 
   // Glowing perimeter trim around the tabletop surface
   const rimEdges = new THREE.EdgesGeometry(topGeo);
@@ -674,7 +491,7 @@ function buildSpatialBubbleStageGroup(): THREE.Group {
   });
   const rimLines = new THREE.LineSegments(rimEdges, rimMat);
   rimLines.position.copy(topMesh.position);
-  stage.add(rimLines);
+  tabletopGroup.add(rimLines);
 
   // Four slender legs grounding the Spatial Bubble workbench table cleanly at y = 0
   const legH = tbl.topY - topThickness;
@@ -695,7 +512,7 @@ function buildSpatialBubbleStageGroup(): THREE.Group {
   for (const [lx, lz] of legOffsets) {
     const leg = new THREE.Mesh(legGeo, legMat);
     leg.position.set(tbl.centerX + lx, legH * 0.5, tbl.centerZ + lz);
-    stage.add(leg);
+    tabletopGroup.add(leg);
   }
 
   return stage;
@@ -707,6 +524,7 @@ export function ViewportCanvas({
   benchTest,
   pokeMode,
   spatialPlaceArmed = false,
+  lotPlaceArmed = false,
   caliperArmed = false,
   caliperPointA = null,
   caliperPointB = null,
@@ -724,6 +542,8 @@ export function ViewportCanvas({
   onSpatialStatusChange,
   onSpatialPlaceCommit,
   onCaliperPointPick,
+  onLotGridPlace,
+  onPartSocketClick,
 }: ViewportCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [bootStatus, setBootStatus] = useState<'initializing' | 'ready' | 'error'>('initializing');
@@ -735,6 +555,7 @@ export function ViewportCanvas({
   const benchTestRef = useRef(benchTest);
   const pokeModeRef = useRef(pokeMode);
   const spatialPlaceArmedRef = useRef(spatialPlaceArmed);
+  const lotPlaceArmedRef = useRef(lotPlaceArmed);
   const caliperArmedRef = useRef(caliperArmed);
   const caliperPointARef = useRef<CaliperPoint3D | null>(caliperPointA);
   const caliperPointBRef = useRef<CaliperPoint3D | null>(caliperPointB);
@@ -753,6 +574,8 @@ export function ViewportCanvas({
     onSpatialStatusChange,
     onSpatialPlaceCommit,
     onCaliperPointPick,
+    onLotGridPlace,
+    onPartSocketClick,
   });
 
   recipeRef.current = recipe;
@@ -760,6 +583,7 @@ export function ViewportCanvas({
   benchTestRef.current = benchTest;
   pokeModeRef.current = pokeMode;
   spatialPlaceArmedRef.current = spatialPlaceArmed;
+  lotPlaceArmedRef.current = lotPlaceArmed;
   caliperArmedRef.current = caliperArmed;
   caliperPointARef.current = caliperPointA;
   caliperPointBRef.current = caliperPointB;
@@ -778,6 +602,8 @@ export function ViewportCanvas({
     onSpatialStatusChange,
     onSpatialPlaceCommit,
     onCaliperPointPick,
+    onLotGridPlace,
+    onPartSocketClick,
   };
 
   // Internal scene controller ref for clean parameter updates without remounting WebGL
@@ -805,7 +631,6 @@ export function ViewportCanvas({
     if (!container) return;
 
     let disposed = false;
-    let contextLost = false;
     let rafId = 0;
     let pollTimerId = 0;
     let cooldownTimerId = 0;
@@ -822,6 +647,8 @@ export function ViewportCanvas({
     let currentGroundedAnchors: VrmAnchor[] = [];
     let currentGroundOffset = { dx: 0, dy: 0, dz: 0 };
     let currentMaxExtent = 1.2;
+    let currentContactFootScale = 1.0;
+    let currentSpatialBubbleScale = 1.0;
     let colliderWireGroup: THREE.Group | null = null;
     let vrmAnchorsGroup: THREE.Group | null = null;
     let partSocketsGroup: THREE.Group | null = null;
@@ -958,6 +785,7 @@ export function ViewportCanvas({
     let activeVrmAnchor: VrmAnchor | null = null;
     let vrmEyeHeightM = 1.6;
     let prevWalkMode = Boolean(lookDevRef.current.vrmWalkMode);
+    let prevFpWalkMode = Boolean(lookDevRef.current.firstPersonWalkMode);
     let currentWalkableZones: WalkableZone[] = [];
     const vrmWalkPos = new THREE.Vector3(0.95, 0, 0);
     let vrmWalkYaw = 0;
@@ -984,19 +812,6 @@ export function ViewportCanvas({
     const placedBubbleAssetsGroup = new THREE.Group();
     placedBubbleAssetsGroup.name = 'PlacedSpatialBubbleAssets';
     placedBubbleAssetsGroup.visible = false;
-
-    // External `.fmu` Co-Sim mounted GLB state (isolated cleanly from assetRoot)
-    let fmuExternalGroup: THREE.Group | null = null;
-    let fmuExternalActive = false;
-    let fmuHasExplicitDofRig = false;
-    let fmuExternalLoadGen = 0;
-    let fmuJointBindings: FmuJointBinding[] = [];
-    const fmuMountedBounds = { w: 0.6, h: 1.2, d: 0.6 };
-    const fmuCoSimRingGroup = buildFmuKintsugiTurntableStage();
-    const fmuExternalBoundsBox = new THREE.Box3();
-    const fmuExternalSizeScratch = new THREE.Vector3();
-    const fmuRingOuter = fmuCoSimRingGroup.getObjectByName('FmuRingOuterCyan') as THREE.Mesh | undefined;
-    const fmuRingInner = fmuCoSimRingGroup.getObjectByName('FmuRingInnerGold') as THREE.Mesh | undefined;
 
     const spatialGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const spatialTablePlane = new THREE.Plane(
@@ -1080,19 +895,20 @@ export function ViewportCanvas({
       const r = recipeRef.current;
 
       if (camTransitionActive && controls) {
-        const k = 1 - Math.exp(-8.5 * dt);
+        const k = 1 - Math.exp(-7.5 * dt);
         camera.position.lerp(camGoalPos, k);
         controls.target.lerp(camGoalTarget, k);
-        if (camera.position.distanceTo(camGoalPos) < 0.004 && controls.target.distanceTo(camGoalTarget) < 0.004) {
+        if (camera.position.distanceTo(camGoalPos) < 0.006 && controls.target.distanceTo(camGoalTarget) < 0.006) {
           camera.position.copy(camGoalPos);
           controls.target.copy(camGoalTarget);
           camTransitionActive = false;
         }
       }
 
-      // 1.70m VRM Walk-Around & Walk-In Locomotion (WASD / Arrow keys; steps smoothly across decks, stairs & cabins!)
+      // 1.70m VRM Walk-Around & 1.62m First-Person Walkthrough Locomotion (WASD / Arrow keys; steps smoothly across porches, stairs & rooms!)
       let walkMoving = false;
-      if (lookDevRef.current.vrmWalkMode && controls && !camTransitionActive) {
+      const fpActive = Boolean(lookDevRef.current.firstPersonWalkMode);
+      if ((lookDevRef.current.vrmWalkMode || fpActive) && controls && !camTransitionActive) {
         const moveZ = Number(walkKeys.forward) - Number(walkKeys.backward);
         const moveX = Number(walkKeys.right) - Number(walkKeys.left);
         if (moveZ !== 0 || moveX !== 0) {
@@ -1110,7 +926,7 @@ export function ViewportCanvas({
             .addScaledVector(walkFwdScratch, moveZ)
             .addScaledVector(walkRightScratch, moveX);
           if (walkDeltaScratch.lengthSq() > 1e-6) {
-            const walkSpeed = currentWalkableZones.length > 0 ? 1.65 : 2.25;
+            const walkSpeed = currentWalkableZones.length > 0 ? 1.85 : 2.35;
             walkDeltaScratch.normalize().multiplyScalar(walkSpeed * dt);
             camera.position.add(walkDeltaScratch);
             controls.target.add(walkDeltaScratch);
@@ -1123,18 +939,24 @@ export function ViewportCanvas({
               vrmWalkPos.y = THREE.MathUtils.lerp(vrmWalkPos.y, sample.floorY, floorLerp);
               vrmWalkYaw = Math.atan2(walkDeltaScratch.x, walkDeltaScratch.z);
               vrmStridePhase += dt * 9.5;
-              if (vrmAvatarRef) {
+              if (vrmAvatarRef && !fpActive) {
                 vrmAvatarRef.position.copy(vrmWalkPos);
                 vrmAvatarRef.rotation.set(0, vrmWalkYaw, 0);
                 animateVrmWalkStride(vrmAvatarRef, vrmStridePhase, 1, sample.crouch01);
               }
-              vrmEyeHeightM = sample.isInterior
-                ? sample.floorY + 1.24
-                : sample.eyeY - 0.04;
+              vrmEyeHeightM = fpActive
+                ? sample.floorY + 1.62
+                : sample.isInterior
+                  ? sample.floorY + 1.24
+                  : sample.eyeY - 0.04;
               if (sample.zoneLabel !== lastWalkZoneLabel) {
                 lastWalkZoneLabel = sample.zoneLabel;
-                callbacksRef.current.onStatusToast(`VRM walking: ${sample.zoneLabel}`);
+                callbacksRef.current.onStatusToast(
+                  fpActive ? `Walkthrough: ${sample.zoneLabel}` : `VRM walking: ${sample.zoneLabel}`,
+                );
               }
+            } else if (fpActive) {
+              vrmEyeHeightM = 1.62;
             }
           }
           const eyeLerp = 1 - Math.exp(-12 * dt);
@@ -1144,6 +966,7 @@ export function ViewportCanvas({
           controls.target.y += dyEye;
         }
       }
+      void walkMoving;
 
       controls?.update();
 
@@ -1201,10 +1024,10 @@ export function ViewportCanvas({
         }
       }
 
-      // Update contact shadow opacity & scale slightly when prop jumps during Drop Test
+      // Update contact shadow opacity & scale slightly when prop jumps during Drop Test (preserving asset footprint scale)
       if (studioRig) {
         const lift = Math.max(0, physicsPivot.position.y);
-        const s = 1 + lift * 0.42;
+        const s = currentContactFootScale * (1 + lift * 0.42);
         studioRig.contactShadowMesh.scale.set(s, 1, s);
         (studioRig.contactShadowMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.08, 0.52 / (1 + lift * 1.1));
       }
@@ -1232,7 +1055,7 @@ export function ViewportCanvas({
     };
 
     const requestRender = (urgent = false) => {
-      if (!renderer || disposed || contextLost) return;
+      if (!renderer || disposed) return;
       if (!isSoftwareGl) return; // GPU uses setAnimationLoop continuously
       if (renderBusy) {
         if (urgent && renderCooldown) {
@@ -1248,10 +1071,7 @@ export function ViewportCanvas({
       }
       renderBusy = true;
       rafId = window.requestAnimationFrame(() => {
-        if (disposed || contextLost || !renderer) {
-          renderBusy = false;
-          return;
-        }
+        if (disposed || !renderer) return;
         renderDirty = false;
         const cw = container.clientWidth;
         const ch = container.clientHeight;
@@ -1262,16 +1082,11 @@ export function ViewportCanvas({
         const dt = getDeltaSec();
         const keepGoing = stepSimulation(dt);
         realityManager?.syncOutlines();
-        try {
-          renderer.render(scene, camera);
-        } catch {
-          renderBusy = false;
-          return;
-        }
+        renderer.render(scene, camera);
         const done = () => {
           renderCooldown = false;
           renderBusy = false;
-          if (disposed || contextLost) return;
+          if (disposed) return;
           if (renderDirty || keepGoing) {
             requestRender();
           }
@@ -1305,39 +1120,11 @@ export function ViewportCanvas({
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
 
-      // WebGL context loss & restoration safety (properly removed on unmount)
-      const onContextLost = (e: Event) => {
+      // WebGL context loss safety
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
         e.preventDefault();
-        contextLost = true;
-        renderBusy = false;
-        window.cancelAnimationFrame(rafId);
-        window.clearTimeout(pollTimerId);
-        window.clearTimeout(cooldownTimerId);
         callbacksRef.current.onStatusToast('WebGL context suspended — awaiting recovery');
-      };
-      const onContextRestored = () => {
-        if (disposed || !renderer) return;
-        contextLost = false;
-        try {
-          if (studioRig) {
-            const pmrem = new THREE.PMREMGenerator(renderer);
-            try {
-              studioRig.rebuildEnvironment(pmrem, scene);
-            } finally {
-              pmrem.dispose();
-            }
-          }
-          controllerRef.current?.rebuildAsset(recipeRef.current);
-          controllerRef.current?.applyLookDev(lookDevRef.current);
-          callbacksRef.current.onStatusToast('WebGL context restored');
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'WebGL recovery failed';
-          setBootError(msg);
-          setBootStatus('error');
-        }
-      };
-      renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-      renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+      });
 
       // Add VRM 1.70m Scale Avatar (hidden until toggled), Part Selection Box, Poke ripple & Spatial Bubble helpers inside contextRoot
       const vrmAvatar = buildVrmScaleAvatar();
@@ -1350,7 +1137,6 @@ export function ViewportCanvas({
       studioRig.contextRoot.add(placementRingGroup);
       studioRig.contextRoot.add(spatialBubbleStageGroup);
       studioRig.contextRoot.add(placedBubbleAssetsGroup);
-      studioRig.contextRoot.add(fmuCoSimRingGroup);
 
       aovManager = new AovOverrideManager();
       realityManager = new SpatialRealityPreviewManager(studioRig.contextRoot);
@@ -1424,6 +1210,8 @@ export function ViewportCanvas({
             Math.hypot(audit.boundsM.w, effectiveH, audit.boundsM.d) * 0.5,
           );
           const isTallHero = effectiveH > 2.8;
+          const isHouseKit = activeRecipe.customAssetId === 'const_house_kit_v1';
+          const isLargeStructure = maxAssetExtent > 4.8 || isHouseKit;
           const isGiantVehicle = maxAssetExtent > 12;
           const dist = THREE.MathUtils.clamp(
             diagRadius *
@@ -1435,13 +1223,15 @@ export function ViewportCanvas({
                     ? 4.45
                     : isCompactProp
                       ? 2.35
-                      : isTallHero
-                        ? 2.75
-                        : 2.95),
+                      : isHouseKit
+                        ? 2.55
+                        : isTallHero
+                          ? 2.75
+                          : 2.95),
             isPrecisionMacro ? 0.22 : isCompactProp ? 0.58 : 0.72,
-            isGiantVehicle ? diagRadius * 3.0 : 12.6,
+            isGiantVehicle ? diagRadius * 3.0 : isLargeStructure ? Math.max(16.5, diagRadius * 2.9) : 12.6,
           );
-          controls.maxDistance = Math.max(12.0, dist * 3.0);
+          controls.maxDistance = Math.max(isLargeStructure ? 72.0 : 18.0, dist * (isLargeStructure ? 5.5 : 3.2));
           controls.minDistance = isGiantVehicle ? 0.45 : isPrecisionMacro ? 0.07 : 0.18;
           controls.maxPolarAngle = Math.PI * 0.495;
           const targetY = isGiantVehicle
@@ -1450,14 +1240,22 @@ export function ViewportCanvas({
               ? effectiveH * 0.31
               : isGoldenChassis
                 ? effectiveH * 0.46
-                : isPrecisionMacro || isCompactProp
-                  ? Math.max(0.012, effectiveH * 0.46)
-                  : isTallHero
-                    ? effectiveH * 0.41
-                    : Math.max(0.08, effectiveH * 0.28);
+                : isHouseKit
+                  ? effectiveH * 0.38
+                  : isPrecisionMacro || isCompactProp
+                    ? Math.max(0.012, effectiveH * 0.46)
+                    : isTallHero
+                      ? effectiveH * 0.41
+                      : Math.max(0.08, effectiveH * 0.28);
 
-          // Subtle camera-right shift on right-HUD studios so the asset sits centered left of the 332px HUD
-          const rightShift = isPcbMaker ? dist * 0.11 : isGoldenChassis ? dist * 0.09 : 0;
+          // Subtle camera-right shift on right-HUD studios so the asset sits centered left of the 338px HUD
+          const rightShift = isPcbMaker
+            ? dist * 0.11
+            : isGoldenChassis
+              ? dist * 0.09
+              : isHouseKit
+                ? dist * 0.08
+                : 0;
           const shiftX = rightShift * 0.81;
           const shiftZ = -rightShift * 0.59;
 
@@ -1493,7 +1291,6 @@ export function ViewportCanvas({
 
           // Restore any active AOV and Spatial Reality overrides before cleanup
           aovManager.restore(assetRoot);
-          aovManager.clearCache();
           realityManager?.restore(assetRoot);
 
           // Dispose previous asset + materials cleanly
@@ -1591,12 +1388,20 @@ export function ViewportCanvas({
         });
         currentAudit = audit;
 
-        // Scale studio cyclorama, floor grid, shadow frustum & fog cleanly for full 1:1 aircraft
+        // Scale studio cyclorama, floor grid, shadow frustum, Spatial Bubble & fog cleanly for houses, lots & aircraft
         const maxAssetExtent = Math.max(audit.boundsM.w, audit.boundsM.h, audit.boundsM.d);
         currentMaxExtent = maxAssetExtent;
+        currentSpatialBubbleScale = maxAssetExtent > 2.2 ? Math.max(2.6, maxAssetExtent / 1.45) : 1.0;
+        for (const child of spatialBubbleStageGroup.children) {
+          if (child.userData?.isBubbleFloorGroup) {
+            child.scale.set(currentSpatialBubbleScale, 1, currentSpatialBubbleScale);
+          } else if (child.userData?.isSmallPropTabletop) {
+            child.visible = currentSpatialBubbleScale <= 1.25;
+          }
+        }
         studioRig.fitToAssetBounds(maxAssetExtent, scene);
         const targetNear = maxAssetExtent > 12 ? 0.25 : 0.04;
-        const targetFar = Math.max(120, maxAssetExtent * 8.5);
+        const targetFar = Math.max(360, maxAssetExtent * 36);
         if (camera.near !== targetNear || camera.far !== targetFar) {
           camera.near = targetNear;
           camera.far = targetFar;
@@ -1604,7 +1409,11 @@ export function ViewportCanvas({
         }
         // Position or re-pose the 1.70m VRM avatar cleanly alongside or seated on the active anchor
         const defaultStandPos: [number, number, number] =
-          maxAssetExtent > 12 ? [5.2, 0, maxAssetExtent * 0.34] : [0.95, 0, 0];
+          maxAssetExtent > 12
+            ? [5.2, 0, maxAssetExtent * 0.34]
+            : maxAssetExtent > 4.2
+              ? [audit.boundsM.w * 0.5 + 0.85, 0, audit.boundsM.d * 0.36]
+              : [0.95, 0, 0];
         const assetKey = `${nextRecipe.family}:${nextRecipe.customAssetId ?? ''}`;
         if (assetKey !== lastIdentityAssetKey) {
           lastIdentityAssetKey = assetKey;
@@ -1634,6 +1443,7 @@ export function ViewportCanvas({
 
         // Scale contact shadow disc cleanly to match asset footprint
         const footScale = Math.max(0.75, Math.max(audit.boundsM.w, audit.boundsM.d) * 0.62);
+        currentContactFootScale = footScale;
         studioRig.contactShadowMesh.scale.set(footScale, 1, footScale);
 
         // Build contextRoot editor overlays (Collider wireframes & grounded VRM IK anchors)
@@ -1709,10 +1519,6 @@ export function ViewportCanvas({
           frameCameraToAudit(audit, nextRecipe);
         }
 
-        if (fmuExternalActive) {
-          assetRoot.visible = false;
-        }
-
         callbacksRef.current.onAuditUpdate(
           audit,
           colliders,
@@ -1735,7 +1541,11 @@ export function ViewportCanvas({
         } else {
           studioRig.setStudioBackdropVisible(false, scene, nextLookDev.cyclorama);
         }
-        studioRig.applyLightingPreset(nextLookDev.lightingPreset ?? 'cinematic_3point', scene);
+        studioRig.applyLightingPreset(
+          nextLookDev.lightingPreset ?? 'cinematic_3point',
+          scene,
+          nextLookDev.lightingOverrides,
+        );
         studioRig.applyColorGrade(nextLookDev.colorGrade, renderer, renderer.domElement);
 
         if (realityManager) {
@@ -1761,9 +1571,13 @@ export function ViewportCanvas({
         applySimVisualFxToObject(assetRoot, simVisualFxRef.current);
         applyCutawayPlane(nextLookDev);
 
-        const walkActive = Boolean(nextLookDev.vrmWalkMode);
+        const vrmWalkActive = Boolean(nextLookDev.vrmWalkMode);
+        const fpWalkActive = Boolean(nextLookDev.firstPersonWalkMode);
+        const walkActive = vrmWalkActive || fpWalkActive;
         const nextStatureM = nextLookDev.vrmStatureM ?? 1.7;
-        vrmAvatar.visible = nextLookDev.showVrmAvatar || walkActive || Boolean(nextLookDev.showAedPadsOnVrm);
+        vrmAvatar.visible =
+          !fpWalkActive &&
+          (nextLookDev.showVrmAvatar || vrmWalkActive || Boolean(nextLookDev.showAedPadsOnVrm));
         setVrmAvatarAedPadsVisible(
           vrmAvatar,
           Boolean(nextLookDev.showAedPadsOnVrm) ||
@@ -1771,9 +1585,14 @@ export function ViewportCanvas({
               (recipeRef.current.geometryParams.padsDeployed01 ?? 0) > 0.4),
         );
 
+        if (controls) {
+          controls.minDistance = fpWalkActive ? 0.05 : 0.18;
+          controls.maxPolarAngle = fpWalkActive ? Math.PI * 0.82 : Math.PI * 0.495;
+        }
+
         if (Math.abs(nextStatureM - prevVrmStatureM) > 1e-4) {
           prevVrmStatureM = nextStatureM;
-          if (walkActive && !activeVrmAnchor) {
+          if (vrmWalkActive && !activeVrmAnchor) {
             vrmAvatar.scale.setScalar(THREE.MathUtils.clamp(nextStatureM, 1.4, 2.05) / 1.7);
             vrmAvatar.updateMatrixWorld(true);
           } else {
@@ -1798,14 +1617,14 @@ export function ViewportCanvas({
             nextLookDev.showColliders || nextLookDev.aovMode === 'colliders';
         }
         if (vrmAnchorsGroup) {
-          vrmAnchorsGroup.visible = nextLookDev.showVrmAnchors || walkActive;
+          vrmAnchorsGroup.visible = nextLookDev.showVrmAnchors || vrmWalkActive;
         }
         if (partSocketsGroup) {
           partSocketsGroup.visible = Boolean(nextLookDev.showPartSockets);
         }
 
-        // Transition into VRM standing eye-height camera when VRM Walk & Sit mode turns on
-        if (walkActive && !prevWalkMode && controls) {
+        // Transition into First-Person 1.62m Eye-Height Walkthrough or 3rd-Person VRM Walk & Sit
+        if (((vrmWalkActive && !prevWalkMode) || (fpWalkActive && !prevFpWalkMode)) && controls) {
           const maxExt = currentAudit
             ? Math.max(currentAudit.boundsM.w, currentAudit.boundsM.h, currentAudit.boundsM.d)
             : 1.5;
@@ -1815,57 +1634,82 @@ export function ViewportCanvas({
             vrmWalkPos.set(...boardSpawn.position);
             vrmWalkYaw = boardSpawn.yawRad;
             vrmStridePhase = 0;
-            const poseRes = poseVrmScaleAvatar(
-              vrmAvatar,
-              null,
-              currentGroundedAnchors,
-              boardSpawn.position,
-              nextStatureM,
-            );
-            vrmAvatar.rotation.set(0, boardSpawn.yawRad, 0);
-            const rulerObj = vrmAvatar.getObjectByName('VrmStandingRuler170cm');
-            if (rulerObj) rulerObj.visible = false;
+            if (!fpWalkActive) {
+              poseVrmScaleAvatar(
+                vrmAvatar,
+                null,
+                currentGroundedAnchors,
+                boardSpawn.position,
+                nextStatureM,
+              );
+              vrmAvatar.rotation.set(0, boardSpawn.yawRad, 0);
+              const rulerObj = vrmAvatar.getObjectByName('VrmStandingRuler170cm');
+              if (rulerObj) rulerObj.visible = false;
+            }
             const sample = sampleWalkableFloor(vrmWalkPos.x, vrmWalkPos.z, currentWalkableZones, 0, vrmWalkPos.y);
-            vrmEyeHeightM = sample.eyeY - 0.04;
             const fwdX = Math.sin(boardSpawn.yawRad);
             const fwdZ = Math.cos(boardSpawn.yawRad);
             const rightX = Math.cos(boardSpawn.yawRad);
             const rightZ = -Math.sin(boardSpawn.yawRad);
-            // Crisp over-the-right-shoulder cockpit framing clear of stern rigging, looking straight down the companionway stairs into the furnished cabin!
-            camGoalPos.set(
-              boardSpawn.position[0] - fwdX * 0.78 + rightX * 0.34,
-              boardSpawn.position[1] + 1.56,
-              boardSpawn.position[2] - fwdZ * 0.78 + rightZ * 0.34,
-            );
-            camGoalTarget.set(
-              boardSpawn.position[0] + fwdX * 1.45,
-              boardSpawn.position[1] + 0.24,
-              boardSpawn.position[2] + fwdZ * 1.45,
-            );
-            lastWalkZoneLabel = boardSpawn.zoneLabel;
-            callbacksRef.current.onStatusToast(
-              `VRM aboard ${boardSpawn.zoneLabel} — use WASD / Arrows to walk inside, or click any green anchor`,
-            );
-            void poseRes;
+            if (fpWalkActive) {
+              vrmEyeHeightM = sample.floorY + 1.62;
+              camGoalPos.set(boardSpawn.position[0], vrmEyeHeightM, boardSpawn.position[2]);
+              camGoalTarget.set(
+                boardSpawn.position[0] + fwdX * 0.65,
+                vrmEyeHeightM - 0.04,
+                boardSpawn.position[2] + fwdZ * 0.65,
+              );
+              lastWalkZoneLabel = boardSpawn.zoneLabel;
+              callbacksRef.current.onStatusToast(
+                `First-Person Walkthrough (${boardSpawn.zoneLabel}) — WASD / Arrows to walk inside, E to open door, drag to look around`,
+              );
+            } else {
+              vrmEyeHeightM = sample.eyeY - 0.04;
+              camGoalPos.set(
+                boardSpawn.position[0] - fwdX * 0.78 + rightX * 0.34,
+                boardSpawn.position[1] + 1.56,
+                boardSpawn.position[2] - fwdZ * 0.78 + rightZ * 0.34,
+              );
+              camGoalTarget.set(
+                boardSpawn.position[0] + fwdX * 1.45,
+                boardSpawn.position[1] + 0.24,
+                boardSpawn.position[2] + fwdZ * 1.45,
+              );
+              lastWalkZoneLabel = boardSpawn.zoneLabel;
+              callbacksRef.current.onStatusToast(
+                `VRM aboard ${boardSpawn.zoneLabel} — use WASD / Arrows to walk inside, or click any green anchor`,
+              );
+            }
           } else {
             const standPos: [number, number, number] =
               maxExt > 12 ? [5.2, 0, maxExt * 0.34] : [0.95, 0, 0];
             vrmWalkPos.set(...standPos);
-            const poseRes = poseVrmScaleAvatar(
-              vrmAvatar,
-              activeVrmAnchor,
-              currentGroundedAnchors,
-              standPos,
-              nextStatureM,
-            );
-            vrmEyeHeightM = poseRes.eyeWorldPos[1];
-            const walkZ = Math.max(1.75, maxExt > 12 ? maxExt * 0.42 : maxExt * 1.18);
-            camGoalPos.set(0.38, vrmEyeHeightM, walkZ);
-            camGoalTarget.set(
-              0,
-              currentAudit ? Math.min(1.25, Math.max(0.55, currentAudit.boundsM.h * 0.55)) : 0.95,
-              0,
-            );
+            if (fpWalkActive) {
+              vrmEyeHeightM = 1.62;
+              const fpZ = Math.max(1.4, maxExt * 0.92 + 0.85);
+              vrmWalkPos.set(0, 0, fpZ);
+              camGoalPos.set(0, 1.62, fpZ);
+              camGoalTarget.set(0, 1.56, fpZ - 0.65);
+              callbacksRef.current.onStatusToast(
+                'First-Person 1.62m Eye-Height Mode — WASD / Arrows to walk around stage, drag to look',
+              );
+            } else {
+              const poseRes = poseVrmScaleAvatar(
+                vrmAvatar,
+                activeVrmAnchor,
+                currentGroundedAnchors,
+                standPos,
+                nextStatureM,
+              );
+              vrmEyeHeightM = poseRes.eyeWorldPos[1];
+              const walkZ = Math.max(1.75, maxExt > 12 ? maxExt * 0.42 : maxExt * 1.18);
+              camGoalPos.set(0.38, vrmEyeHeightM, walkZ);
+              camGoalTarget.set(
+                0,
+                currentAudit ? Math.min(1.25, Math.max(0.55, currentAudit.boundsM.h * 0.55)) : 0.95,
+                0,
+              );
+            }
           }
           if (isSoftwareGl) {
             camera.position.copy(camGoalPos);
@@ -1875,8 +1719,11 @@ export function ViewportCanvas({
           } else {
             camTransitionActive = true;
           }
+        } else if (!walkActive && prevFpWalkMode && currentAudit) {
+          frameCameraToAudit(currentAudit, recipeRef.current);
         }
-        prevWalkMode = walkActive;
+        prevWalkMode = vrmWalkActive;
+        prevFpWalkMode = fpWalkActive;
         refreshIsoCageOverlay(nextLookDev);
         refreshCaliperOverlay(
           caliperPointARef.current,
@@ -1976,25 +1823,66 @@ export function ViewportCanvas({
         let lastSnapWorldPos: THREE.Vector3 | null = null;
 
         for (const item of children) {
-          const hostSocket =
-            currentGroundedPartSockets.find((s) => s.id === item.hostSocketId) ??
-            currentGroundedPartSockets[0];
-          if (!hostSocket) continue;
-
-          const baseChildRecipe = getDefaultCustomAssetRecipe(item.childAssetId);
+          const baseChildRecipe = item.customRecipe
+            ? item.customRecipe
+            : getDefaultCustomAssetRecipe(item.childAssetId);
           const childRecipe: ProceduralRecipe = {
             ...baseChildRecipe,
             seed: item.seed,
             geometryParams: {
               ...baseChildRecipe.geometryParams,
-              ...(item.childAssetId === 'fish_rod_pole_v1' ||
-              item.childAssetId === 'safety_life_vest_v1' ||
-              item.childAssetId === 'boat_oar_paddle_v1' ||
-              item.childAssetId === 'maker_prusament_spool_v1'
+              ...(item.placementMode !== 'lot_grid' &&
+              (item.childAssetId === 'fish_rod_pole_v1' ||
+                item.childAssetId === 'safety_life_vest_v1' ||
+                item.childAssetId === 'boat_oar_paddle_v1' ||
+                item.childAssetId === 'maker_prusament_spool_v1')
                 ? { hideDisplayStand: 1 }
                 : {}),
             },
           };
+
+          if (item.placementMode === 'lot_grid') {
+            const childMaterials = buildMaterialBundle(
+              childRecipe.materialParams,
+              childRecipe.seed,
+              isSoftwareGl,
+              maxAniso,
+            );
+            const childHandle = generateAssetForRecipe(childRecipe, childMaterials, isSoftwareGl);
+            const childWrapper = new THREE.Group();
+            childWrapper.name = `LotPlacedWrapper_${item.childAssetId}`;
+            childWrapper.add(childHandle.root);
+            groundAssetRootWithOffset(childWrapper, 0);
+            childWrapper.updateMatrixWorld(true);
+
+            const pos = item.lotPositionM ?? item.positionM;
+            const yawRad = ((item.lotYawDeg ?? 0) * Math.PI) / 180;
+            const childPivot = new THREE.Group();
+            childPivot.name = `LotPlaced_${item.childAssetId}`;
+            childPivot.position.set(pos[0], pos[1], pos[2]);
+            childPivot.rotation.set(0, yawRad, 0);
+            childPivot.userData.lotPlacedMeta = {
+              attachmentId: item.attachmentId,
+              childAssetId: item.childAssetId,
+            };
+            childPivot.add(childWrapper);
+            assemblyChildrenGroup.add(childPivot);
+            assetRoot.updateMatrixWorld(true);
+            childHandle.update(0, elapsedTotal, 0, playground.currentWind);
+            lastSnapWorldPos = new THREE.Vector3(pos[0], pos[1] + 0.01, pos[2]);
+
+            attachedChildCleanups.push(() => {
+              childHandle.dispose();
+              childMaterials.dispose();
+            });
+            continue;
+          }
+
+          const hostSocket =
+            currentGroundedPartSockets.find((s) => s.id === item.hostSocketId) ??
+            currentGroundedPartSockets[0];
+          if (!hostSocket) continue;
+
           const childMaterials = buildMaterialBundle(
             childRecipe.materialParams,
             childRecipe.seed,
@@ -2061,6 +1949,14 @@ export function ViewportCanvas({
         assetCutawayBounds.setFromObject(assetRoot);
         hasCutawayBounds = !assetCutawayBounds.isEmpty();
 
+        const lotSize = hasCutawayBounds ? assetCutawayBounds.getSize(cutawaySizeScratch) : null;
+        const effectiveStageExtent = lotSize
+          ? Math.max(currentMaxExtent, lotSize.x, lotSize.y, lotSize.z)
+          : currentMaxExtent;
+        if (studioRig) {
+          studioRig.fitToAssetBounds(effectiveStageExtent, scene);
+        }
+
         if (realityManager && studioRig) {
           realityManager.apply(
             lookDevRef.current.spatialReality ?? 'studio',
@@ -2074,7 +1970,7 @@ export function ViewportCanvas({
               aovBeautyActive:
                 lookDevRef.current.aovMode === 'beauty' || lookDevRef.current.aovMode === 'colliders',
               spatialBubbleHidden: spatialPhase !== 'idle',
-              maxAssetExtent: currentMaxExtent,
+              maxAssetExtent: effectiveStageExtent,
             },
           );
         }
@@ -2181,7 +2077,7 @@ export function ViewportCanvas({
       const updateSpatialRingScale = () => {
         const w = currentAudit?.boundsM.w ?? 0.5;
         const d = currentAudit?.boundsM.d ?? 0.5;
-        const ringRadius = THREE.MathUtils.clamp(Math.max(w, d) * 0.62, 0.16, 2.8);
+        const ringRadius = THREE.MathUtils.clamp(Math.max(w, d) * 0.64, 0.16, Math.max(2.8, currentMaxExtent * 0.72));
         placementRingGroup.scale.set(ringRadius, 1, ringRadius);
       };
 
@@ -2204,6 +2100,7 @@ export function ViewportCanvas({
         const tbl = DEFAULT_BUBBLE_TABLE_SURFACE;
         if (
           !isEmbeddedHostRef.current &&
+          currentSpatialBubbleScale <= 1.25 &&
           contract.allowedSurfaces.includes('tabletop') &&
           raycaster.ray.intersectPlane(spatialTablePlane, spatialTableHitScratch)
         ) {
@@ -2255,13 +2152,15 @@ export function ViewportCanvas({
           spatialGrabOffsetZ = 0;
         }
 
+        const bubbleMaxRadius = isEmbeddedHostRef.current ? 10 * currentSpatialBubbleScale : 4.4 * currentSpatialBubbleScale;
+        const activeTable = isEmbeddedHostRef.current || currentSpatialBubbleScale > 1.25 ? null : DEFAULT_BUBBLE_TABLE_SURFACE;
         const initialPose = computeSpatialPlacementPose(
           physicsPivot.position.x,
           physicsPivot.position.z,
           spatialYawRad,
           spatialActiveContract,
-          isEmbeddedHostRef.current ? 10 : 4.4,
-          isEmbeddedHostRef.current ? null : DEFAULT_BUBBLE_TABLE_SURFACE,
+          bubbleMaxRadius,
+          activeTable,
         );
         applySpatialPoseToObject(initialPose);
 
@@ -2414,19 +2313,22 @@ export function ViewportCanvas({
             const tbl = DEFAULT_BUBBLE_TABLE_SURFACE;
             const onTableDirectly =
               !isEmbeddedHostRef.current &&
+              currentSpatialBubbleScale <= 1.25 &&
               contract.allowedSurfaces.includes('tabletop') &&
               Math.abs(hitPt.x - tbl.centerX) <= tbl.halfW &&
               Math.abs(hitPt.z - tbl.centerZ) <= tbl.halfD;
 
             const targetX = onTableDirectly ? hitPt.x : hitPt.x + spatialGrabOffsetX;
             const targetZ = onTableDirectly ? hitPt.z : hitPt.z + spatialGrabOffsetZ;
+            const bubbleMaxRadius = isEmbeddedHostRef.current ? 10 * currentSpatialBubbleScale : 4.4 * currentSpatialBubbleScale;
+            const activeTable = isEmbeddedHostRef.current || currentSpatialBubbleScale > 1.25 ? null : DEFAULT_BUBBLE_TABLE_SURFACE;
             const pose = computeSpatialPlacementPose(
               targetX,
               targetZ,
               spatialYawRad,
               contract,
-              isEmbeddedHostRef.current ? 10 : 4.4,
-              isEmbeddedHostRef.current ? null : DEFAULT_BUBBLE_TABLE_SURFACE,
+              bubbleMaxRadius,
+              activeTable,
             );
             applySpatialPoseToObject(pose);
             emitSpatialStatus();
@@ -2610,6 +2512,55 @@ export function ViewportCanvas({
               label: 'Studio Floor Datum (y=0)',
               source: 'surface',
             });
+            requestRender(true);
+            return;
+          }
+        }
+
+        // Priority 0.7: Armed 0.50m Lot-Grid Multi-Item Floor Placement
+        if (lotPlaceArmedRef.current && callbacksRef.current.onLotGridPlace) {
+          if (raycaster.ray.intersectPlane(spatialGroundPlane, spatialHitScratch)) {
+            const gx = Number((Math.round(spatialHitScratch.x * 2) / 2).toFixed(2));
+            const gz = Number((Math.round(spatialHitScratch.z * 2) / 2).toFixed(2));
+            rippleMat.color.setHex(0x10b981);
+            rippleMesh.position.set(gx, 0.008, gz);
+            rippleMesh.lookAt(gx, 1, gz);
+            rippleAge = 0;
+            callbacksRef.current.onLotGridPlace([gx, 0, gz]);
+            requestRender(true);
+            return;
+          }
+        }
+
+        // Priority 0.8: Clickable 3D Mechanical Part-to-Part Snap Socket Gizmos
+        if (partSocketsGroup && partSocketsGroup.visible && callbacksRef.current.onPartSocketClick) {
+          const sockHits = raycaster.intersectObject(partSocketsGroup, true);
+          let clickedSocket: PartSocket | null = null;
+          for (const sh of sockHits) {
+            let cur: THREE.Object3D | null = sh.object;
+            while (cur && cur !== partSocketsGroup) {
+              if (cur.userData?.partSocketData) {
+                clickedSocket = cur.userData.partSocketData as PartSocket;
+                break;
+              }
+              cur = cur.parent;
+            }
+            if (clickedSocket) break;
+          }
+          if (clickedSocket) {
+            rippleMat.color.setHex(0x10b981);
+            rippleMesh.position.set(
+              clickedSocket.position[0],
+              clickedSocket.position[1],
+              clickedSocket.position[2],
+            );
+            rippleMesh.lookAt(
+              clickedSocket.position[0],
+              clickedSocket.position[1] + 1,
+              clickedSocket.position[2],
+            );
+            rippleAge = 0;
+            callbacksRef.current.onPartSocketClick(clickedSocket);
             requestRender(true);
             return;
           }
@@ -2905,7 +2856,10 @@ export function ViewportCanvas({
           }
         }
 
-        if (lookDevRef.current.vrmWalkMode && setWalkKeyState(e.code, true)) {
+        if (
+          (lookDevRef.current.vrmWalkMode || lookDevRef.current.firstPersonWalkMode) &&
+          setWalkKeyState(e.code, true)
+        ) {
           requestRender();
           return;
         }
@@ -2933,71 +2887,6 @@ export function ViewportCanvas({
       domEl.addEventListener('wheel', onWheel, { passive: false });
       domEl.addEventListener('dblclick', onDblClick);
 
-      // Viewport-aware damped framing for mounted `.fmu` digital twins alongside the right Co-Sim Inspector drawer
-      const frameMountedFmuCamera = (w: number, h: number, d: number, immediate = false) => {
-        if (!controls) return;
-        const cw = Math.max(320, container.clientWidth || window.innerWidth || 1440);
-        const ch = Math.max(240, container.clientHeight || window.innerHeight || 900);
-        const drawerReservePx = cw >= 720 ? Math.min(484, cw * 0.44) : 0;
-        const availHorizFrac = Math.max(0.42, (cw - drawerReservePx) / cw);
-        const availVertFrac = Math.max(0.55, (ch - 118) / ch);
-
-        const halfFovRad = THREE.MathUtils.degToRad(camera.fov * 0.5);
-        const tanHalfY = Math.max(0.18, Math.tan(halfFovRad));
-        const tanHalfX = Math.max(0.22, camera.aspect * tanHalfY);
-
-        const turntableSpan = THREE.MathUtils.clamp(Math.max(w, d) * 0.76, 0.3, 6.0) * 2.02;
-        const halfHeightSpan = Math.max(0.22, h * 0.61);
-        const halfWidthSpan = Math.max(0.24, Math.max(turntableSpan * 0.5, Math.hypot(w, d) * 0.58));
-
-        const distForHeight = halfHeightSpan / (availVertFrac * tanHalfY * 0.85);
-        const distForWidth = halfWidthSpan / (availHorizFrac * tanHalfX * 0.85);
-        const diagRadius = Math.max(0.2, Math.hypot(w, h, d) * 0.5);
-        const dist = THREE.MathUtils.clamp(
-          Math.max(distForHeight, distForWidth, diagRadius * 2.85),
-          0.85,
-          Math.max(16.0, diagRadius * 4.5),
-        );
-
-        const targetNear = Math.max(w, h, d) > 12 ? 0.25 : 0.04;
-        const targetFar = Math.max(120, dist * 9.0);
-        if (camera.near !== targetNear || camera.far !== targetFar) {
-          camera.near = targetNear;
-          camera.far = targetFar;
-          camera.updateProjectionMatrix();
-        }
-
-        controls.minDistance = 0.22;
-        controls.maxDistance = Math.max(14.0, dist * 3.2);
-        controls.maxPolarAngle = Math.PI * 0.495;
-
-        // Unit viewing offset uEye = (0.54, 0.30, 0.786) (||uEye|| ~= 1.0) & exact orthogonal camera-right vector rCam
-        const uEyeX = 0.54;
-        const uEyeY = 0.3;
-        const uEyeZ = 0.786;
-        const rCamLen = Math.hypot(uEyeZ, uEyeX);
-        const rCamX = uEyeZ / rCamLen;
-        const rCamZ = -uEyeX / rCamLen;
-
-        // Shift camera & look-target along +rCam so origin (0, targetY, 0) centers inside [0, cw - drawerReservePx]
-        const targetY = Math.max(0.08, h * 0.47);
-        const rightShift = (drawerReservePx / cw) * dist * tanHalfX;
-        const shiftX = rightShift * rCamX;
-        const shiftZ = rightShift * rCamZ;
-
-        camGoalTarget.set(shiftX, targetY, shiftZ);
-        camGoalPos.set(dist * uEyeX + shiftX, targetY + dist * uEyeY, dist * uEyeZ + shiftZ);
-
-        if (isSoftwareGl || immediate) {
-          camera.position.copy(camGoalPos);
-          controls.target.copy(camGoalTarget);
-          controls.update();
-          camTransitionActive = false;
-        } else {
-          camTransitionActive = true;
-        }
-      };
-
       // Build initial asset & apply look-dev
       rebuildAsset(recipeRef.current);
       applyLookDev(lookDevRef.current);
@@ -3017,9 +2906,7 @@ export function ViewportCanvas({
           requestRender();
         },
         resetCamera: () => {
-          if (fmuExternalActive && fmuExternalGroup) {
-            frameMountedFmuCamera(fmuMountedBounds.w, fmuMountedBounds.h, fmuMountedBounds.d);
-          } else if (currentAudit) {
+          if (currentAudit) {
             frameCameraToAudit(currentAudit, recipeRef.current);
           } else {
             camGoalPos.set(1.82, 1.24, 2.28);
@@ -3109,281 +2996,25 @@ export function ViewportCanvas({
           if (!currentMaterials) throw new Error('Material maps not synthesized');
           return exportFourPanelPbrAtlas(currentMaterials.maps, recipeRef.current);
         },
-        captureCleanGlbBytes: async () => {
-          if (!aovManager) {
-            throw new Error('Asset viewport not ready for GLB serialization');
+        exportEngineeringPdf: async () => {
+          if (!currentColliders || !currentAudit) {
+            throw new Error('Asset not ready for PDF engineering report');
           }
-          const prevAssetVisible = assetRoot.visible;
-          assetRoot.visible = true;
-          applyCutawayPlane(lookDevRef.current, true);
-          aovManager.restore(assetRoot);
-          realityManager?.restore(assetRoot);
-          try {
-            return await serializeCleanGlbBytes(
-              assetRoot,
-              recipeRef.current,
-              currentGroundedAnchors,
-              currentGroundedPartSockets,
-            );
-          } finally {
-            assetRoot.visible = prevAssetVisible;
-            applyLookDev(lookDevRef.current);
-          }
-        },
-        loadExternalGlbBytes: async (
-          glbBytes: Uint8Array,
-          label?: string,
-          fmuHint?: FmuMountVisualHint,
-        ) => {
-          if (!studioRig) {
-            throw new Error('Viewport studio rig is not initialized');
-          }
-
-          const loadGen = ++fmuExternalLoadGen;
-
-          // Dispose any previously mounted FMU external asset cleanly
-          if (fmuExternalGroup) {
-            physicsPivot.remove(fmuExternalGroup);
-            disposeObjectTree(fmuExternalGroup);
-            fmuExternalGroup = null;
-          }
-          fmuJointBindings = [];
-          fmuHasExplicitDofRig = false;
-
-          const wrapper = new THREE.Group();
-          wrapper.name = `FmuCoSimExternalRoot_${label ?? 'fmu'}`;
-          let usedProceduralFallback = false;
-
-          const hasGlbMagic =
-            glbBytes.byteLength >= 12 &&
-            glbBytes[0] === 0x67 &&
-            glbBytes[1] === 0x6c &&
-            glbBytes[2] === 0x54 &&
-            glbBytes[3] === 0x46;
-
-          if (hasGlbMagic) {
-            try {
-              const loader = new GLTFLoader();
-              const cleanCopy = new Uint8Array(glbBytes.byteLength);
-              cleanCopy.set(glbBytes);
-              const cleanBuffer: ArrayBuffer = cleanCopy.buffer;
-              const parsedGltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
-                loader.parse(
-                  cleanBuffer,
-                  '',
-                  (gltf) => resolve({ scene: gltf.scene }),
-                  (err) => reject(err instanceof Error ? err : new Error(String(err))),
-                );
-              });
-              if (disposed || loadGen !== fmuExternalLoadGen) {
-                disposeObjectTree(parsedGltf.scene);
-                disposeObjectTree(wrapper);
-                return {
-                  meshCount: 0,
-                  jointCount: 0,
-                  usedProceduralFallback: false,
-                  boundsM: { w: 0, h: 0, d: 0 },
-                };
-              }
-              wrapper.add(parsedGltf.scene);
-            } catch {
-              if (disposed || loadGen !== fmuExternalLoadGen) {
-                disposeObjectTree(wrapper);
-                return {
-                  meshCount: 0,
-                  jointCount: 0,
-                  usedProceduralFallback: false,
-                  boundsM: { w: 0, h: 0, d: 0 },
-                };
-              }
-              usedProceduralFallback = true;
-              wrapper.add(buildFmuHardwareDigitalTwinFallback(label, fmuHint));
-            }
-          } else {
-            usedProceduralFallback = true;
-            wrapper.add(buildFmuHardwareDigitalTwinFallback(label, fmuHint));
-          }
-
-          if (disposed || loadGen !== fmuExternalLoadGen) {
-            disposeObjectTree(wrapper);
-            return {
-              meshCount: 0,
-              jointCount: 0,
-              usedProceduralFallback: false,
-              boundsM: { w: 0, h: 0, d: 0 },
-            };
-          }
-
-          let meshCount = 0;
-          wrapper.traverse((obj) => {
-            const m = obj as THREE.Mesh;
-            if (m.isMesh) {
-              meshCount += 1;
-              m.castShadow = true;
-              m.receiveShadow = true;
-            }
+          const snap = currentAsset?.interactiveBridge?.getState() ?? null;
+          const report = triggerEngineeringPdfDownload({
+            recipe: recipeRef.current,
+            colliders: currentColliders,
+            sanityGate: currentAudit,
+            vrmAnchors: currentGroundedAnchors,
+            partSockets: currentGroundedPartSockets,
+            attachedAssemblies: attachedChildrenRef.current,
+            houseSnapshot: snap && snap.kind === 'house_builder' ? snap : null,
           });
-          if (meshCount === 0) {
-            usedProceduralFallback = true;
-            disposeObjectTree(wrapper);
-            wrapper.clear();
-            wrapper.add(buildFmuHardwareDigitalTwinFallback(label, fmuHint));
-            wrapper.traverse((obj) => {
-              if ((obj as THREE.Mesh).isMesh) meshCount += 1;
-            });
-          }
-
-          groundAssetRootWithOffset(wrapper, 0);
-          wrapper.updateMatrixWorld(true);
-          fmuExternalBoundsBox.setFromObject(wrapper);
-          fmuExternalBoundsBox.getSize(fmuExternalSizeScratch);
-          const w = Math.max(0.05, fmuExternalSizeScratch.x);
-          const h = Math.max(0.05, fmuExternalSizeScratch.y);
-          const d = Math.max(0.05, fmuExternalSizeScratch.z);
-          const maxExt = Math.max(w, h, d);
-          fmuMountedBounds.w = w;
-          fmuMountedBounds.h = h;
-          fmuMountedBounds.d = d;
-
-          if (fmuExternalGroup) {
-            physicsPivot.remove(fmuExternalGroup);
-            disposeObjectTree(fmuExternalGroup);
-            fmuExternalGroup = null;
-          }
-          fmuJointBindings = discoverFmuJointBindings(wrapper);
-          fmuHasExplicitDofRig = fmuJointBindings.some((b) => b.explicit);
-          fmuExternalGroup = wrapper;
-          fmuExternalActive = true;
-
-          // Hide active studio asset cleanly while external FMU is mounted
-          playground.reset(physicsPivot);
-          assetRoot.visible = false;
-          selectedPartHelper.visible = false;
-          physicsPivot.add(wrapper);
-
-          // Fit studio rig & position reflective obsidian/gold Kintsugi turntable around the mounted FMU
-          studioRig.fitToAssetBounds(maxExt, scene);
-          const ringScale = THREE.MathUtils.clamp(Math.max(w, d) * 0.76, 0.3, 6.0);
-          fmuCoSimRingGroup.scale.set(ringScale, 1, ringScale);
-          fmuCoSimRingGroup.position.set(0, 0, 0);
-          fmuCoSimRingGroup.visible = true;
-
-          const footScale = Math.max(0.75, Math.max(w, d) * 0.68);
-          studioRig.contactShadowMesh.scale.set(footScale, 1, footScale);
-
-          // Smoothly frame camera inside the open viewport left of the Co-Sim Inspector drawer
-          frameMountedFmuCamera(w, h, d);
-
-          requestRender(true);
           return {
-            meshCount,
-            jointCount: fmuJointBindings.length,
-            usedProceduralFallback,
-            boundsM: {
-              w: Number(w.toFixed(4)),
-              h: Number(h.toFixed(4)),
-              d: Number(d.toFixed(4)),
-            },
+            filename: report.filename,
+            pageCount: report.pageCount,
+            byteLength: report.byteLength,
           };
-        },
-        unloadExternalGlb: () => {
-          fmuExternalLoadGen += 1;
-          if (!fmuExternalActive && !fmuExternalGroup) return;
-          if (fmuExternalGroup) {
-            physicsPivot.remove(fmuExternalGroup);
-            disposeObjectTree(fmuExternalGroup);
-            fmuExternalGroup = null;
-          }
-          fmuExternalActive = false;
-          fmuHasExplicitDofRig = false;
-          fmuJointBindings = [];
-          fmuCoSimRingGroup.visible = false;
-          playground.reset(physicsPivot);
-          assetRoot.visible = spatialPhase !== 'placed';
-          if (studioRig) {
-            studioRig.fitToAssetBounds(currentMaxExtent, scene);
-            if (currentAudit) {
-              const footScale = Math.max(
-                0.75,
-                Math.max(currentAudit.boundsM.w, currentAudit.boundsM.d) * 0.62,
-              );
-              studioRig.contactShadowMesh.scale.set(footScale, 1, footScale);
-              frameCameraToAudit(currentAudit, recipeRef.current);
-            }
-          }
-          applyLookDev(lookDevRef.current);
-          requestRender(true);
-        },
-        applyFmuLivePose: (qPos: ArrayLike<number>, qVel: ArrayLike<number>, impulse = 0) => {
-          if (!fmuExternalActive || !fmuExternalGroup) return;
-          const dofCount = qPos.length;
-          if (dofCount === 0) return;
-
-          const q0 = Number.isFinite(qPos[0]) ? qPos[0] : 0;
-          const v0 = Number.isFinite(qVel[0]) ? qVel[0] : 0;
-
-          if (fmuJointBindings.length > 0 && (fmuHasExplicitDofRig || dofCount > 1 || fmuJointBindings.length >= 2)) {
-            for (let i = 0; i < fmuJointBindings.length; i += 1) {
-              const b = fmuJointBindings[i];
-              const mappedIdx = b.dofIndex < dofCount ? b.dofIndex : i % dofCount;
-              const rawQ = Number.isFinite(qPos[mappedIdx]) ? qPos[mappedIdx] : 0;
-              const delta = THREE.MathUtils.clamp(
-                (rawQ - b.offset) * b.scale,
-                b.minDelta,
-                b.maxDelta,
-              );
-              if (b.mode === 'linear_y') {
-                b.obj.position.set(b.basePos.x, b.basePos.y + delta, b.basePos.z);
-              } else if (b.mode === 'linear_x') {
-                b.obj.position.set(b.basePos.x + delta, b.basePos.y, b.basePos.z);
-              } else if (b.axis === 'x') {
-                b.obj.rotation.set(b.baseRot.x + delta, b.baseRot.y, b.baseRot.z);
-              } else if (b.axis === 'y') {
-                b.obj.rotation.set(b.baseRot.x, b.baseRot.y + delta, b.baseRot.z);
-              } else {
-                b.obj.rotation.set(b.baseRot.x, b.baseRot.y, b.baseRot.z + delta);
-              }
-            }
-          }
-
-          let maxSpeedAbs = Math.abs(v0);
-          for (let i = 1; i < dofCount; i += 1) {
-            const vi = qVel[i];
-            if (Number.isFinite(vi)) {
-              const av = Math.abs(vi);
-              if (av > maxSpeedAbs) maxSpeedAbs = av;
-            }
-          }
-
-          if (fmuHasExplicitDofRig) {
-            // Keep pedestal-grounded multi-DOF digital twins flush on the turntable (zero floor tilt)
-            fmuExternalGroup.rotation.set(0, 0, 0);
-            fmuExternalGroup.position.y = 0;
-            fmuCoSimRingGroup.rotation.y = THREE.MathUtils.clamp(q0 * 0.28, -Math.PI, Math.PI);
-          } else {
-            // Smooth macro body response so monolithic 1-mesh forged GLBs visibly track fmi3DoStep
-            const rootYaw = THREE.MathUtils.clamp(q0 * 0.45, -Math.PI, Math.PI);
-            const rootPitch = THREE.MathUtils.clamp(v0 * 0.035, -0.22, 0.22);
-            const rootRoll =
-              dofCount > 1 && Number.isFinite(qPos[1])
-                ? THREE.MathUtils.clamp(qPos[1] * 0.14, -0.24, 0.24)
-                : THREE.MathUtils.clamp(Math.sin(q0) * 0.06, -0.14, 0.14);
-            fmuExternalGroup.rotation.set(rootPitch, rootYaw, rootRoll);
-            fmuExternalGroup.position.y = Math.max(0, Math.abs(Math.sin(q0 * 0.5)) * 0.025);
-            fmuCoSimRingGroup.rotation.y = rootYaw * 0.65;
-          }
-
-          if (fmuRingOuter) {
-            const mat = fmuRingOuter.material as THREE.MeshBasicMaterial;
-            const speedNorm = Math.min(1, maxSpeedAbs / 8);
-            mat.opacity = 0.48 + speedNorm * 0.48;
-          }
-          if (fmuRingInner) {
-            const mat = fmuRingInner.material as THREE.MeshBasicMaterial;
-            mat.opacity = impulse > 0.05 ? 1.0 : 0.66;
-          }
-
-          requestRender(false);
         },
         dispatchInteractiveAction: (action: string, payload?: string) => {
           const bridge = currentAsset?.interactiveBridge;
@@ -3414,7 +3045,15 @@ export function ViewportCanvas({
               lookDevRef.current.showVrmAnchors || Boolean(lookDevRef.current.vrmWalkMode);
             studioRig.contextRoot.add(vrmAnchorsGroup);
           }
-          if (currentAsset && studioRig && action === 'set_variant') {
+          const isHouseMassingAction =
+            action === 'house_set_stories' ||
+            action === 'house_apply_plan_preset' ||
+            action === 'house_toggle_east_wing' ||
+            action === 'house_toggle_rear_wing' ||
+            action === 'house_set_wing_mode' ||
+            action === 'house_set_floor_view' ||
+            (action === 'house_reset' && recipeRef.current.customAssetId === 'const_house_kit_v1');
+          if (currentAsset && studioRig && (action === 'set_variant' || isHouseMassingAction)) {
             const refreshedColliders = synthesizeColliders(assetRoot, recipeRef.current);
             const refreshedAudit = runSanityGateAudit(assetRoot, refreshedColliders, {
               recipe: recipeRef.current,
@@ -3432,7 +3071,26 @@ export function ViewportCanvas({
               lookDevRef.current.showColliders || lookDevRef.current.aovMode === 'colliders';
             studioRig.contextRoot.add(colliderWireGroup);
             refreshIsoCageOverlay(lookDevRef.current);
-            frameCameraToAudit(refreshedAudit, recipeRef.current);
+
+            if (action === 'house_set_floor_view' && payload && payload !== 'all') {
+              const flNum = Math.max(1, Math.min(3, Number(payload) || 1));
+              const floorTargetY = 0.24 + (flNum - 1) * 2.62 + 0.72;
+              camGoalPos.set(6.4, floorTargetY + 8.8, 9.2);
+              camGoalTarget.set(0.85, floorTargetY, -0.35);
+              if (controls) {
+                controls.maxPolarAngle = Math.PI * 0.62;
+              }
+              if (isSoftwareGl && controls) {
+                camera.position.copy(camGoalPos);
+                controls.target.copy(camGoalTarget);
+                controls.update();
+                camTransitionActive = false;
+              } else {
+                camTransitionActive = true;
+              }
+            } else {
+              frameCameraToAudit(refreshedAudit, recipeRef.current);
+            }
           }
           syncInteractiveOverlay(true);
           if (res?.toast) callbacksRef.current.onStatusToast(res.toast);
@@ -3468,9 +3126,6 @@ export function ViewportCanvas({
         camera.fov = aspect < 0.85 ? 54 : 40;
         camera.updateProjectionMatrix();
         renderer.setSize(cw, ch);
-        if (fmuExternalActive && fmuExternalGroup) {
-          frameMountedFmuCamera(fmuMountedBounds.w, fmuMountedBounds.h, fmuMountedBounds.d);
-        }
         requestRender();
       };
       window.addEventListener('resize', onResize);
@@ -3493,7 +3148,7 @@ export function ViewportCanvas({
           setBootStatus('ready');
         }
         renderer.setAnimationLoop(() => {
-          if (disposed || contextLost || !renderer || document.hidden) return;
+          if (disposed || !renderer || document.hidden) return;
           const cw = Math.floor(container.clientWidth);
           const ch = Math.floor(container.clientHeight);
           if (cw < 2 || ch < 2) return;
@@ -3504,11 +3159,7 @@ export function ViewportCanvas({
           const dt = getDeltaSec();
           stepSimulation(dt);
           realityManager?.syncOutlines();
-          try {
-            renderer.render(scene, camera);
-          } catch {
-            // Transient render error while GPU recovers
-          }
+          renderer.render(scene, camera);
         });
       } else {
         if (!disposed) {
@@ -3521,8 +3172,6 @@ export function ViewportCanvas({
       cleanupExtras = () => {
         window.removeEventListener('resize', onResize);
         resizeObserver?.disconnect();
-        domEl.removeEventListener('webglcontextlost', onContextLost);
-        domEl.removeEventListener('webglcontextrestored', onContextRestored);
         domEl.removeEventListener('pointerdown', onPointerDown);
         window.removeEventListener('pointermove', onPointerMove);
         window.removeEventListener('pointerup', onPointerUp);
@@ -3541,20 +3190,14 @@ export function ViewportCanvas({
 
     return () => {
       disposed = true;
-      fmuExternalLoadGen += 1;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(pollTimerId);
       window.clearTimeout(cooldownTimerId);
       cleanupExtras?.();
       controllerRef.current = null;
-      if (xrHandle) {
-        void xrHandle.exitVr().catch(() => {});
-        xrHandle = null;
-      }
       if (renderer) {
         renderer.setAnimationLoop(null);
         renderer.dispose();
-        renderer.domElement.remove();
       }
       controls?.dispose();
       currentAsset?.dispose();
@@ -3567,30 +3210,6 @@ export function ViewportCanvas({
         }
       }
       disposeObjectTree(assemblyChildrenGroup);
-      if (vrmAvatarRef) {
-        disposeObjectTree(vrmAvatarRef);
-        vrmAvatarRef = null;
-      }
-      if (colliderWireGroup) {
-        disposeObjectTree(colliderWireGroup);
-        colliderWireGroup = null;
-      }
-      if (vrmAnchorsGroup) {
-        disposeObjectTree(vrmAnchorsGroup);
-        vrmAnchorsGroup = null;
-      }
-      if (partSocketsGroup) {
-        disposeObjectTree(partSocketsGroup);
-        partSocketsGroup = null;
-      }
-      if (isoCalibrationGroup) {
-        disposeObjectTree(isoCalibrationGroup);
-        isoCalibrationGroup = null;
-      }
-      if (caliperGizmoGroup) {
-        disposeObjectTree(caliperGizmoGroup);
-        caliperGizmoGroup = null;
-      }
       studioRig?.dispose();
       realityManager?.dispose();
       aovManager?.dispose();
@@ -3599,11 +3218,6 @@ export function ViewportCanvas({
       disposeObjectTree(placementRingGroup);
       disposeObjectTree(spatialBubbleStageGroup);
       disposeObjectTree(placedBubbleAssetsGroup);
-      if (fmuExternalGroup) {
-        disposeObjectTree(fmuExternalGroup);
-        fmuExternalGroup = null;
-      }
-      disposeObjectTree(fmuCoSimRingGroup);
       selectedPartHelper.dispose();
     };
   }, []);
@@ -3672,7 +3286,7 @@ export function ViewportCanvas({
         className={`fixed inset-0 w-full h-full ${
           spatialPlaceArmed
             ? 'cursor-move'
-            : caliperArmed
+            : caliperArmed || lotPlaceArmed
               ? 'cursor-crosshair'
               : 'cursor-grab active:cursor-grabbing'
         }`}

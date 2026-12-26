@@ -167,6 +167,7 @@ import {
   PIZZA_SUBPART_CUSTOM_ASSETS,
 } from './food/pizzaCatalog';
 import { LIVESTOCK_COW_CUSTOM_ASSET } from './livestock/cowCatalog';
+import { LIVESTOCK_HORSE_CUSTOM_ASSET } from './livestock/horseCatalog';
 import { PCB_BOARD_MAKER_CUSTOM_ASSET } from './electronics/pcbCatalog';
 import { SERVICE_PANEL_200A_CUSTOM_ASSET } from './electrical/servicePanelCatalog';
 import { CIRCUIT_BREAKER_CUSTOM_ASSET } from './electrical/circuitBreakerCatalog';
@@ -204,6 +205,12 @@ import {
   TRAIN_LOCOMOTIVE_CUSTOM_ASSET,
   TRAIN_PASSENGER_COACH_CUSTOM_ASSET,
 } from './rail/trainCatalog';
+import { BRITISH_TIGER_CUSTOM_ASSETS } from './armor/britishTigerCatalog';
+import {
+  CONSTRUCTION_CUSTOM_ASSETS,
+  CONSTRUCTION_MAIN_ASSET_IDS,
+  CONSTRUCTION_SUBPART_PARENT_MAP,
+} from './construction/constructionCatalog';
 import { CustomParametricAssetDefinition } from './types';
 
 export const MAIN_CUSTOM_ASSET_IDS = [
@@ -242,6 +249,7 @@ export const MAIN_CUSTOM_ASSET_IDS = [
   ...CULINARY_DISH_ASSET_IDS,
   PIZZA_MAIN_ASSET_ID,
   'livestock_cow_v1',
+  'livestock_horse_v1',
   'pcb_board_maker_v1',
   'elec_service_panel_200a_v1',
   'elec_circuit_breaker_v1',
@@ -256,6 +264,8 @@ export const MAIN_CUSTOM_ASSET_IDS = [
   ...MEDICAL_ASSET_IDS,
   ...EXPANSION_ASSET_IDS,
   'train_locomotive_express_v1',
+  'tank_tiger_british_v1',
+  ...CONSTRUCTION_MAIN_ASSET_IDS,
 ] as const;
 
 export type MainCustomAssetId = (typeof MAIN_CUSTOM_ASSET_IDS)[number];
@@ -362,6 +372,13 @@ export const CUSTOM_ASSET_PARENT_MAP: Record<string, MainCustomAssetId> = {
   pizza_tomato_sauce_mill: 'food_artisan_pizza_v1',
   // Express Train & Locomotive modular rail sub-part
   train_passenger_coach_v1: 'train_locomotive_express_v1',
+  // Tiger I, Built in Britain ("DAUNTLESS") modular armor sub-parts (4 parts)
+  tank_qf17pdr_turret_v1: 'tank_tiger_british_v1',
+  tank_rr_meteor_v12_v1: 'tank_tiger_british_v1',
+  tank_christie_running_gear_v1: 'tank_tiger_british_v1',
+  tank_17pdr_ammo_rack_v1: 'tank_tiger_british_v1',
+  // Construction & Home Depot Modular Stick-Built House Kit sub-parts (4 parts)
+  ...CONSTRUCTION_SUBPART_PARENT_MAP,
 };
 
 const RAW_CUSTOM_PARAMETRIC_ASSETS: CustomParametricAssetDefinition[] = [
@@ -412,8 +429,9 @@ const RAW_CUSTOM_PARAMETRIC_ASSETS: CustomParametricAssetDefinition[] = [
   ...FOOD_BAKERY_CUSTOM_ASSETS,
   ...CULINARY_DISH_CUSTOM_ASSETS,
   ARTISAN_PIZZA_CUSTOM_ASSET,
-  // Livestock & Ranch Studio (Rideable Pasture Cow + 8-Zone Primal Cuts Chart)
+  // Livestock & Ranch Studio (Rideable Pasture Cow + 8-Zone Primal Cuts Chart, Articulated Riding Horse)
   LIVESTOCK_COW_CUSTOM_ASSET,
+  LIVESTOCK_HORSE_CUSTOM_ASSET,
   // Computer Engineer — Procedural PCB & Circuit Board Maker
   PCB_BOARD_MAKER_CUSTOM_ASSET,
   // Electrician — 200A Split-Phase Residential Service Panel & Thermal-Magnetic Circuit Breaker
@@ -522,6 +540,10 @@ const RAW_CUSTOM_PARAMETRIC_ASSETS: CustomParametricAssetDefinition[] = [
   // Standard-Gauge Express Train & Locomotive + Modular Passenger Coach Sub-Part
   TRAIN_LOCOMOTIVE_CUSTOM_ASSET,
   TRAIN_PASSENGER_COACH_CUSTOM_ASSET,
+  // Tiger I, Built in Britain ("DAUNTLESS") Heavy Tank + 4 Modular Sub-Parts
+  ...BRITISH_TIGER_CUSTOM_ASSETS,
+  // Construction & Home Depot (23 Main Assets + 4 Modular House Sub-Parts)
+  ...CONSTRUCTION_CUSTOM_ASSETS,
 ];
 
 export const CUSTOM_PARAMETRIC_ASSETS: CustomParametricAssetDefinition[] = RAW_CUSTOM_PARAMETRIC_ASSETS.map(

@@ -343,6 +343,31 @@ export interface LivestockCowOverlaySnapshot {
   lastEvent: string;
 }
 
+export interface LivestockHorseOverlaySnapshot {
+  kind: 'livestock_horse';
+  horseName: string;
+  breedId: 'bay_thoroughbred' | 'dapple_gray' | 'palomino_quarter' | 'black_arabian' | 'chestnut_clydesdale';
+  breedNote: string;
+  weightKg: number;
+  heightHands: number;
+  topSpeedKmh: number;
+  gaitId: 'idle' | 'walk' | 'trot' | 'canter' | 'gallop' | 'rear';
+  gaitLabel: string;
+  currentSpeedKmh: number;
+  saddleMounted: boolean;
+  maneStyleIdx: number;
+  neckFlexion: number;
+  neckBend: number;
+  neckMuscleBulge01: number;
+  neckSkinTension01: number;
+  happiness01: number;
+  petsGiven: number;
+  treatsFed: number;
+  breeds: Array<{ id: string; shortLabel: string }>;
+  gaits: Array<{ id: string; label: string }>;
+  lastEvent: string;
+}
+
 export interface PcbBoardOverlaySnapshot {
   kind: 'pcb_board';
   boardName: string;
@@ -728,6 +753,149 @@ export interface TrainOpsOverlaySnapshot {
   lastEvent: string;
 }
 
+export interface BritishTigerOverlaySnapshot {
+  kind: 'british_tiger_tank';
+  title: string;
+  censusNumber: string;
+  liveryLabel: string;
+  turretDeg: number;
+  gunDeg: number;
+  cutawayPct: number;
+  wireframe: boolean;
+  engineRunning: boolean;
+  driving: boolean;
+  meteorRpm: number;
+  speedKmh: number;
+  ammoType: 'apds_mk1' | 'apcbc_mk8' | 'he_mk1';
+  ammoLabel: string;
+  muzzleVelocityMs: number;
+  penetrationMm: number;
+  roundsRemaining: number;
+  shotsFired: number;
+  selectedDetailId: string;
+  selectedDetailTitle: string;
+  selectedDetailSummary: string;
+  selectedDetailSpec: string;
+  details: Array<{ id: string; shortLabel: string }>;
+  lastEvent: string;
+}
+
+export interface HouseBuilderOverlaySnapshot {
+  kind: 'house_builder';
+  activeStage: number;
+  stageLabel: string;
+  styleLabel: string;
+  storyCount: 1 | 2 | 3;
+  activeFloorView: 'all' | 1 | 2 | 3;
+  wingMode: 0 | 1 | 2 | 3;
+  wingModeLabel: string;
+  activePlanPreset: 'ranch_1f' | 'wing_garage_1f' | 'colonial_2f' | 'townhome_3f' | 'custom';
+  activeRoomTemplate?: string | null;
+  lastStampedSlotId?: string | null;
+  roomCount: number;
+  roomSchedule: Array<{
+    slotId: string;
+    floor: 1 | 2 | 3;
+    wing: 'core' | 'east' | 'rear';
+    zoneLabel: string;
+    roomType:
+      | 'living'
+      | 'kitchen'
+      | 'kitchen_island'
+      | 'bath'
+      | 'primary_bed'
+      | 'bedroom'
+      | 'office'
+      | 'dining'
+      | 'laundry'
+      | 'garage'
+      | 'sunroom'
+      | 'theater'
+      | 'gym'
+      | 'bunk_room'
+      | 'pantry';
+    roomLabel: string;
+    shortLabel: string;
+    widthM: number;
+    depthM: number;
+    areaSqFt: number;
+    hasStairCore?: boolean;
+    isTerrace?: boolean;
+  }>;
+  windowStyle: 0 | 1 | 2;
+  windowStyleLabel: string;
+  lockStyle: 0 | 1 | 2;
+  lockStyleLabel: string;
+  doorStyle: 0 | 1 | 2;
+  doorStyleLabel: string;
+  cutawayPct: number;
+  frontDoorOpen: boolean;
+  lightsOn: boolean;
+  inspectZone: 'all' | 'foundation' | 'framing' | 'envelope' | 'mep' | 'finishes';
+  floorAreaSqFt: number;
+  studCount2x4: number;
+  sheathingAndDrywallSheets: number;
+  concreteBags80Lb: number;
+  shingleBundles: number;
+  romexAndPexFeet: number;
+  activeSocketsCount: number;
+  totalEstimatedUsd: number;
+  quakeMagnitude: number;
+  stormCategory: 0 | 1 | 2 | 3 | 4 | 5;
+  fireMode: 'none' | 'kitchen' | 'attic' | 'wildfire';
+  floodDepthM: number;
+  seismicStormRetrofit: boolean;
+  solarBatteryInstalled: boolean;
+  patioPergolaInstalled: boolean;
+  atticLadderOpen: boolean;
+  yardLandscapeInstalled: boolean;
+  pgaG: number;
+  baseShearKn: number;
+  shearCapacityKn: number;
+  interStoryDriftPct: number;
+  windSpeedMph: number;
+  windPressurePsf: number;
+  roofUpliftLbs: number;
+  trussTieCapacityLbs: number;
+  safetyUtilizationPct: number;
+  roofDetached01: number;
+  structuralStatus: 'NOMINAL' | 'ELASTIC_LOAD' | 'WARNING_DRIFT' | 'CRITICAL_OVERSTRESS';
+  gridOnline: boolean;
+  powerStatusLabel: string;
+  solarKw: number;
+  batterySocPct: number;
+  houseLoadKw: number;
+  waterMainStatus: string;
+  fireAlarmStatus: string;
+  engineeringAdvisory: string;
+  stressXrayEnabled: boolean;
+  peakStudStressPsi: number;
+  studUtilizationPct: number;
+  stressedStudCount: number;
+  criticalStudCount: number;
+  upperHeavyMassKg: number;
+  upperHeavyLbs: number;
+  studStressGrade: 'NOMINAL_SPF' | 'ELASTIC_AMBER' | 'CONCENTRATED_ORANGE' | 'CRITICAL_GLOW';
+  studStressAdvisory: string;
+  upperFloorHeavyItems: Array<{
+    uid: string;
+    itemId: string;
+    label: string;
+    floor: 2 | 3;
+    slotId: string;
+    zoneLabel: string;
+    massKg: number;
+  }>;
+  bomItems: Array<{
+    skuCategory: string;
+    itemLabel: string;
+    quantity: number;
+    unit: string;
+    lineTotalUsd: number;
+  }>;
+  lastEvent: string;
+}
+
 export type AssetInteractiveOverlayState =
   | KeypadOverlaySnapshot
   | AppleTreeOverlaySnapshot
@@ -743,6 +911,7 @@ export type AssetInteractiveOverlayState =
   | ToasterApplianceOverlaySnapshot
   | FoodBakeryOverlaySnapshot
   | LivestockCowOverlaySnapshot
+  | LivestockHorseOverlaySnapshot
   | PcbBoardOverlaySnapshot
   | BbqGrillOverlaySnapshot
   | ServicePanelOverlaySnapshot
@@ -753,7 +922,9 @@ export type AssetInteractiveOverlayState =
   | PrusaMk4sOverlaySnapshot
   | GoldenGp162OverlaySnapshot
   | PizzaProcessOverlaySnapshot
-  | TrainOpsOverlaySnapshot;
+  | TrainOpsOverlaySnapshot
+  | BritishTigerOverlaySnapshot
+  | HouseBuilderOverlaySnapshot;
 
 export interface AssetInteractiveBridge {
   getState: () => AssetInteractiveOverlayState;

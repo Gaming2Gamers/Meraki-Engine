@@ -345,7 +345,7 @@ function buildDetailedSeatGeo(): THREE.BufferGeometry {
   armR.translate(0.0145, 0.026, 0.001);
   parts.push(armR);
 
-  const merged = sanitizeNormals(mergeStaticGeometries(parts));
+  const merged = sanitizeNormals(mergeStaticGeometries(parts, 'none'));
   parts.forEach((p) => p.dispose());
   return merged;
 }

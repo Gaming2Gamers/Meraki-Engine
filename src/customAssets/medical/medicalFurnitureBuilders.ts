@@ -106,7 +106,14 @@ export function buildHospitalBedAsset(
     col.castShadow = true;
     baseGroup.add(col);
   }
-  // Red central brake pedal bar at foot end
+  // Red central brake pedal bar at foot end + chrome brake actuator linkage rod to rear crossmember
+  const brakeLinkLen = bedLen * 0.13 + 0.04;
+  const brakeLink = new THREE.Mesh(
+    track(createChamferedCylinderGeometry(0.012, 0.012, brakeLinkLen, 10, 0.002).rotateX(Math.PI * 0.5)),
+    mats.chrome,
+  );
+  brakeLink.position.set(0, 0.155, -bedLen * 0.34);
+  baseGroup.add(brakeLink);
   const brakeBar = new THREE.Mesh(
     track(createChamferedBoxGeometry(0.18, 0.028, 0.06, 0.006, 1)),
     mats.redCross,
@@ -247,9 +254,9 @@ export function buildHospitalBedAsset(
   const nurseTex = createBedNursePanelTexture(disposables);
   const nursePanelMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    map: nurseTex ?? undefined,
+    map: nurseTex ?? null,
     emissive: '#38bdf8',
-    emissiveMap: nurseTex ?? undefined,
+    emissiveMap: nurseTex ?? null,
     emissiveIntensity: 0.42,
     roughness: 0.28,
   });
@@ -322,9 +329,9 @@ export function buildHospitalBedAsset(
   const remoteTex = createBedRemoteTexture(disposables);
   const remoteFaceMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    map: remoteTex ?? undefined,
+    map: remoteTex ?? null,
     emissive: '#e0f2fe',
-    emissiveMap: remoteTex ?? undefined,
+    emissiveMap: remoteTex ?? null,
     emissiveIntensity: 0.22,
     roughness: 0.3,
   });
@@ -743,6 +750,8 @@ export function buildWheelchairCrutchesAsset(
     createChamferedCylinderGeometry(0.028, 0.028, 0.018, 14, 0.004).rotateZ(Math.PI * 0.5),
   );
   const antiTipsInst = new THREE.InstancedMesh(antiTipGeo, mats.darkRubber, 2);
+  const antiTipStrutGeo = track(createChamferedCylinderGeometry(0.009, 0.009, 0.2, 10, 0.002));
+  const antiTipStrutsInst = new THREE.InstancedMesh(antiTipStrutGeo, frameMat, 2);
 
   const armPadGeo = track(createChamferedBoxGeometry(0.056, 0.032, 0.34, 0.012, 2));
   const armPadsInst = new THREE.InstancedMesh(armPadGeo, upholsteryMat, 2);
@@ -795,10 +804,14 @@ export function buildWheelchairCrutchesAsset(
     tmpObj.updateMatrix();
     tippingCapsInst.setMatrixAt(sideIdx, tmpObj.matrix);
 
-    // 17. Rear Anti-Tip Stabilizer Roller Wheel tucked neatly beneath the tipping lever
+    // 17. Rear Anti-Tip Stabilizer Roller Wheel + vertical drop tube welded to lower rail
     tmpObj.position.set(fx, 0.045, -0.35);
     tmpObj.updateMatrix();
     antiTipsInst.setMatrixAt(sideIdx, tmpObj.matrix);
+
+    tmpObj.position.set(fx, 0.142, -0.35);
+    tmpObj.updateMatrix();
+    antiTipStrutsInst.setMatrixAt(sideIdx, tmpObj.matrix);
 
     // 7. Padded Armrest + Front/Rear Chrome Posts + 6. Brushed Metal Clothing Guard Skirt
     if (!isSport) {
@@ -839,9 +852,18 @@ export function buildWheelchairCrutchesAsset(
   lowerRailsInst.instanceMatrix.needsUpdate = true;
   tippingCapsInst.instanceMatrix.needsUpdate = true;
   antiTipsInst.instanceMatrix.needsUpdate = true;
+  antiTipStrutsInst.instanceMatrix.needsUpdate = true;
   brakeBoxesInst.instanceMatrix.needsUpdate = true;
   brakeLeversInst.instanceMatrix.needsUpdate = true;
-  root.add(pushGripsInst, lowerRailsInst, tippingCapsInst, antiTipsInst, brakeBoxesInst, brakeLeversInst);
+  root.add(
+    pushGripsInst,
+    lowerRailsInst,
+    tippingCapsInst,
+    antiTipsInst,
+    antiTipStrutsInst,
+    brakeBoxesInst,
+    brakeLeversInst,
+  );
 
   if (!isSport) {
     armPadsInst.instanceMatrix.needsUpdate = true;
@@ -1207,7 +1229,7 @@ export function buildDentistChairAsset(
   backGroup.add(headrest);
   root.add(backGroup);
 
-  // Curved patient armrests
+  // Curved patient armrests + chrome L-support stanchions into seat chassis
   for (const sx of [-1, 1]) {
     const arm = new THREE.Mesh(
       track(createChamferedBoxGeometry(0.085, 0.065, 0.44, 0.02, 2)),
@@ -1216,9 +1238,23 @@ export function buildDentistChairAsset(
     arm.position.set(sx * 0.33, seatY + 0.14, 0.04);
     arm.castShadow = true;
     root.add(arm);
+
+    const armStanchionPts = [
+      new THREE.Vector3(sx * 0.23, seatY - 0.01, -0.04),
+      new THREE.Vector3(sx * 0.33, seatY + 0.02, -0.04),
+      new THREE.Vector3(sx * 0.33, seatY + 0.12, -0.04),
+    ];
+    root.add(new THREE.Mesh(track(buildBishopTube(armStanchionPts, 0.015, 10, 8, true)), mats.chrome));
   }
 
-  // Side Dental Cuspidor Unit + Articulating Overhead LED Operatory Lamp + Instrument Delivery Tray
+  // Side Dental Cuspidor Unit cantilevered off chair pedestal + Articulating Overhead LED Operatory Lamp
+  const cuspidorMountBeam = new THREE.Mesh(
+    track(createChamferedBoxGeometry(0.46, 0.068, 0.11, 0.012, 1)),
+    mats.chrome,
+  );
+  cuspidorMountBeam.position.set(-0.24, 0.32, 0.04);
+  root.add(cuspidorMountBeam);
+
   const sidePod = new THREE.Mesh(
     track(createChamferedBoxGeometry(0.26, 0.56, 0.38, 0.026, 2)),
     mats.whiteAbs,
@@ -1235,7 +1271,7 @@ export function buildDentistChairAsset(
   bowl.position.set(-0.5, 0.86, 0.08);
   root.add(bowl);
 
-  // Overhead articulated lamp post & swinging arm
+  // Overhead articulated lamp post & continuous swinging arm + yoke knuckle
   const lampMast = new THREE.Mesh(
     track(createChamferedCylinderGeometry(0.026, 0.03, 1.05, 14, 0.004)),
     mats.chrome,
@@ -1245,13 +1281,27 @@ export function buildDentistChairAsset(
 
   const lampArmGroup = new THREE.Group();
   lampArmGroup.position.set(-0.5, 1.82, -0.04);
-  const upperArm = new THREE.Mesh(
-    track(createChamferedBoxGeometry(0.58, 0.044, 0.044, 0.01, 1)),
+  const mastKnuckle = new THREE.Mesh(
+    track(createChamferedCylinderGeometry(0.034, 0.034, 0.072, 14, 0.005)),
     mats.whiteAbs,
   );
-  upperArm.position.set(0.26, 0.02, 0.1);
-  upperArm.rotation.y = -0.26;
+  mastKnuckle.position.set(0, 0.015, 0);
+  lampArmGroup.add(mastKnuckle);
+
+  const upperArm = new THREE.Mesh(
+    track(createChamferedBoxGeometry(0.59, 0.046, 0.046, 0.01, 1)),
+    mats.whiteAbs,
+  );
+  upperArm.position.set(0.26, 0.02, 0.11);
+  upperArm.rotation.y = -Math.atan2(0.22, 0.52);
   lampArmGroup.add(upperArm);
+
+  const headYokeStem = new THREE.Mesh(
+    track(createChamferedCylinderGeometry(0.018, 0.018, 0.092, 12, 0.003)),
+    mats.chrome,
+  );
+  headYokeStem.position.set(0.52, -0.02, 0.22);
+  lampArmGroup.add(headYokeStem);
 
   const lampHead = new THREE.Group();
   lampHead.position.set(0.52, -0.06, 0.22);
@@ -1294,7 +1344,13 @@ export function buildDentistChairAsset(
   deliveryTray.castShadow = true;
   root.add(deliveryTray);
 
-  // Foot control pedal on floor
+  // Foot control pedal on floor + reinforced floor umbilical cord to chair base
+  const pedalCordPts = [
+    new THREE.Vector3(0.18, 0.014, -0.14),
+    new THREE.Vector3(0.36, 0.009, -0.22),
+    new THREE.Vector3(0.52, 0.014, -0.18),
+  ];
+  root.add(new THREE.Mesh(track(buildBishopTube(pedalCordPts, 0.006, 12, 8, true)), mats.darkRubber));
   const pedal = new THREE.Mesh(
     track(createChamferedCylinderGeometry(0.085, 0.095, 0.036, 18, 0.008)),
     mats.darkRubber,
@@ -1437,7 +1493,7 @@ export function buildIvDripAsset(
   const salineLabelTex = createClinicalLabelTexture('0.9% NaCl SALINE', '1000 mL · IV INFUSION', '#0284c7', disposables);
   const labelMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    map: salineLabelTex ?? undefined,
+    map: salineLabelTex ?? null,
     roughness: 0.45,
   });
   disposables.push(labelMat);
@@ -1446,6 +1502,14 @@ export function buildIvDripAsset(
     const bx = sx * 0.128;
     const bagTopY = poleH - 0.04;
     const bagH = 0.25;
+
+    // Molded top hanger eyelet tab hooking physically over ram's-horn hook
+    const bagHangerTab = new THREE.Mesh(
+      track(createChamferedBoxGeometry(0.034, 0.036, 0.012, 0.004, 1)),
+      mats.clearGlass,
+    );
+    bagHangerTab.position.set(bx, bagTopY + 0.012, 0);
+    root.add(bagHangerTab);
 
     // Outer flexible clear PVC bag
     const bagOuter = new THREE.Mesh(
@@ -1467,6 +1531,14 @@ export function buildIvDripAsset(
     const lbl = new THREE.Mesh(track(new THREE.PlaneGeometry(0.088, 0.1)), labelMat);
     lbl.position.set(bx, bagTopY - bagH * 0.45, 0.029);
     root.add(lbl);
+
+    // Molded bottom IV spike port stem bridging PVC bag into Murphy drip chamber
+    const spikePort = new THREE.Mesh(
+      track(createChamferedCylinderGeometry(0.008, 0.009, 0.034, 10, 0.002)),
+      mats.whiteAbs,
+    );
+    spikePort.position.set(bx, bagTopY - bagH - 0.014, 0);
+    root.add(spikePort);
 
     // Clear Murphy Drip Chamber underneath bag
     const chamberY = bagTopY - bagH - 0.068;

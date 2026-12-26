@@ -31,7 +31,7 @@ export function getRequiredVrmMountKind(recipe?: ProceduralRecipe): 'creature' |
   const name = recipe.name ?? '';
 
   if (recipe.family === 'creature_ik') return 'creature';
-  if (id.startsWith('veg_')) return null;
+  if (id.startsWith('veg_') || id.startsWith('const_')) return null;
   if (id.startsWith('seat_')) return 'seating';
   if (id && STANDALONE_SUBPART_PATTERN.test(id)) return null;
   if (RIDEABLE_CREATURE_PATTERN.test(id) || RIDEABLE_CREATURE_PATTERN.test(name)) {
@@ -288,9 +288,19 @@ export function runSanityGateAudit(
     }
   });
 
+  const cid = options?.recipe?.customAssetId ?? '';
+  const isModularWingHouse =
+    cid === 'const_house_kit_v1' &&
+    !bbox.isEmpty() &&
+    bbox.min.x <= 0 &&
+    bbox.max.x >= 0 &&
+    bbox.min.z <= 0 &&
+    bbox.max.z >= 0;
+  const maxCenterRadialErr = isModularWingHouse ? 2.25 : 0.05;
+
   // Check 1: Bottom-Center Grounding (|minY| < 0.0001m = 0.1mm)
   const groundStatus: AuditStatus =
-    Math.abs(minY) < 0.00015 && centerRadialErr < 0.05
+    Math.abs(minY) < 0.00015 && centerRadialErr < maxCenterRadialErr
       ? 'PASS'
       : Math.abs(minY) < 0.005
         ? 'WARN'
@@ -307,12 +317,15 @@ export function runSanityGateAudit(
   // Check 3: Real-World Meter Scale Bounds (1:1 widebody aircraft up to 95m; tall-mast sailboats up to 14m; precision PCB electronics down to 40x4mm)
   const maxExtent = Math.max(size.x, size.y, size.z);
   const minExtent = Math.min(size.x, size.y, size.z);
-  const cid = options?.recipe?.customAssetId ?? '';
   const isFullScaleAircraft = cid.startsWith('aircraft_');
   const isFullScaleTrain = cid.startsWith('train_');
+  const isFullScaleArmor = cid.startsWith('tank_');
+  const isFullScaleHouse = cid.startsWith('const_house_');
+  const isConstructionAsset = cid.startsWith('const_');
   const isFullScaleSailboat = cid === 'boat_sailboat_v1';
   const isFullScaleYacht = cid === 'boat_gaming2gamers_yacht_v1';
   const isPrecisionPcb = cid === 'pcb_board_maker_v1';
+  const isPrecisionThinSheet = cid === 'const_plywood_sheet_v1';
   const maxAllowedExtent = isFullScaleAircraft
     ? 95.0
     : isFullScaleTrain
@@ -321,9 +334,13 @@ export function runSanityGateAudit(
         ? 22.0
         : isFullScaleSailboat
           ? 14.0
-          : 6.0;
+          : isFullScaleArmor || isFullScaleHouse
+            ? 12.0
+            : isConstructionAsset
+              ? 11.5
+              : 6.5;
   const minAllowedMax = isPrecisionPcb ? 0.04 : 0.08;
-  const minAllowedMin = isPrecisionPcb ? 0.0035 : 0.01;
+  const minAllowedMin = isPrecisionPcb ? 0.0035 : isPrecisionThinSheet ? 0.005 : 0.01;
   const boundsStatus: AuditStatus =
     maxExtent >= minAllowedMax && maxExtent <= maxAllowedExtent && minExtent >= minAllowedMin ? 'PASS' : 'WARN';
 

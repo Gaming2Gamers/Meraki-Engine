@@ -36,6 +36,12 @@ export interface AttachedAssemblyChild {
   distanceErrorM: number;
   compatible: boolean;
   summary: string;
+  placementMode?: 'socket' | 'lot_grid';
+  lotPositionM?: [number, number, number];
+  lotYawDeg?: number;
+  customRecipe?: ProceduralRecipe;
+  skuNumber?: string;
+  priceUsd?: number;
 }
 
 export interface CompatibleMateCandidate {
@@ -109,6 +115,8 @@ export interface MachineAssemblyManifest {
     coaxialAxis: [number, number, number];
     distanceErrorM: number;
     compatible: boolean;
+    placementMode: 'socket' | 'lot_grid';
+    skuNumber?: string;
   }>;
   simulation: {
     domainLabel: string;
@@ -479,6 +487,8 @@ export function buildMachineAssemblyManifest(
       coaxialAxis: c.axis,
       distanceErrorM: c.distanceErrorM,
       compatible: c.compatible,
+      placementMode: c.placementMode ?? 'socket',
+      ...(c.skuNumber ? { skuNumber: c.skuNumber } : {}),
     })),
     simulation: {
       domainLabel: simProfile.domainLabel,

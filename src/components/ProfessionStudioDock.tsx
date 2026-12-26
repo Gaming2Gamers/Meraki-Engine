@@ -125,6 +125,7 @@ export function ProfessionStudioDock({
 }: ProfessionStudioDockProps) {
   const [showFinishes, setShowFinishes] = useState(false);
   const [showAllSliders, setShowAllSliders] = useState(false);
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
 
   const isCustomAsset = recipe.family === 'custom_asset';
   const customAssetDef = isCustomAsset ? getCustomParametricAsset(recipe.customAssetId) : null;
@@ -134,6 +135,14 @@ export function ProfessionStudioDock({
   const visibleSliders = showAllSliders ? activeSliders.slice(0, 6) : activeSliders.slice(0, 3);
   const hiddenSliderCount = Math.max(0, Math.min(6, activeSliders.length) - visibleSliders.length);
   const currentStage = STAGE_CYCLE.find((s) => s.id === lookDev.cyclorama) ?? STAGE_CYCLE[0];
+
+  const activeEasyToolsCount = [
+    Boolean(lookDev.cutawayEnabled),
+    Boolean(lookDev.vrmWalkMode || lookDev.showVrmAvatar),
+    Boolean(lifespanGuideOpen),
+    Boolean(isoCalibrationOpen),
+    Boolean(spatialPlaceArmed),
+  ].filter(Boolean).length;
 
   const cycleStageLighting = () => {
     const idx = STAGE_CYCLE.findIndex((s) => s.id === lookDev.cyclorama);
@@ -145,184 +154,233 @@ export function ProfessionStudioDock({
     <section
       aria-label={`${profession.label} Workspace Controls`}
       data-testid="profession-studio-dock"
-      className="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(960px,calc(100vw-24px))] transition-all duration-200 ease-out pointer-events-none"
+      className="fixed bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(960px,calc(100vw-16px))] transition-all duration-200 ease-out pointer-events-none"
     >
-      {/* Clean Top Action Strip — Plain Human Language, Zero Developer Jargon */}
-      <div className={`flex flex-wrap items-center justify-between gap-1.5 px-1.5 ${collapsed ? 'mb-0' : 'mb-1.5'} pointer-events-auto`}>
-        <div className="flex items-center gap-1.5 shrink-0">
+      {/* Unified Centered Easy Studio Capsule */}
+      <div
+        className={`relative mx-auto w-fit max-w-full flex items-center gap-1 bg-[#12161e] border border-[#283040] rounded-xl px-2 py-1.5 shadow-2xl pointer-events-auto ${
+          collapsed ? 'mb-0' : 'mb-2'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setMoreToolsOpen(false);
+            onToggleCollapse();
+          }}
+          aria-expanded={!collapsed}
+          data-testid="toggle-dock-button"
+          className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            !collapsed
+              ? 'bg-[#222938] text-white border border-[#3a465e]'
+              : 'text-[#e2e7f0] hover:bg-[#1a202c] border border-transparent'
+          }`}
+        >
+          {collapsed ? (
+            <ChevronUp className="w-3.5 h-3.5" style={{ color: profession.accentHex }} />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" style={{ color: profession.accentHex }} />
+          )}
+          <span>{collapsed ? 'Bench' : 'Hide'}</span>
+          <span className="hidden md:inline font-mono-tabular text-[10px] text-[#8d96a8]">H</span>
+        </button>
+
+        <span aria-hidden="true" className="h-4 w-px bg-[#262e3e] mx-0.5 shrink-0" />
+
+        <button
+          type="button"
+          onClick={cycleStageLighting}
+          data-testid="profession-lighting-cycle"
+          title="Switch studio lighting & backdrop"
+          className="hidden sm:flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-[#cdd4e2] hover:text-white hover:bg-[#1a202c] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <Sun className="w-3 h-3" style={{ color: profession.accentHex }} />
+          <span>{currentStage.label}</span>
+        </button>
+
+        {profession.quickTools.showBenchSpin && isCustomAsset && (
           <button
             type="button"
-            onClick={onToggleCollapse}
-            aria-expanded={!collapsed}
-            data-testid="toggle-dock-button"
-            className="flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#e2e7f0] bg-[#12161e] border border-[#283040] hover:border-[#424f68] rounded-md transition-colors whitespace-nowrap"
+            onClick={onToggleBenchTest}
+            aria-pressed={benchTest}
+            className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              benchTest
+                ? 'bg-[#e59a38] text-[#111317] font-semibold'
+                : 'text-[#dce2ee] hover:text-white hover:bg-[#1a202c]'
+            }`}
           >
-            {collapsed ? (
-              <ChevronUp className="w-3.5 h-3.5" style={{ color: profession.accentHex }} />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" style={{ color: profession.accentHex }} />
+            {benchTest ? <Square className="w-3 h-3" /> : <Play className="w-3 h-3" style={{ color: profession.accentHex }} />}
+            <span className="hidden sm:inline">{benchTest ? 'Stop' : 'Spin'}</span>
+          </button>
+        )}
+
+        {profession.quickTools.showExplode && (
+          <button
+            type="button"
+            onClick={() => onChangeExplodeM(recipe.constructionTiers.explodeM > 0.02 ? 0 : 0.16)}
+            aria-pressed={recipe.constructionTiers.explodeM > 0.02}
+            data-testid="profession-explode-toggle"
+            className={`flex items-center gap-1 px-2 py-1 text-[11px] font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              recipe.constructionTiers.explodeM > 0.02
+                ? 'bg-[#252d3e] text-white font-semibold'
+                : 'text-[#dce2ee] hover:text-white hover:bg-[#1a202c]'
+            }`}
+          >
+            <Layers className="w-3 h-3" style={{ color: profession.accentHex }} />
+            <span className="hidden sm:inline">
+              {recipe.constructionTiers.explodeM > 0.02 ? 'Reassemble' : 'Explode'}
+            </span>
+          </button>
+        )}
+
+        <span aria-hidden="true" className="h-4 w-px bg-[#262e3e] mx-0.5 shrink-0" />
+
+        <div className="relative">
+          <button
+            type="button"
+            data-testid="easy-more-tools-button"
+            aria-expanded={moreToolsOpen}
+            onClick={() => setMoreToolsOpen((v) => !v)}
+            className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              moreToolsOpen || activeEasyToolsCount > 0
+                ? 'bg-[#1f2738] text-white border-[#485778]'
+                : 'text-[#dce2ee] hover:text-white hover:bg-[#1a202c] border-transparent'
+            }`}
+          >
+            <Sliders className="w-3 h-3" style={{ color: profession.accentHex }} />
+            <span>Tools</span>
+            {activeEasyToolsCount > 0 && (
+              <span className="font-mono-tabular text-[10px] font-semibold" style={{ color: profession.accentHex }}>
+                {activeEasyToolsCount}
+              </span>
             )}
-            <span>{collapsed ? 'Show Bench (H)' : 'Hide Bench (H)'}</span>
+            <ChevronUp className={`w-3 h-3 opacity-75 transition-transform ${moreToolsOpen ? 'rotate-180' : ''}`} />
           </button>
 
-          <button
-            type="button"
-            onClick={cycleStageLighting}
-            data-testid="profession-lighting-cycle"
-            title="Switch studio lighting & backdrop"
-            className="hidden sm:flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium text-[#cdd4e2] hover:text-white bg-[#12161e] border border-[#283040] hover:border-[#424f68] rounded-md transition-colors whitespace-nowrap"
-          >
-            <Sun className="w-3 h-3" style={{ color: profession.accentHex }} />
-            <span>{currentStage.label}</span>
-          </button>
+          {moreToolsOpen && (
+            <div className="fixed sm:absolute bottom-14 sm:bottom-full left-1/2 -translate-x-1/2 sm:mb-2.5 w-[min(324px,calc(100vw-24px))] bg-[#141820] border border-[#2b3344] rounded-xl p-2.5 shadow-2xl z-40">
+              <div className="grid grid-cols-2 gap-1.5">
+                {profession.quickTools.showCutaway && (
+                  <button
+                    type="button"
+                    onClick={() => onChangeLookDev({ cutawayEnabled: !lookDev.cutawayEnabled })}
+                    aria-pressed={Boolean(lookDev.cutawayEnabled)}
+                    data-testid="toolbar-cutaway-button"
+                    className={`flex items-center gap-1.5 px-2.5 py-2 text-[11px] font-medium rounded-lg border text-left transition-colors cursor-pointer whitespace-nowrap ${
+                      lookDev.cutawayEnabled
+                        ? 'bg-[#b91c1c] text-white border-[#ef4444] font-semibold'
+                        : 'bg-[#181d27] text-[#dce2ee] border-[#272f3f] hover:text-white'
+                    }`}
+                  >
+                    <Scissors className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Look Inside</span>
+                  </button>
+                )}
+
+                {profession.quickTools.showPersonScale && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextWalk = !lookDev.vrmWalkMode;
+                      onChangeLookDev(
+                        nextWalk
+                          ? { vrmWalkMode: true, showVrmAvatar: true, showVrmAnchors: true }
+                          : { vrmWalkMode: false, showVrmAvatar: false, showVrmAnchors: false },
+                      );
+                    }}
+                    aria-pressed={Boolean(lookDev.vrmWalkMode || lookDev.showVrmAvatar)}
+                    data-testid="vrm-walk-mode-toggle"
+                    className={`flex items-center gap-1.5 px-2.5 py-2 text-[11px] font-medium rounded-lg border text-left transition-colors cursor-pointer whitespace-nowrap ${
+                      lookDev.vrmWalkMode || lookDev.showVrmAvatar
+                        ? 'bg-[#0e7490] text-white border-[#22d3ee] font-semibold'
+                        : 'bg-[#181d27] text-[#dce2ee] border-[#272f3f] hover:text-white'
+                    }`}
+                  >
+                    <Footprints className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{profession.quickTools.personScaleLabel}</span>
+                  </button>
+                )}
+
+                {onToggleLifespanGuide && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreToolsOpen(false);
+                      onToggleLifespanGuide();
+                    }}
+                    aria-pressed={lifespanGuideOpen}
+                    data-testid="toggle-lifespan-guide"
+                    className={`flex items-center gap-1.5 px-2.5 py-2 text-[11px] font-medium rounded-lg border text-left transition-colors cursor-pointer whitespace-nowrap ${
+                      lifespanGuideOpen
+                        ? 'bg-[#222e18] text-[#bef264] border-[#84cc16] font-semibold'
+                        : 'bg-[#181d27] text-[#dce2ee] border-[#272f3f] hover:text-white'
+                    }`}
+                  >
+                    {isLivingPlant ? (
+                      <Leaf className="w-3.5 h-3.5 text-[#84cc16] shrink-0" />
+                    ) : (
+                      <Clock className="w-3.5 h-3.5 text-[#84cc16] shrink-0" />
+                    )}
+                    <span className="truncate">{isLivingPlant ? 'Live Grow' : 'Sim & Life'}</span>
+                  </button>
+                )}
+
+                {onToggleIsoCalibration && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreToolsOpen(false);
+                      onToggleIsoCalibration();
+                    }}
+                    aria-pressed={isoCalibrationOpen}
+                    data-testid="toggle-iso-calibration"
+                    className={`flex items-center gap-1.5 px-2.5 py-2 text-[11px] font-medium rounded-lg border text-left transition-colors cursor-pointer whitespace-nowrap ${
+                      isoCalibrationOpen
+                        ? 'bg-[#172c3d] text-[#7dd3fc] border-[#38bdf8] font-semibold'
+                        : 'bg-[#181d27] text-[#dce2ee] border-[#272f3f] hover:text-white'
+                    }`}
+                  >
+                    <Ruler className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+                    <span className="truncate">ISO Measure</span>
+                  </button>
+                )}
+
+                {onToggleSpatialPlace && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreToolsOpen(false);
+                      onToggleSpatialPlace();
+                    }}
+                    aria-pressed={spatialPlaceArmed}
+                    data-testid="toggle-spatial-place"
+                    className={`col-span-2 flex items-center gap-1.5 px-2.5 py-2 text-[11px] font-medium rounded-lg border text-left transition-colors cursor-pointer whitespace-nowrap ${
+                      spatialPlaceArmed
+                        ? 'bg-[#0e7490] text-white border-[#38bdf8] font-semibold'
+                        : 'bg-[#181d27] text-[#dce2ee] border-[#272f3f] hover:text-white'
+                    }`}
+                  >
+                    <Move3d className="w-3.5 h-3.5 text-[#38bdf8] shrink-0" />
+                    <span className="truncate">{spatialPlaceArmed ? 'Drag Object…' : 'Place in Bubble'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-1">
-          {profession.quickTools.showBenchSpin && isCustomAsset && (
-            <button
-              type="button"
-              onClick={onToggleBenchTest}
-              aria-pressed={benchTest}
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded-md transition-colors whitespace-nowrap ${
-                benchTest
-                  ? 'bg-[#e59a38] text-[#111317] border-[#e59a38] font-semibold'
-                  : 'text-[#dce2ee] hover:text-white bg-[#12161e] border-[#283040] hover:border-[#4c5b75]'
-              }`}
-            >
-              {benchTest ? <Square className="w-3 h-3" /> : <Play className="w-3 h-3" style={{ color: profession.accentHex }} />}
-              <span>{benchTest ? 'Stop Motion' : 'Run / Spin'}</span>
-            </button>
-          )}
+        <span aria-hidden="true" className="h-4 w-px bg-[#262e3e] mx-0.5 shrink-0" />
 
-          {profession.quickTools.showExplode && (
-            <button
-              type="button"
-              onClick={() => onChangeExplodeM(recipe.constructionTiers.explodeM > 0.02 ? 0 : 0.16)}
-              aria-pressed={recipe.constructionTiers.explodeM > 0.02}
-              data-testid="profession-explode-toggle"
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded-md transition-colors whitespace-nowrap ${
-                recipe.constructionTiers.explodeM > 0.02
-                  ? 'bg-[#252d3e] text-white border-[#5b6f94] font-semibold'
-                  : 'text-[#dce2ee] hover:text-white bg-[#12161e] border-[#283040] hover:border-[#4c5b75]'
-              }`}
-            >
-              <Layers className="w-3 h-3" style={{ color: profession.accentHex }} />
-              <span>{recipe.constructionTiers.explodeM > 0.02 ? 'Reassemble' : 'Explode Parts'}</span>
-            </button>
-          )}
-
-          {profession.quickTools.showCutaway && (
-            <button
-              type="button"
-              onClick={() => onChangeLookDev({ cutawayEnabled: !lookDev.cutawayEnabled })}
-              aria-pressed={Boolean(lookDev.cutawayEnabled)}
-              data-testid="toolbar-cutaway-button"
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded-md transition-colors whitespace-nowrap ${
-                lookDev.cutawayEnabled
-                  ? 'bg-[#b91c1c] text-white border-[#ef4444] font-semibold'
-                  : 'text-[#dce2ee] hover:text-white bg-[#12161e] border-[#283040] hover:border-[#ef4444]'
-              }`}
-            >
-              <Scissors className="w-3 h-3" />
-              <span>Look Inside</span>
-            </button>
-          )}
-
-          {profession.quickTools.showPersonScale && (
-            <button
-              type="button"
-              onClick={() => {
-                const nextWalk = !lookDev.vrmWalkMode;
-                onChangeLookDev(
-                  nextWalk
-                    ? { vrmWalkMode: true, showVrmAvatar: true, showVrmAnchors: true }
-                    : { vrmWalkMode: false, showVrmAvatar: false, showVrmAnchors: false },
-                );
-              }}
-              aria-pressed={Boolean(lookDev.vrmWalkMode || lookDev.showVrmAvatar)}
-              data-testid="vrm-walk-mode-toggle"
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded-md transition-colors whitespace-nowrap ${
-                lookDev.vrmWalkMode || lookDev.showVrmAvatar
-                  ? 'bg-[#0e7490] text-white border-[#22d3ee] font-semibold'
-                  : 'text-[#dce2ee] hover:text-white bg-[#12161e] border-[#283040] hover:border-[#22d3ee]'
-              }`}
-            >
-              <Footprints className="w-3 h-3" />
-              <span>{profession.quickTools.personScaleLabel}</span>
-            </button>
-          )}
-
-          {onToggleLifespanGuide && (
-            <button
-              type="button"
-              onClick={onToggleLifespanGuide}
-              aria-pressed={lifespanGuideOpen}
-              data-testid="toggle-lifespan-guide"
-              title={
-                isLivingPlant
-                  ? 'Grow this living plant virtually (soil, water, sun, temp) & view simulation data'
-                  : 'View average lifespans, consumables & real-world simulation data'
-              }
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                lifespanGuideOpen
-                  ? 'bg-[#2a3448] text-white border-[#84cc16] font-semibold'
-                  : 'text-[#dce2ee] hover:text-white bg-[#12161e] border-[#283040] hover:border-[#84cc16]'
-              }`}
-            >
-              {isLivingPlant ? (
-                <Leaf className="w-3 h-3 text-[#84cc16]" />
-              ) : (
-                <Clock className="w-3 h-3 text-[#84cc16]" />
-              )}
-              <span>{isLivingPlant ? 'Live Grow' : 'Sim & Life'}</span>
-            </button>
-          )}
-
-          {onToggleIsoCalibration && (
-            <button
-              type="button"
-              onClick={onToggleIsoCalibration}
-              aria-pressed={isoCalibrationOpen}
-              data-testid="toggle-iso-calibration"
-              title="Open VRM anthropometric calibration, 3D laser caliper & ISO dimensional audit"
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                isoCalibrationOpen
-                  ? 'bg-[#172c3d] text-[#7dd3fc] border-[#38bdf8] font-semibold'
-                  : 'text-[#dce2ee] hover:text-white bg-[#12161e] border-[#283040] hover:border-[#38bdf8]'
-              }`}
-            >
-              <Ruler className="w-3 h-3 text-[#38bdf8]" />
-              <span>ISO Measure</span>
-            </button>
-          )}
-
-          {onToggleSpatialPlace && (
-            <button
-              type="button"
-              onClick={onToggleSpatialPlace}
-              aria-pressed={spatialPlaceArmed}
-              data-testid="toggle-spatial-place"
-              title="Arm drag-to-place: grab the 3D object and everything else dissolves so you can place it in your ELYSIUM Spatial Bubble (or Shift+Drag anytime)"
-              className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                spatialPlaceArmed
-                  ? 'bg-[#0e7490] text-white border-[#38bdf8] font-semibold'
-                  : 'text-[#dce2ee] hover:text-white bg-[#12161e] border-[#283040] hover:border-[#38bdf8]'
-              }`}
-            >
-              <Move3d className="w-3 h-3 text-[#38bdf8]" />
-              <span>{spatialPlaceArmed ? 'Drag Object…' : 'Place in Bubble'}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onResetCamera}
-            className="flex items-center gap-1 px-2 py-1 text-[11px] text-[#b4bece] hover:text-white bg-[#12161e] border border-[#283040] rounded-md transition-colors whitespace-nowrap"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset View</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onResetCamera}
+          aria-label="Reset View"
+          title="Reset studio camera"
+          className="flex items-center gap-1 px-2 py-1 text-[11px] text-[#b4bece] hover:text-white hover:bg-[#1a202c] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span className="hidden md:inline">Reset</span>
+        </button>
       </div>
 
       {/* Main Simplified Immersive Bench Container */}

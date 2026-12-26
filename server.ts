@@ -843,7 +843,57 @@ async function startServer() {
     viteServer = vite;
     app.use(vite.middlewares);
   } else {
+    const fs = await import('fs');
+    const zlib = await import('zlib');
     const distDir = path.resolve(__dirname, 'dist');
+    const gzCache = new Map<string, { mtimeMs: number; gz: Buffer; contentType: string }>();
+    const mimeByExt: Record<string, string> = {
+      '.js': 'application/javascript; charset=utf-8',
+      '.mjs': 'application/javascript; charset=utf-8',
+      '.css': 'text/css; charset=utf-8',
+      '.json': 'application/json; charset=utf-8',
+      '.svg': 'image/svg+xml',
+      '.html': 'text/html; charset=utf-8',
+    };
+
+    app.use((req, res, next) => {
+      if ((req.method !== 'GET' && req.method !== 'HEAD') || !/\bgzip\b/i.test(String(req.headers['accept-encoding'] ?? ''))) {
+        return next();
+      }
+      const reqPath = (req.path === '/' ? '/index.html' : req.path);
+      const ext = path.extname(reqPath).toLowerCase();
+      const contentType = mimeByExt[ext];
+      if (!contentType) return next();
+
+      const candidate = path.resolve(distDir, '.' + reqPath);
+      if (!candidate.startsWith(distDir + path.sep) && candidate !== path.join(distDir, 'index.html')) {
+        return next();
+      }
+      try {
+        const stat = fs.statSync(candidate);
+        if (!stat.isFile()) return next();
+        let entry = gzCache.get(candidate);
+        if (!entry || entry.mtimeMs !== stat.mtimeMs) {
+          const raw = fs.readFileSync(candidate);
+          entry = { mtimeMs: stat.mtimeMs, gz: zlib.gzipSync(raw, { level: 6 }), contentType };
+          gzCache.set(candidate, entry);
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', entry.contentType);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(entry.gz.byteLength));
+        res.setHeader(
+          'Cache-Control',
+          reqPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        );
+        if (req.method === 'HEAD') return res.end();
+        return res.end(entry.gz);
+      } catch {
+        return next();
+      }
+    });
+
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

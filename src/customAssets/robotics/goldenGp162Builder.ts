@@ -11,6 +11,7 @@ import {
   createChamferedBoxGeometry,
   createChamferedCylinderGeometry,
 } from '../../utils/chamferGeometry';
+import { bevelRawPrimitiveGeometry } from '../../utils/universalCadBeveler';
 import {
   createInitialGoldenGp162State,
   dispatchGoldenGp162Action,
@@ -46,8 +47,29 @@ function sanitizeUnitNormals(geo: THREE.BufferGeometry): THREE.BufferGeometry {
 
 function safeMerge(geos: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
   if (geos.length === 0) return null;
+  let addedTris = 0;
+  const maxAddedTris = 4200;
   const prepared = geos.map((raw) => {
-    const g = raw.index ? raw.toNonIndexed() : raw.clone();
+    let source = raw;
+    if (addedTris < maxAddedTris && (raw.type === 'BoxGeometry' || raw.type === 'CylinderGeometry')) {
+      const beveled = bevelRawPrimitiveGeometry(raw, 'chamfer', { boxSegments: 1 });
+      if (beveled) {
+        const oldTris = raw.index
+          ? raw.index.count / 3
+          : (raw.getAttribute('position')?.count ?? 0) / 3;
+        const newTris = beveled.index
+          ? beveled.index.count / 3
+          : (beveled.getAttribute('position')?.count ?? 0) / 3;
+        if (addedTris + Math.max(0, newTris - oldTris) <= maxAddedTris) {
+          addedTris += Math.max(0, newTris - oldTris);
+          source = beveled;
+        } else {
+          beveled.dispose();
+        }
+      }
+    }
+    const g = source.index ? source.toNonIndexed() : source.clone();
+    if (source !== raw) source.dispose();
     sanitizeUnitNormals(g);
     if (!g.getAttribute('uv')) {
       const count = g.getAttribute('position').count;

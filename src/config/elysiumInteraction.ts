@@ -237,6 +237,29 @@ function inferSnapTargets(recipe: ProceduralRecipe, categoryHint?: string): stri
   if (cid === 'train_passenger_coach_v1') {
     return ['aar_knuckle_coupler', 'standard_gauge_rail_corridor', 'rail_yard_siding'];
   }
+  if (cid === 'tank_tiger_british_v1') {
+    return ['armored_proving_ground', 'motor_pool_pad', 'open_terrain'];
+  }
+  if (cid.startsWith('tank_')) {
+    return ['armored_depot_gantry', 'motor_pool_pad', 'heavy_workshop_floor'];
+  }
+  if (cid === 'const_house_kit_v1') {
+    return ['residential_building_lot', 'foundation_slab_anchor', 'open_terrain'];
+  }
+  if (cid === 'const_workbench_sawhorse_v1') {
+    return ['garage_bay', 'workshop_floor', 'studio_floor_zone'];
+  }
+  if (
+    cid === 'const_miter_saw_v1' ||
+    cid === 'const_tool_chest_v1' ||
+    cid === 'const_paint_station_v1' ||
+    cid === 'const_hardware_organizer_v1'
+  ) {
+    return ['workbench_clamp_rail', 'workshop_floor', 'garage_bay'];
+  }
+  if (cid.startsWith('const_')) {
+    return ['foundation_slab_anchor', 'wall_framing_plate', 'residential_building_lot'];
+  }
   if (cid === 'inst_upright_piano_v1') {
     return ['stage_riser_zone', 'studio_floor_zone', 'piano_bench_pair'];
   }

@@ -358,9 +358,37 @@ export interface SanityGateReport {
   checks: SanityCheckItem[];
 }
 
+export interface StageLightingOverrides {
+  /** Key light elevation angle in degrees (10..85) */
+  keyElevationDeg?: number;
+  /** Key light azimuth angle around +Z in degrees (0..360) */
+  keyAzimuthDeg?: number;
+  /** Key light intensity multiplier (0..4.5) */
+  keyIntensity?: number;
+  /** Key light correlated color temperature in Kelvin (2700..8500) */
+  keyWarmthK?: number;
+  /** Fill light intensity override (0..2.5) */
+  fillIntensity?: number;
+  /** Rim backlight intensity override (0..5.0) */
+  rimIntensity?: number;
+  /** PMREM studio environment reflection intensity (0..2.2) */
+  envIntensity?: number;
+  /** PCF shadow softness radius (0.5..12.0) */
+  shadowSoftness?: number;
+  /** Directional shadow darkness / intensity (0.1..1.25) */
+  shadowIntensity?: number;
+  /** Shadow map resolution (1024 | 2048 | 4096) */
+  shadowMapSize?: 1024 | 2048 | 4096;
+  /** Shadow depth bias (-0.004..0.0005) */
+  shadowBias?: number;
+  /** Ground contact shadow disc opacity override (0..1) */
+  contactShadowOpacity?: number;
+}
+
 export interface LookDevState {
   cyclorama: CycloramaPresetId;
   lightingPreset?: StudioLightingPresetId;
+  lightingOverrides?: StageLightingOverrides;
   spatialReality?: SpatialRealitySelection;
   spatialEnclosure?: SpatialEnclosureMode;
   colorGrade: ColorGradeId;
@@ -370,6 +398,7 @@ export interface LookDevState {
   showVrmAnchors: boolean;
   showPartSockets?: boolean;
   vrmWalkMode?: boolean;
+  firstPersonWalkMode?: boolean;
   showAedPadsOnVrm?: boolean;
   cutawayEnabled?: boolean;
   cutawayAxis?: 'x' | 'y' | 'z';
