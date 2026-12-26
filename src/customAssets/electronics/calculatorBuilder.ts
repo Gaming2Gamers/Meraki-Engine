@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { foleySynth } from '../../audio/foleySynth';
 import { CalculatorOverlaySnapshot, GeneratedAssetHandle } from '../../families/types';
 import { MaterialBundle } from '../../materials/pbrForge';
+import { computeSolidAssetBox } from '../../physics/colliders';
 import { PartSocket, ProceduralRecipe, VrmAnchor } from '../../types/recipe';
 import { makeChamferedBoxGeo } from '../heavyEquipmentMath';
 import {
@@ -12,15 +14,147 @@ import {
   stepCalculatorState,
 } from './calculatorMath';
 
-function groundGroupToZero(group: THREE.Group): THREE.Box3 {
-  group.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(group);
-  if (Number.isFinite(box.min.y) && Math.abs(box.min.y) > 1e-5) {
-    group.position.y -= box.min.y;
-    group.updateMatrixWorld(true);
-    box.setFromObject(group);
+const MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY = '__MGF_SKIP_PROCEDURAL_TEXTURES__';
+const MAX_KEYCAP_ATLAS_CACHE_SIZE = 16;
+const ATLAS_COLS = 8;
+const ATLAS_ROWS = 4;
+const ATLAS_TILE_PX = 128;
+const ATLAS_WIDTH_PX = ATLAS_COLS * ATLAS_TILE_PX; // 1024
+const ATLAS_HEIGHT_PX = ATLAS_ROWS * ATLAS_TILE_PX; // 512
+const VERTS_PER_KEY = 24;
+const TRIS_PER_KEY = 12;
+
+interface CachedKeycapAtlasEntry {
+  texture: THREE.CanvasTexture;
+  material: THREE.MeshStandardMaterial;
+}
+
+const _keycapAtlasCache = new Map<string, CachedKeycapAtlasEntry>();
+
+/**
+ * Returns the current number of cached calculator keycap sprite-sheet atlases (bounded <= 16).
+ */
+export function getCalculatorKeycapAtlasCacheSize(): number {
+  return _keycapAtlasCache.size;
+}
+
+function groundChassisBottomCenter(root: THREE.Group, chassisGroup: THREE.Group): THREE.Box3 {
+  root.updateMatrixWorld(true);
+  const box = computeSolidAssetBox(root);
+  if (!box.isEmpty()) {
+    const dx = -(box.min.x + box.max.x) * 0.5;
+    const dy = -box.min.y;
+    const dz = -(box.min.z + box.max.z) * 0.5;
+    if (
+      (Number.isFinite(dx) && Math.abs(dx) > 1e-6) ||
+      (Number.isFinite(dy) && Math.abs(dy) > 1e-6) ||
+      (Number.isFinite(dz) && Math.abs(dz) > 1e-6)
+    ) {
+      chassisGroup.position.x += Number.isFinite(dx) ? dx : 0;
+      chassisGroup.position.y += Number.isFinite(dy) ? dy : 0;
+      chassisGroup.position.z += Number.isFinite(dz) ? dz : 0;
+      root.updateMatrixWorld(true);
+      return computeSolidAssetBox(root);
+    }
   }
   return box;
+}
+
+interface MergePartSpec {
+  geo: THREE.BufferGeometry;
+  colorHex?: string;
+}
+
+function mergePartsToBufferGeometry(
+  parts: MergePartSpec[],
+  withVertexColors = false,
+): THREE.BufferGeometry {
+  const prepared: THREE.BufferGeometry[] = [];
+  const tmpColor = new THREE.Color();
+
+  for (let i = 0; i < parts.length; i++) {
+    const raw = parts[i].geo;
+    const g = raw.index ? raw.toNonIndexed() : raw.clone();
+    raw.dispose();
+
+    if (!g.getAttribute('normal')) {
+      g.computeVertexNormals();
+    }
+    const posAttr = g.getAttribute('position');
+    const normAttr = g.getAttribute('normal');
+    const vCount = posAttr.count;
+
+    for (let v = 0; v < normAttr.count; v++) {
+      const nx = normAttr.getX(v);
+      const ny = normAttr.getY(v);
+      const nz = normAttr.getZ(v);
+      const len = Math.hypot(nx, ny, nz);
+      if (Number.isFinite(len) && len > 1e-6) {
+        if (Math.abs(len - 1) > 1e-4) {
+          normAttr.setXYZ(v, nx / len, ny / len, nz / len);
+        }
+      } else {
+        normAttr.setXYZ(v, 0, 1, 0);
+      }
+    }
+
+    if (!g.getAttribute('uv')) {
+      const uvs = new Float32Array(vCount * 2);
+      for (let v = 0; v < vCount; v++) {
+        const px = posAttr.getX(v);
+        const py = posAttr.getY(v);
+        const pz = posAttr.getZ(v);
+        const ax = Math.abs(normAttr.getX(v));
+        const ay = Math.abs(normAttr.getY(v));
+        const az = Math.abs(normAttr.getZ(v));
+        if (ax >= ay && ax >= az) {
+          uvs[v * 2] = pz * 2.0;
+          uvs[v * 2 + 1] = py * 2.0;
+        } else if (ay >= az) {
+          uvs[v * 2] = px * 2.0;
+          uvs[v * 2 + 1] = pz * 2.0;
+        } else {
+          uvs[v * 2] = px * 2.0;
+          uvs[v * 2 + 1] = py * 2.0;
+        }
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    }
+
+    if (withVertexColors) {
+      tmpColor.set(parts[i].colorHex ?? '#ffffff');
+      const colors = new Float32Array(vCount * 3);
+      for (let v = 0; v < vCount; v++) {
+        colors[v * 3] = tmpColor.r;
+        colors[v * 3 + 1] = tmpColor.g;
+        colors[v * 3 + 2] = tmpColor.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    }
+
+    for (const attrName of Object.keys(g.attributes)) {
+      if (
+        attrName !== 'position' &&
+        attrName !== 'normal' &&
+        attrName !== 'uv' &&
+        !(withVertexColors && attrName === 'color')
+      ) {
+        g.deleteAttribute(attrName);
+      }
+    }
+    prepared.push(g);
+  }
+
+  const merged = mergeGeometries(prepared, false);
+  for (let i = 0; i < prepared.length; i++) {
+    prepared[i].dispose();
+  }
+  if (!merged) {
+    return new THREE.BoxGeometry(0.01, 0.01, 0.01);
+  }
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
 }
 
 interface KeyDef {
@@ -105,46 +239,126 @@ const SCIENTIFIC_KEYS: KeyDef[] = [
   { id: '=', label: '=', col: 4, row: 5, tone: 'eq' },
 ];
 
-function createKeycapLabelTexture(
-  label: string,
-  bgHex: string,
-  fgHex: string,
-  disposables: Array<{ dispose: () => void }>,
-): THREE.CanvasTexture | null {
+function resolveKeyToneStyle(
+  tone: KeyDef['tone'],
+  isVintage: boolean,
+  accentHex: string,
+): { bg: string; fg: string } {
+  if (tone === 'clear') return { bg: isVintage ? '#b91c1c' : '#ea580c', fg: '#ffffff' };
+  if (tone === 'eq') return { bg: accentHex, fg: '#ffffff' };
+  if (tone === 'op') return { bg: isVintage ? '#475569' : '#334155', fg: '#f8fafc' };
+  if (tone === 'fn') {
+    return {
+      bg: isVintage ? '#d6cdbc' : '#1e2633',
+      fg: isVintage ? '#1f242c' : '#cbd5e1',
+    };
+  }
+  return {
+    bg: isVintage ? '#f5f0e4' : '#394352',
+    fg: isVintage ? '#1e2430' : '#f8fafc',
+  };
+}
+
+function getOrCreateKeycapAtlasEntry(
+  archetype: number,
+  keys: readonly KeyDef[],
+  isVintage: boolean,
+  accentHex: string,
+): CachedKeycapAtlasEntry | null {
   if (typeof document === 'undefined') return null;
+  if (Boolean((globalThis as Record<string, unknown>)[MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY])) {
+    return null;
+  }
+
+  const normalizedAccent = String(accentHex || '#14b8a6').trim().toLowerCase();
+  const cacheKey = `${archetype}|${isVintage ? 'v' : 'm'}|${normalizedAccent}`;
+  const cached = _keycapAtlasCache.get(cacheKey);
+  if (cached) {
+    _keycapAtlasCache.delete(cacheKey);
+    _keycapAtlasCache.set(cacheKey, cached);
+    return cached;
+  }
+
   const canvas = document.createElement('canvas');
-  canvas.width = 96;
-  canvas.height = 96;
+  canvas.width = ATLAS_WIDTH_PX;
+  canvas.height = ATLAS_HEIGHT_PX;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, 96, 96);
+  ctx.fillStyle = isVintage ? '#2d2926' : '#1e2633';
+  ctx.fillRect(0, 0, ATLAS_WIDTH_PX, ATLAS_HEIGHT_PX);
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(6, 6, 84, 84);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const style = resolveKeyToneStyle(k.tone, isVintage, normalizedAccent);
+    const col = i % ATLAS_COLS;
+    const row = Math.floor(i / ATLAS_COLS);
+    const px = col * ATLAS_TILE_PX;
+    const py = row * ATLAS_TILE_PX;
 
-  ctx.fillStyle = fgHex;
-  const fontSize = label.length >= 3 ? 30 : label.length === 2 ? 38 : 48;
-  ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, 48, 50);
+    // Full tile background (outer 8px margin also serves solid-color side/bottom keycap UVs)
+    ctx.fillStyle = style.bg;
+    ctx.fillRect(px, py, ATLAS_TILE_PX, ATLAS_TILE_PX);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  tex.needsUpdate = true;
-  disposables.push(tex);
-  return tex;
+    // Sculpted keycap top bevel rim inset cleanly inside tile
+    ctx.strokeStyle = isVintage ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(px + 10, py + 10, ATLAS_TILE_PX - 20, ATLAS_TILE_PX - 20);
+
+    // Crisp keycap glyph typography
+    ctx.fillStyle = style.fg;
+    const fontSize = k.label.length >= 3 ? 38 : k.label.length === 2 ? 48 : 60;
+    ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(k.label, px + ATLAS_TILE_PX * 0.5, py + ATLAS_TILE_PX * 0.52);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.userData = {
+    _mgfSharedTex: true,
+    _mgfSharedTexCache: true,
+  };
+  texture.needsUpdate = true;
+
+  const material = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: texture,
+    roughness: 0.35,
+    metalness: 0.05,
+  });
+  material.name = `MGF_CalcKeycapAtlas_${cacheKey}`;
+  material.userData = {
+    __merakiHyperReal: true,
+    _mgfWebGpuSafe: true,
+    _mgfSharedPool: true,
+  };
+
+  if (_keycapAtlasCache.size >= MAX_KEYCAP_ATLAS_CACHE_SIZE) {
+    const oldestKey = _keycapAtlasCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evicted = _keycapAtlasCache.get(oldestKey);
+      _keycapAtlasCache.delete(oldestKey);
+      evicted?.material.dispose();
+      evicted?.texture.dispose();
+    }
+  }
+
+  const entry: CachedKeycapAtlasEntry = { texture, material };
+  _keycapAtlasCache.set(cacheKey, entry);
+  return entry;
 }
 
 function createLiveLcdCanvas(
   archetype: number,
   disposables: Array<{ dispose: () => void }>,
 ) {
-  if (typeof document === 'undefined') {
+  if (
+    typeof document === 'undefined' ||
+    Boolean((globalThis as Record<string, unknown>)[MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY])
+  ) {
     return {
       texture: null as THREE.CanvasTexture | null,
       redraw: (_state: CalculatorState) => {},
@@ -154,13 +368,18 @@ function createLiveLcdCanvas(
   canvas.width = 512;
   canvas.height = 176;
   const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return {
+      texture: null as THREE.CanvasTexture | null,
+      redraw: (_state: CalculatorState) => {},
+    };
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   disposables.push(texture);
 
   const redraw = (state: CalculatorState) => {
-    if (!ctx) return;
     const isVfd = archetype === 2; // Glowing cyan-green vacuum fluorescent display for Vintage Printing Machine
     const isSci = archetype === 1;
     const bg = isVfd ? '#081b18' : isSci ? '#9db09a' : '#a7b69b';
@@ -195,7 +414,7 @@ function createLiveLcdCanvas(
     );
     ctx.globalAlpha = 1.0;
 
-    // Ghost 888888888888 unlit segments behind live digits for authentic LCD feel
+    // Ghost 8888888888 unlit segments behind live digits for authentic LCD feel
     ctx.font = '700 84px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
@@ -221,7 +440,10 @@ function createLiveLcdCanvas(
 }
 
 function createReceiptTapeCanvas(disposables: Array<{ dispose: () => void }>) {
-  if (typeof document === 'undefined') {
+  if (
+    typeof document === 'undefined' ||
+    Boolean((globalThis as Record<string, unknown>)[MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY])
+  ) {
     return {
       texture: null as THREE.CanvasTexture | null,
       redraw: (_lines: string[]) => {},
@@ -231,13 +453,19 @@ function createReceiptTapeCanvas(disposables: Array<{ dispose: () => void }>) {
   canvas.width = 256;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return {
+      texture: null as THREE.CanvasTexture | null,
+      redraw: (_lines: string[]) => {},
+    };
+  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   disposables.push(texture);
 
   const redraw = (lines: string[]) => {
-    if (!ctx) return;
+    // Top y in [0..16] stays pure cream paper (#f8f5ec) so the merged paper-roll cylinder UVs stay unprinted
     ctx.fillStyle = '#f8f5ec';
     ctx.fillRect(0, 0, 256, 512);
 
@@ -245,9 +473,9 @@ function createReceiptTapeCanvas(disposables: Array<{ dispose: () => void }>) {
     ctx.strokeStyle = 'rgba(180, 165, 140, 0.35)';
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
-    ctx.moveTo(14, 0);
+    ctx.moveTo(14, 18);
     ctx.lineTo(14, 512);
-    ctx.moveTo(242, 0);
+    ctx.moveTo(242, 18);
     ctx.lineTo(242, 512);
     ctx.stroke();
     ctx.setLineDash([]);
@@ -255,13 +483,13 @@ function createReceiptTapeCanvas(disposables: Array<{ dispose: () => void }>) {
     ctx.fillStyle = '#252936';
     ctx.font = '700 18px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('MERAKI ADDING TAPE', 128, 36);
+    ctx.fillText('MERAKI ADDING TAPE', 128, 40);
 
     ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'right';
     const visible = lines.slice(-11);
     visible.forEach((line, idx) => {
-      const y = 78 + idx * 36;
+      const y = 80 + idx * 36;
       const isNegative = line.includes('ERR') || line.includes('-');
       ctx.fillStyle = isNegative && line.includes('ERR') ? '#b91c1c' : '#1e2430';
       ctx.fillText(line.slice(0, 21), 234, y);
@@ -277,11 +505,18 @@ function createReceiptTapeCanvas(disposables: Array<{ dispose: () => void }>) {
  * Archetype 0: 12-Digit Desktop Solar Calculator
  * Archetype 1: Scientific Engineering Calculator (trig, log, π, x², 1/x)
  * Archetype 2: Vintage Printing Adding Machine (green VFD + live curling receipt paper roll)
+ *
+ * Wave 4B Optimization:
+ * - Packs all 25–30 keycap glyphs & side tones into ONE shared LRU-cached sprite-sheet
+ *   `CanvasTexture` (`_mgfSharedTexCache = true`) and merges the entire 3D keypad into
+ *   ONE single `THREE.Mesh` (`calc_keypad_matrix`, `<= 8` total draws & `<= 10` materials).
+ * - Preserves `faceIndex` (`Math.floor(faceIndex / 12)`) + world-point + key-anchor hit-testing
+ *   and per-key vertex spring depression during `update(dt)`.
  */
 export function buildCalculatorAsset(
   recipe: ProceduralRecipe,
   _materials: MaterialBundle,
-  isSoftwareGl: boolean,
+  _isSoftwareGl: boolean,
 ): GeneratedAssetHandle {
   const g = recipe.geometryParams;
   const archetype = Math.round(THREE.MathUtils.clamp(g.archetype ?? 0, 0, 2));
@@ -300,15 +535,19 @@ export function buildCalculatorAsset(
   const isSci = archetype === 1;
   const isVintage = archetype === 2;
 
-  const bodyW = isSci ? 0.088 : isVintage ? 0.165 : 0.132;
+  const bodyW = isSci ? 0.092 : isVintage ? 0.165 : 0.132;
   const bodyD = isSci ? 0.166 : isVintage ? 0.225 : 0.178;
-  const bodyH = isSci ? 0.015 : isVintage ? 0.044 : 0.022;
+  const bodyH = isSci ? 0.019 : isVintage ? 0.044 : 0.024;
+
+  const baseShellHex =
+    recipe.materialParams.baseColor || (isSci ? '#1e293b' : isVintage ? '#e8e0cf' : '#262d38');
+  const accentHex =
+    recipe.materialParams.accentColor || (isVintage ? '#c2410c' : isSci ? '#38bdf8' : '#14b8a6');
 
   const shellMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(
-        recipe.materialParams.baseColor || (isSci ? '#1e293b' : isVintage ? '#e8e0cf' : '#262d38'),
-      ),
+      color: '#ffffff',
+      vertexColors: true,
       roughness: isVintage ? 0.42 : 0.34,
       metalness: isSci ? 0.18 : 0.08,
       clearcoat: 0.35,
@@ -318,8 +557,8 @@ export function buildCalculatorAsset(
   const bezelMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: isVintage ? '#2d2926' : '#11161f',
-      roughness: 0.26,
-      metalness: 0.25,
+      roughness: 0.24,
+      metalness: 0.26,
     }),
   );
   const trimMat = trackMat(
@@ -329,39 +568,12 @@ export function buildCalculatorAsset(
       metalness: 0.88,
     }),
   );
-  const accentHex = recipe.materialParams.accentColor || (isVintage ? '#c2410c' : isSci ? '#38bdf8' : '#14b8a6');
-  const solarMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: '#1b1126',
-      roughness: 0.14,
-      metalness: 0.38,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.08,
-    }),
-  );
   const pcbMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#13533a',
-      roughness: 0.46,
-      metalness: 0.18,
-    }),
-  );
-  const rubberMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#151921',
-      roughness: 0.88,
-      metalness: 0.02,
-    }),
-  );
-  const glassMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: '#f8fafc',
-      roughness: 0.05,
-      metalness: 0.0,
-      transparent: true,
-      opacity: isSoftwareGl ? 0.18 : 0.22,
-      clearcoat: 1.0,
-      depthWrite: false,
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.44,
+      metalness: 0.24,
     }),
   );
 
@@ -376,13 +588,13 @@ export function buildCalculatorAsset(
 
   const lcdMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#ffffff',
-      map: lcd.texture ?? undefined,
+      color: lcd.texture ? '#ffffff' : isVintage ? '#0d2924' : '#9fb098',
+      map: lcd.texture ?? null,
       emissive: isVintage ? new THREE.Color('#2dd4bf') : new THREE.Color('#000000'),
-      ...(isVintage && lcd.texture ? { emissiveMap: lcd.texture } : {}),
+      emissiveMap: isVintage && lcd.texture ? lcd.texture : null,
       emissiveIntensity: isVintage ? 0.65 : 0.0,
-      roughness: 0.28,
-      metalness: 0.04,
+      roughness: 0.18,
+      metalness: 0.06,
     }),
   );
 
@@ -395,68 +607,139 @@ export function buildCalculatorAsset(
   chassisGroup.rotation.x = THREE.MathUtils.degToRad(tiltDeg);
   root.add(chassisGroup);
 
-  // Lower base housing + 4 rubber desk feet
-  const lowerShell = new THREE.Mesh(trackGeo(makeChamferedBoxGeo(bodyW, bodyH * 0.56, bodyD, 0.004)), shellMat);
+  // 1. Lower base housing + 4 rubber desk feet (merged into 1 draw call via vertexColors)
+  const lowerParts: MergePartSpec[] = [];
+  const lowerBoxGeo = makeChamferedBoxGeo(bodyW, bodyH * 0.56, bodyD, 0.004);
+  lowerBoxGeo.translate(0, bodyH * 0.28, 0);
+  lowerParts.push({ geo: lowerBoxGeo, colorHex: baseShellHex });
+
+  for (const fx of [-bodyW * 0.4, bodyW * 0.4]) {
+    for (const fz of [-bodyD * 0.4, bodyD * 0.4]) {
+      const footGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.003, 12);
+      footGeo.translate(fx, 0.001, fz);
+      lowerParts.push({ geo: footGeo, colorHex: '#151921' });
+    }
+  }
+  const lowerShell = new THREE.Mesh(
+    trackGeo(mergePartsToBufferGeometry(lowerParts, true)),
+    shellMat,
+  );
   lowerShell.name = 'calc_lower_housing';
-  lowerShell.position.y = bodyH * 0.28;
   lowerShell.castShadow = true;
   lowerShell.receiveShadow = true;
   chassisGroup.add(lowerShell);
 
-  for (const fx of [-bodyW * 0.4, bodyW * 0.4]) {
-    for (const fz of [-bodyD * 0.4, bodyD * 0.4]) {
-      const foot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.006, 0.006, 0.003, 12)), rubberMat);
-      foot.position.set(fx, 0.001, fz);
-      chassisGroup.add(foot);
-    }
-  }
-
-  // Internal Logic PCB + Epoxy COB Chip + CR2032 Coin Battery (revealed cleanly on explode!)
+  // 2. Internal Logic PCB + Epoxy COB Chip + CR2032 Coin Battery (1 draw call, lifts on explodeM)
   const pcbGroup = new THREE.Group();
   pcbGroup.name = 'calc_internal_logic_pcb';
   pcbGroup.position.y = bodyH * 0.52;
-  const pcbPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bodyW * 0.86, 0.0022, bodyD * 0.84)), pcbMat);
-  pcbGroup.add(pcbPlate);
-  const cobBlob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.011, 0.013, 0.004, 16)), rubberMat);
-  cobBlob.position.set(0, 0.003, -bodyD * 0.14);
-  pcbGroup.add(cobBlob);
-  const coinBattery = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.01, 0.01, 0.0032, 20)), trimMat);
-  coinBattery.name = 'cr2032_coin_battery';
-  coinBattery.position.set(bodyW * 0.24, 0.003, -bodyD * 0.25);
-  pcbGroup.add(coinBattery);
+
+  const pcbPlateGeo = new THREE.BoxGeometry(bodyW * 0.86, 0.0022, bodyD * 0.84);
+  const cobBlobGeo = new THREE.CylinderGeometry(0.011, 0.013, 0.004, 16);
+  cobBlobGeo.translate(0, 0.003, -bodyD * 0.14);
+  const coinBatteryGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.0032, 20);
+  coinBatteryGeo.translate(bodyW * 0.24, 0.003, -bodyD * 0.25);
+
+  const pcbAssemblyMesh = new THREE.Mesh(
+    trackGeo(
+      mergePartsToBufferGeometry(
+        [
+          { geo: pcbPlateGeo, colorHex: '#13533a' },
+          { geo: cobBlobGeo, colorHex: '#151921' },
+          { geo: coinBatteryGeo, colorHex: '#cbd5e1' },
+        ],
+        true,
+      ),
+    ),
+    pcbMat,
+  );
+  pcbAssemblyMesh.name = 'calc_internal_pcb_mesh';
+  pcbGroup.add(pcbAssemblyMesh);
+
+  const coinBatteryAnchor = new THREE.Object3D();
+  coinBatteryAnchor.name = 'cr2032_coin_battery';
+  coinBatteryAnchor.position.set(bodyW * 0.24, 0.003, -bodyD * 0.25);
+  pcbGroup.add(coinBatteryAnchor);
   chassisGroup.add(pcbGroup);
 
-  // Upper Faceplate Group (explodes upward to expose internal PCB!)
+  // 3. Upper Faceplate Group (explodes upward to expose internal PCB!)
   const upperGroup = new THREE.Group();
   upperGroup.name = 'calc_upper_faceplate';
   chassisGroup.add(upperGroup);
 
-  const upperDeck = new THREE.Mesh(trackGeo(makeChamferedBoxGeo(bodyW, bodyH * 0.48, bodyD, 0.004)), shellMat);
-  upperDeck.position.y = bodyH * 0.78;
+  const upperDeckRaw = makeChamferedBoxGeo(bodyW, bodyH * 0.48, bodyD, 0.004);
+  upperDeckRaw.translate(0, bodyH * 0.78, 0);
+  const upperDeck = new THREE.Mesh(
+    trackGeo(mergePartsToBufferGeometry([{ geo: upperDeckRaw, colorHex: baseShellHex }], true)),
+    shellMat,
+  );
+  upperDeck.name = 'calc_upper_deck';
   upperDeck.castShadow = true;
   upperDeck.receiveShadow = true;
   upperGroup.add(upperDeck);
 
-  // Brushed aluminum faceplate trim around keypad
-  const faceTrim = new THREE.Mesh(
-    trackGeo(makeChamferedBoxGeo(bodyW * 0.92, 0.0024, bodyD * 0.92, 0.002)),
-    isVintage ? bezelMat : trimMat,
-  );
-  faceTrim.position.y = bodyH + 0.0008;
-  upperGroup.add(faceTrim);
-
-  // Raised Tilted Display Hood (authentic angled LCD readout!)
+  // Raised Tilted Display Hood geometry frames
   const displayHood = new THREE.Group();
   displayHood.name = 'calc_lcd_display_hood';
   const hoodW = bodyW * 0.88;
   const hoodD = bodyD * 0.24;
-  const hoodH = isSci ? 0.009 : isVintage ? 0.022 : 0.015;
-  displayHood.position.set(0, bodyH + hoodH * 0.45, -bodyD * 0.34);
-  displayHood.rotation.x = isSci ? 0.04 : 0.16;
+  const hoodH = isSci ? 0.012 : isVintage ? 0.022 : 0.016;
+  const hoodPos = new THREE.Vector3(0, bodyH + hoodH * 0.45, -bodyD * 0.34);
+  const hoodRotX = isSci ? 0.04 : 0.16;
+  displayHood.position.copy(hoodPos);
+  displayHood.rotation.x = hoodRotX;
+  const hoodToUpperMat = new THREE.Matrix4().makeRotationX(hoodRotX).setPosition(hoodPos);
 
-  const hoodBezel = new THREE.Mesh(trackGeo(makeChamferedBoxGeo(hoodW, hoodH, hoodD, 0.003)), bezelMat);
-  hoodBezel.castShadow = true;
-  displayHood.add(hoodBezel);
+  const faceTrimGeo = makeChamferedBoxGeo(bodyW * 0.92, 0.0024, bodyD * 0.92, 0.002);
+  faceTrimGeo.translate(0, bodyH + 0.0008, 0);
+
+  const hoodBezelGeo = makeChamferedBoxGeo(hoodW, hoodH, hoodD, 0.003);
+  hoodBezelGeo.applyMatrix4(hoodToUpperMat);
+
+  if (!isVintage) {
+    // Merge 4-cell amorphous silicon solar cell recess into hood bezel (1 draw)
+    // and merge 3 silver solar divider lines into brushed aluminum faceplate trim (1 draw)
+    const solarW = hoodW * 0.36;
+    const solarD = hoodD * 0.18;
+    const solarCellGeo = new THREE.BoxGeometry(solarW, 0.002, solarD);
+    solarCellGeo.translate(hoodW * 0.25, hoodH * 0.5 + 0.0006, -hoodD * 0.36);
+    solarCellGeo.applyMatrix4(hoodToUpperMat);
+
+    const hoodBezelMesh = new THREE.Mesh(
+      trackGeo(mergePartsToBufferGeometry([{ geo: hoodBezelGeo }, { geo: solarCellGeo }])),
+      bezelMat,
+    );
+    hoodBezelMesh.name = 'calc_hood_bezel';
+    hoodBezelMesh.castShadow = true;
+    upperGroup.add(hoodBezelMesh);
+
+    const trimParts: MergePartSpec[] = [{ geo: faceTrimGeo }];
+    for (let s = 1; s <= 3; s++) {
+      const divGeo = new THREE.BoxGeometry(0.0008, 0.0024, solarD * 0.92);
+      divGeo.translate(
+        hoodW * 0.25 - solarW * 0.5 + (solarW * s) / 4,
+        hoodH * 0.5 + 0.0008,
+        -hoodD * 0.36,
+      );
+      divGeo.applyMatrix4(hoodToUpperMat);
+      trimParts.push({ geo: divGeo });
+    }
+    const faceTrimMesh = new THREE.Mesh(
+      trackGeo(mergePartsToBufferGeometry(trimParts)),
+      trimMat,
+    );
+    faceTrimMesh.name = 'calc_faceplate_trim';
+    upperGroup.add(faceTrimMesh);
+  } else {
+    // Vintage: merge dark faceplate bezel + hood bezel into 1 draw
+    const vintageBezelMesh = new THREE.Mesh(
+      trackGeo(mergePartsToBufferGeometry([{ geo: faceTrimGeo }, { geo: hoodBezelGeo }])),
+      bezelMat,
+    );
+    vintageBezelMesh.name = 'calc_hood_bezel';
+    vintageBezelMesh.castShadow = true;
+    upperGroup.add(vintageBezelMesh);
+  }
 
   // Live CanvasTexture LCD screen surface
   const screenW = hoodW * 0.88;
@@ -466,72 +749,54 @@ export function buildCalculatorAsset(
   screenPlane.rotation.x = -Math.PI / 2;
   screenPlane.position.set(0, hoodH * 0.5 + 0.0008, isVintage ? 0 : hoodD * 0.06);
   displayHood.add(screenPlane);
-
-  // Protective clear acrylic lens over display
-  const lcdLens = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(screenW * 1.02, screenD * 1.04)), glassMat);
-  lcdLens.rotation.x = -Math.PI / 2;
-  lcdLens.position.set(0, hoodH * 0.5 + 0.002, isVintage ? 0 : hoodD * 0.06);
-  displayHood.add(lcdLens);
-
-  // 4-Cell Amorphous Silicon Solar Strip (Desktop & Scientific)
-  if (!isVintage) {
-    const solarW = hoodW * 0.36;
-    const solarD = hoodD * 0.18;
-    const solarCell = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(solarW, 0.002, solarD)), solarMat);
-    solarCell.name = 'calc_solar_strip';
-    solarCell.position.set(hoodW * 0.25, hoodH * 0.5 + 0.0006, -hoodD * 0.36);
-    displayHood.add(solarCell);
-    for (let s = 1; s <= 3; s++) {
-      const div = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0008, 0.0024, solarD * 0.92)), trimMat);
-      div.position.set(hoodW * 0.25 - solarW * 0.5 + (solarW * s) / 4, hoodH * 0.5 + 0.0008, -hoodD * 0.36);
-      displayHood.add(div);
-    }
-  }
   upperGroup.add(displayHood);
 
-  // Vintage Printing Adding Machine Rear Paper Roll Spindle + Live Printed Receipt Tape!
+  // 4. Vintage Printing Adding Machine Rear Paper Roll Spindle + Live Printed Receipt Tape (2 draws)
   let paperRollGroup: THREE.Group | null = null;
   if (isVintage && receipt) {
     paperRollGroup = new THREE.Group();
     paperRollGroup.name = 'calc_paper_tape_roll';
     paperRollGroup.position.set(-bodyW * 0.14, bodyH + 0.022, -bodyD * 0.52);
 
-    const paperMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#f8f5ec',
-        roughness: 0.88,
-        metalness: 0.0,
-      }),
-    );
     const tapeMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        map: receipt.texture ?? undefined,
+        color: receipt.texture ? '#ffffff' : '#f8f5ec',
+        map: receipt.texture ?? null,
         roughness: 0.86,
         metalness: 0.0,
         side: THREE.DoubleSide,
       }),
     );
 
-    // Side metal spindle arms
+    // Merge both metal spindle arms + serrated chrome tear bar into 1 draw
+    const spindleParts: MergePartSpec[] = [];
     for (const sx of [-0.032, 0.032]) {
-      const arm = new THREE.Mesh(trackGeo(makeChamferedBoxGeo(0.005, 0.042, 0.048, 0.001)), trimMat);
-      arm.position.set(sx, 0.012, -0.01);
-      paperRollGroup.add(arm);
+      const armGeo = makeChamferedBoxGeo(0.005, 0.042, 0.048, 0.001);
+      armGeo.translate(sx, 0.012, -0.01);
+      spindleParts.push({ geo: armGeo });
     }
-    const rollCyl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.026, 0.026, 0.058, 22)), paperMat);
-    rollCyl.rotation.z = Math.PI / 2;
-    rollCyl.position.set(0, 0.022, -0.02);
-    rollCyl.castShadow = true;
-    paperRollGroup.add(rollCyl);
+    const tearBarGeo = new THREE.BoxGeometry(0.064, 0.004, 0.006);
+    tearBarGeo.translate(0, 0.006, 0.035);
+    spindleParts.push({ geo: tearBarGeo });
 
-    // Serrated chrome tear bar
-    const tearBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.064, 0.004, 0.006)), trimMat);
-    tearBar.position.set(0, 0.006, 0.035);
-    paperRollGroup.add(tearBar);
+    const spindleMesh = new THREE.Mesh(
+      trackGeo(mergePartsToBufferGeometry(spindleParts)),
+      trimMat,
+    );
+    spindleMesh.name = 'calc_paper_spindle';
+    paperRollGroup.add(spindleMesh);
+
+    // Paper roll cylinder UVs address the clean unprinted cream-paper top band of receipt.texture
+    const rollCylGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.058, 22);
+    rollCylGeo.rotateZ(Math.PI / 2);
+    rollCylGeo.translate(0, 0.022, -0.02);
+    const rollUv = rollCylGeo.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < rollUv.count; i++) {
+      rollUv.setXY(i, 0.15 + rollUv.getX(i) * 0.7, 0.978 + rollUv.getY(i) * 0.016);
+    }
 
     // Gently curving printed paper tape ribbon rising above the slot
-    const tapeGeo = trackGeo(new THREE.PlaneGeometry(0.056, 0.105, 1, 14));
+    const tapeGeo = new THREE.PlaneGeometry(0.056, 0.105, 1, 14);
     const pos = tapeGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const y = pos.getY(i); // -0.0525 to +0.0525
@@ -542,17 +807,20 @@ export function buildCalculatorAsset(
       pos.setZ(i, curveZ);
     }
     tapeGeo.computeVertexNormals();
-    const tapeRibbon = new THREE.Mesh(tapeGeo, tapeMat);
+    tapeGeo.applyMatrix4(new THREE.Matrix4().makeRotationX(-0.26).setPosition(0, 0.004, 0.024));
+
+    const tapeRibbon = new THREE.Mesh(
+      trackGeo(mergePartsToBufferGeometry([{ geo: rollCylGeo }, { geo: tapeGeo }])),
+      tapeMat,
+    );
     tapeRibbon.name = 'calc_live_receipt_tape';
-    tapeRibbon.position.set(0, 0.004, 0.024);
-    tapeRibbon.rotation.x = -0.26;
     tapeRibbon.castShadow = true;
     paperRollGroup.add(tapeRibbon);
 
     upperGroup.add(paperRollGroup);
   }
 
-  // Sculpted Clickable 3D Keycap Matrix!
+  // 5. Merged 1-Draw Interactive 3D Keycap Matrix + Shared Cached Sprite-Sheet CanvasTexture!
   const keys = isSci ? SCIENTIFIC_KEYS : DESKTOP_KEYS;
   const cols = 5;
   const rows = isSci ? 6 : 5;
@@ -562,67 +830,138 @@ export function buildCalculatorAsset(
   const cellD = padD / rows;
   const keyW = cellW * 0.82;
   const keyD = cellD * 0.78;
-  const keyH = isVintage ? 0.011 : isSci ? 0.0048 : 0.0068;
+  const keyH = isVintage ? 0.011 : isSci ? 0.0052 : 0.0068;
   const padStartZ = -bodyD * 0.12;
+  const baseKeyY = bodyH + keyH * 0.5 + 0.0018;
 
-  const keyEntries: Array<{
-    id: CalcKeyId;
-    mesh: THREE.Mesh;
-    baseY: number;
-    press01: number;
-  }> = [];
-  const keyMeshMap = new Map<THREE.Object3D, CalcKeyId>();
-
-  const toneStyle = (tone: KeyDef['tone']) => {
-    if (tone === 'clear') return { bg: isVintage ? '#b91c1c' : '#ea580c', fg: '#ffffff' };
-    if (tone === 'eq') return { bg: accentHex, fg: '#ffffff' };
-    if (tone === 'op') return { bg: isVintage ? '#475569' : '#334155', fg: '#f8fafc' };
-    if (tone === 'fn') return { bg: isVintage ? '#d6cdbc' : '#1e2633', fg: isVintage ? '#1f242c' : '#cbd5e1' };
-    return { bg: isVintage ? '#f5f0e4' : '#394352', fg: isVintage ? '#1e2430' : '#f8fafc' };
-  };
-
-  for (const k of keys) {
-    const style = toneStyle(k.tone);
-    const labelTex = createKeycapLabelTexture(k.label, style.bg, style.fg, disposables);
-    const sideMat = trackMat(
+  const atlasEntry = getOrCreateKeycapAtlasEntry(archetype, keys, isVintage, accentHex);
+  const keypadMat =
+    atlasEntry?.material ??
+    trackMat(
       new THREE.MeshStandardMaterial({
-        color: style.bg,
-        roughness: 0.42,
-        metalness: 0.08,
-      }),
-    );
-    const topMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#ffffff',
-        map: labelTex ?? undefined,
+        color: isVintage ? '#f5f0e4' : '#394352',
         roughness: 0.36,
         metalness: 0.05,
       }),
     );
-    const boxGeo = trackGeo(new THREE.BoxGeometry(keyW, keyH, keyD));
-    // BoxGeometry face order: +X, -X, +Y (top), -Y, +Z, -Z
-    const keyMesh = new THREE.Mesh(boxGeo, [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
-    keyMesh.name = `calc_key_${k.id}`;
+
+  const keyEntries: Array<{
+    id: CalcKeyId;
+    keyIdx: number;
+    vStart: number;
+    vEnd: number;
+    kx: number;
+    kz: number;
+    anchor: THREE.Object3D;
+    baseAnchorY: number;
+    press01: number;
+    appliedPress01: number;
+  }> = [];
+  const keyAnchorMap = new Map<THREE.Object3D, CalcKeyId>();
+  const keyBoxGeos: THREE.BufferGeometry[] = [];
+
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const col = i % ATLAS_COLS;
+    const row = Math.floor(i / ATLAS_COLS);
+    const px0 = col * ATLAS_TILE_PX;
+    const px1 = px0 + ATLAS_TILE_PX;
+    const py0 = row * ATLAS_TILE_PX;
+    const py1 = py0 + ATLAS_TILE_PX;
+
+    // Inset top-face UVs by 1.5px to prevent cross-tile mipmap bleed; map side/bottom faces to solid bg margin
+    const u0 = (px0 + 1.5) / ATLAS_WIDTH_PX;
+    const u1 = (px1 - 1.5) / ATLAS_WIDTH_PX;
+    const vTop = 1 - (py0 + 1.5) / ATLAS_HEIGHT_PX;
+    const vBot = 1 - (py1 - 1.5) / ATLAS_HEIGHT_PX;
+
+    const su0 = (px0 + 3) / ATLAS_WIDTH_PX;
+    const su1 = (px0 + 6) / ATLAS_WIDTH_PX;
+    const svTop = 1 - (py0 + 3) / ATLAS_HEIGHT_PX;
+    const svBot = 1 - (py0 + 6) / ATLAS_HEIGHT_PX;
+
+    const boxGeo = new THREE.BoxGeometry(keyW, keyH, keyD);
+    const normAttr = boxGeo.getAttribute('normal') as THREE.BufferAttribute;
+    const uvAttr = boxGeo.getAttribute('uv') as THREE.BufferAttribute;
+    for (let v = 0; v < uvAttr.count; v++) {
+      const du = uvAttr.getX(v);
+      const dv = uvAttr.getY(v);
+      if (normAttr.getY(v) > 0.5) {
+        uvAttr.setXY(v, u0 + du * (u1 - u0), vBot + dv * (vTop - vBot));
+      } else {
+        uvAttr.setXY(v, su0 + du * (su1 - su0), svBot + dv * (svTop - svBot));
+      }
+    }
+
     const kx = -padW * 0.5 + (k.col + 0.5) * cellW;
     const kz = padStartZ + (k.row + 0.5) * cellD;
-    const baseY = bodyH + keyH * 0.5 + 0.0018;
-    keyMesh.position.set(kx, baseY, kz);
-    keyMesh.castShadow = true;
-    keyMesh.receiveShadow = true;
-    upperGroup.add(keyMesh);
+    boxGeo.translate(kx, baseKeyY, kz);
+    keyBoxGeos.push(boxGeo);
 
-    keyEntries.push({ id: k.id, mesh: keyMesh, baseY, press01: 0 });
-    keyMeshMap.set(keyMesh, k.id);
+    // Zero-draw Object3D anchor preserving `calc_key_<id>` scene-graph lookup & direct hit-test compatibility
+    const keyAnchor = new THREE.Object3D();
+    keyAnchor.name = `calc_key_${k.id}`;
+    keyAnchor.position.set(kx, baseKeyY, kz);
+    upperGroup.add(keyAnchor);
+    keyAnchorMap.set(keyAnchor, k.id);
+
+    keyEntries.push({
+      id: k.id,
+      keyIdx: i,
+      vStart: i * VERTS_PER_KEY,
+      vEnd: (i + 1) * VERTS_PER_KEY,
+      kx,
+      kz,
+      anchor: keyAnchor,
+      baseAnchorY: baseKeyY,
+      press01: 0,
+      appliedPress01: 0,
+    });
   }
 
-  groundGroupToZero(root);
+  const keypadGeo = trackGeo(
+    mergeGeometries(keyBoxGeos, false) ?? new THREE.BoxGeometry(keyW, keyH, keyD),
+  );
+  for (let i = 0; i < keyBoxGeos.length; i++) {
+    keyBoxGeos[i].dispose();
+  }
+  keypadGeo.computeBoundingBox();
+  keypadGeo.computeBoundingSphere();
+
+  const keypadPosAttr = keypadGeo.getAttribute('position') as THREE.BufferAttribute;
+  const restKeypadY = new Float32Array(keypadPosAttr.count);
+  for (let v = 0; v < keypadPosAttr.count; v++) {
+    restKeypadY[v] = keypadPosAttr.getY(v);
+  }
+
+  const keypadMesh = new THREE.Mesh(keypadGeo, keypadMat);
+  keypadMesh.name = 'calc_keypad_matrix';
+  keypadMesh.castShadow = true;
+  keypadMesh.receiveShadow = true;
+  upperGroup.add(keypadMesh);
+
+  const groundedBox = groundChassisBottomCenter(root, chassisGroup);
+
+  const applyKeyDepression = (entry: (typeof keyEntries)[number]) => {
+    const dy = -entry.press01 * keyH * 0.55;
+    const maxV = Math.min(entry.vEnd, keypadPosAttr.count);
+    for (let v = entry.vStart; v < maxV; v++) {
+      keypadPosAttr.setY(v, restKeypadY[v] + dy);
+    }
+    entry.anchor.position.y = entry.baseAnchorY + dy;
+    entry.appliedPress01 = entry.press01;
+  };
 
   const pressKey = (keyId: CalcKeyId) => {
     calcState = stepCalculatorState(calcState, keyId);
     lcd.redraw(calcState);
     receipt?.redraw(calcState.tapeLines);
     const entry = keyEntries.find((e) => e.id === keyId);
-    if (entry) entry.press01 = 1.0;
+    if (entry) {
+      entry.press01 = 1.0;
+      applyKeyDepression(entry);
+      keypadPosAttr.needsUpdate = true;
+    }
     if (typeof window !== 'undefined') {
       foleySynth.playUiTone(
         keyId === '=' ? 980 : keyId === 'AC' ? 620 : 820,
@@ -650,19 +989,31 @@ export function buildCalculatorAsset(
     tapeLines: calcState.tapeLines,
   });
 
+  const coinCellWorldPos = new THREE.Vector3();
+  coinBatteryAnchor.getWorldPosition(coinCellWorldPos);
+
+  const topY = groundedBox.isEmpty() ? bodyH + 0.02 : groundedBox.max.y;
   const vrmAnchors: VrmAnchor[] = [
     {
       id: 'calc_hold_left',
       role: 'hand_grip_l',
       label: 'Calculator Palm Cradle',
-      position: [-bodyW * 0.45, bodyH * 0.6, 0.02],
+      position: [
+        Number((-bodyW * 0.45).toFixed(4)),
+        Number(Math.max(0.012, topY * 0.45).toFixed(4)),
+        0.02,
+      ],
       rotationEuler: [0, 0, 0],
     },
     {
       id: 'calc_key_poke_r',
       role: 'hand_grip_r',
       label: 'Keypad Index Finger Zone',
-      position: [bodyW * 0.15, bodyH + 0.03, bodyD * 0.14],
+      position: [
+        Number((bodyW * 0.15).toFixed(4)),
+        Number((topY + 0.015).toFixed(4)),
+        Number((bodyD * 0.14).toFixed(4)),
+      ],
       rotationEuler: [0, 0, 0],
     },
   ];
@@ -686,7 +1037,11 @@ export function buildCalculatorAsset(
       label: 'CR2032 Dual-Power Cell Bay',
       role: 'receptacle',
       protocol: '3V Lithium Coin Cell Bay',
-      position: [bodyW * 0.24, bodyH * 0.52, -bodyD * 0.25],
+      position: [
+        Number(coinCellWorldPos.x.toFixed(4)),
+        Number(coinCellWorldPos.y.toFixed(4)),
+        Number(coinCellWorldPos.z.toFixed(4)),
+      ],
       axis: [0, 1, 0],
       rotationEuler: [-Math.PI / 2, 0, 0],
       interfaceSpec: { boreDiameterM: 0.02, thicknessM: 0.0032 },
@@ -696,6 +1051,7 @@ export function buildCalculatorAsset(
 
   const basePcbY = pcbGroup.position.y;
   const baseUpperY = upperGroup.position.y;
+  const _hitLocalScratch = new THREE.Vector3();
 
   return {
     root,
@@ -724,9 +1080,48 @@ export function buildCalculatorAsset(
         }
       },
       handlePointerHit: (hit) => {
+        // 1. Fast triangle faceIndex resolution on the 1-draw merged keypad mesh (12 triangles per key)
+        if (hit.object === keypadMesh) {
+          if (typeof hit.faceIndex === 'number' && Number.isFinite(hit.faceIndex) && hit.faceIndex >= 0) {
+            const keyIdx = Math.floor(hit.faceIndex / TRIS_PER_KEY);
+            if (keyIdx >= 0 && keyIdx < keyEntries.length) {
+              const kId = keyEntries[keyIdx].id;
+              pressKey(kId);
+              return { handled: true, toast: `Key ${kId} → ${calcState.display}` };
+            }
+          }
+          // Fallback world-point nearest-cell lookup when faceIndex is omitted
+          if (hit.point) {
+            upperGroup.updateMatrixWorld(true);
+            _hitLocalScratch.copy(hit.point);
+            upperGroup.worldToLocal(_hitLocalScratch);
+            let bestEntry: (typeof keyEntries)[number] | null = null;
+            let bestDistSq = Infinity;
+            const maxSnapX = cellW * 0.6;
+            const maxSnapZ = cellD * 0.6;
+            for (let i = 0; i < keyEntries.length; i++) {
+              const e = keyEntries[i];
+              const dx = Math.abs(_hitLocalScratch.x - e.kx);
+              const dz = Math.abs(_hitLocalScratch.z - e.kz);
+              if (dx <= maxSnapX && dz <= maxSnapZ) {
+                const d2 = dx * dx + dz * dz;
+                if (d2 < bestDistSq) {
+                  bestDistSq = d2;
+                  bestEntry = e;
+                }
+              }
+            }
+            if (bestEntry) {
+              pressKey(bestEntry.id);
+              return { handled: true, toast: `Key ${bestEntry.id} → ${calcState.display}` };
+            }
+          }
+        }
+
+        // 2. Named key anchor lookup (`calc_key_<id>`) for direct object-targeted tests
         let obj: THREE.Object3D | null = hit.object;
         while (obj) {
-          const kId = keyMeshMap.get(obj);
+          const kId = keyAnchorMap.get(obj);
           if (kId) {
             pressKey(kId);
             return { handled: true, toast: `Key ${kId} → ${calcState.display}` };
@@ -743,13 +1138,24 @@ export function buildCalculatorAsset(
       },
     },
     update: (dt, _elapsed, explodeM) => {
-      // Smooth spring return of depressed 3D keys
-      for (const entry of keyEntries) {
+      // Smooth spring return of depressed 3D keycap vertices inside merged `calc_keypad_matrix`
+      let keypadDirty = false;
+      for (let i = 0; i < keyEntries.length; i++) {
+        const entry = keyEntries[i];
         if (entry.press01 > 0.001) {
           entry.press01 = Math.max(0, entry.press01 - dt * 7.5);
+        } else {
+          entry.press01 = 0;
         }
-        entry.mesh.position.y = entry.baseY - entry.press01 * keyH * 0.55;
+        if (Math.abs(entry.press01 - entry.appliedPress01) > 1e-6) {
+          applyKeyDepression(entry);
+          keypadDirty = true;
+        }
       }
+      if (keypadDirty) {
+        keypadPosAttr.needsUpdate = true;
+      }
+
       pcbGroup.position.y = basePcbY + explodeM * 0.14;
       upperGroup.position.y = baseUpperY + explodeM * 0.28;
       if (paperRollGroup) {

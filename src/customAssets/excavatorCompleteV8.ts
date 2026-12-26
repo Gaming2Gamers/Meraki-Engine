@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VrmAnchor } from '../types/recipe';
 import { CustomParametricAssetDefinition } from './types';
 import { mergeStaticGeometries } from './mergeHelper';
 import {
@@ -9,6 +10,70 @@ import {
 } from './heavyEquipmentMath';
 import { buildCrawlerUndercarriage } from './excavatorTrackDrive';
 import { buildGooseneckBoomAssembly } from './excavatorBoomBucket';
+
+function buildExcavatorCompleteVrmAnchors(
+  slewDeg: number,
+  explodeM = 0,
+  slewBaseY = 0.896,
+): VrmAnchor[] {
+  const slewRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(slewDeg, -180, 180));
+  const cosY = Math.cos(slewRad);
+  const sinY = Math.sin(slewRad);
+  const houseY = slewBaseY + explodeM * 0.42;
+  const cabX = 0.58;
+  const cabBaseY = 0.24;
+  const r4 = (v: number) => Number(v.toFixed(4));
+  const toRootPos = (lx: number, ly: number, lz: number): [number, number, number] => [
+    r4(lx * cosY + lz * sinY),
+    r4(houseY + ly),
+    r4(-lx * sinY + lz * cosY),
+  ];
+  const rotEuler: [number, number, number] = [0, r4(slewRad), 0];
+
+  return [
+    {
+      id: 'operator_seat',
+      role: 'sit_bone',
+      occupant: 'rider',
+      position: toRootPos(cabX, cabBaseY + 0.41, 0.24),
+      rotationEuler: rotEuler,
+    },
+    {
+      id: 'iso_stick_l',
+      role: 'hand_grip_l',
+      occupant: 'rider',
+      position: toRootPos(cabX - 0.24, cabBaseY + 0.64, 0.46),
+      rotationEuler: rotEuler,
+    },
+    {
+      id: 'iso_stick_r',
+      role: 'hand_grip_r',
+      occupant: 'rider',
+      position: toRootPos(cabX + 0.24, cabBaseY + 0.64, 0.46),
+      rotationEuler: rotEuler,
+    },
+    {
+      id: 'cab_pedal_l',
+      role: 'foot_rest_l',
+      occupant: 'rider',
+      position: toRootPos(cabX - 0.16, cabBaseY + 0.12, 0.62),
+      rotationEuler: rotEuler,
+    },
+    {
+      id: 'cab_pedal_r',
+      role: 'foot_rest_r',
+      occupant: 'rider',
+      position: toRootPos(cabX + 0.16, cabBaseY + 0.12, 0.62),
+      rotationEuler: rotEuler,
+    },
+    {
+      id: 'excavator_work_sightline',
+      role: 'look_target',
+      position: toRootPos(cabX, cabBaseY + 0.86, 2.20),
+      rotationEuler: rotEuler,
+    },
+  ];
+}
 
 export const EXCAVATOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition = {
   id: 'excavator_complete_v8',
@@ -119,11 +184,7 @@ export const EXCAVATOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition
         colliderParams: { strategy: 'convex_hull', paddingM: 0.012, autoGround: true },
         physicsParams: { massKg: 21500, friction: 0.88, restitution: 0.04, windStrength: 0, damping: 0.48 },
         audioParams: { profile: 'metal_clang', baseFreqHz: 132, resonance: 0.72, decaySec: 0.62 },
-        vrmAnchors: [
-          { id: 'operator_seat', role: 'sit_bone', position: [0.56, 1.54, 0.28], rotationEuler: [0, 0, 0] },
-          { id: 'iso_stick_l', role: 'hand_grip_l', position: [0.76, 1.82, 0.50], rotationEuler: [0, 0, 0] },
-          { id: 'iso_stick_r', role: 'hand_grip_r', position: [0.36, 1.82, 0.50], rotationEuler: [0, 0, 0] },
-        ],
+        vrmAnchors: buildExcavatorCompleteVrmAnchors(22),
       },
     },
     {
@@ -163,9 +224,7 @@ export const EXCAVATOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition
         colliderParams: { strategy: 'convex_hull', paddingM: 0.012, autoGround: true },
         physicsParams: { massKg: 20400, friction: 0.86, restitution: 0.04, windStrength: 0, damping: 0.48 },
         audioParams: { profile: 'metal_clang', baseFreqHz: 138, resonance: 0.74, decaySec: 0.58 },
-        vrmAnchors: [
-          { id: 'operator_seat', role: 'sit_bone', position: [0.56, 1.54, 0.28], rotationEuler: [0, 0, 0] },
-        ],
+        vrmAnchors: buildExcavatorCompleteVrmAnchors(-22),
       },
     },
     {
@@ -205,9 +264,7 @@ export const EXCAVATOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition
         colliderParams: { strategy: 'convex_hull', paddingM: 0.012, autoGround: true },
         physicsParams: { massKg: 22800, friction: 0.9, restitution: 0.04, windStrength: 0, damping: 0.5 },
         audioParams: { profile: 'metal_clang', baseFreqHz: 128, resonance: 0.78, decaySec: 0.62 },
-        vrmAnchors: [
-          { id: 'operator_seat', role: 'sit_bone', position: [0.56, 1.54, 0.28], rotationEuler: [0, 0, 0] },
-        ],
+        vrmAnchors: buildExcavatorCompleteVrmAnchors(14),
       },
     },
   ],
@@ -704,6 +761,11 @@ export const EXCAVATOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition
 
     return {
       root,
+      vrmAnchors: buildExcavatorCompleteVrmAnchors(
+        baseSlewDeg,
+        recipe.constructionTiers.explodeM,
+        slewBaseY,
+      ),
       needsContinuousLoop: false,
       update: (_dt, _elapsed, explodeM) => {
         applyExplode(explodeM);

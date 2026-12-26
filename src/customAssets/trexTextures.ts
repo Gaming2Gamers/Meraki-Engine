@@ -14,6 +14,75 @@ export interface TrexSkinTextureSuite {
   bumpMap: THREE.CanvasTexture | null; // Backward-compatible alias
 }
 
+const MAX_TREX_TEXTURE_CACHE = 32;
+const MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY = '__MGF_SKIP_PROCEDURAL_TEXTURES__';
+const _trexTextureCache = new Map<string, TrexSkinTextureSuite>();
+
+function isSkipProceduralTexturesActive(): boolean {
+  return Boolean((globalThis as Record<string, unknown>)[MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY]);
+}
+
+function stampSharedTexCache(tex: THREE.Texture | null): void {
+  if (!tex) return;
+  tex.userData = { ...(tex.userData ?? {}), _mgfSharedTexCache: true };
+}
+
+function makeNullTrexTextureSuite(): TrexSkinTextureSuite {
+  return {
+    dorsalMap: null,
+    dorsalNormalMap: null,
+    roughnessMap: null,
+    ventralMap: null,
+    ventralNormalMap: null,
+    scuteLegMap: null,
+    scuteLegNormalMap: null,
+    irisMap: null,
+    toothMap: null,
+    bumpMap: null,
+  };
+}
+
+function disposeTrexTextureSuite(suite: TrexSkinTextureSuite | undefined): void {
+  if (!suite) return;
+  const unique = new Set<THREE.Texture>();
+  for (const tex of [
+    suite.dorsalMap,
+    suite.dorsalNormalMap,
+    suite.roughnessMap,
+    suite.ventralMap,
+    suite.ventralNormalMap,
+    suite.scuteLegMap,
+    suite.scuteLegNormalMap,
+    suite.irisMap,
+    suite.toothMap,
+    suite.bumpMap,
+  ]) {
+    if (tex) unique.add(tex);
+  }
+  for (const tex of unique) {
+    tex.dispose();
+  }
+}
+
+function putTrexTextureCache(key: string, suite: TrexSkinTextureSuite): TrexSkinTextureSuite {
+  if (_trexTextureCache.has(key)) {
+    _trexTextureCache.delete(key);
+  } else if (_trexTextureCache.size >= MAX_TREX_TEXTURE_CACHE) {
+    const oldestKey = _trexTextureCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evicted = _trexTextureCache.get(oldestKey);
+      _trexTextureCache.delete(oldestKey);
+      disposeTrexTextureSuite(evicted);
+    }
+  }
+  _trexTextureCache.set(key, suite);
+  return suite;
+}
+
+export function getTrexTextureCacheSize(): number {
+  return _trexTextureCache.size;
+}
+
 /**
  * Converts a tileable grayscale heightfield Float32Array [0..1] into a crisp
  * tangent-space RGB normal map via 3x3 Sobel gradients (wraps cleanly across tile edges).
@@ -24,7 +93,6 @@ function buildNormalMapFromHeightfield(
   strength: number,
   repeatX: number,
   repeatY: number,
-  disposables: Array<{ dispose: () => void }>,
 ): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -77,7 +145,7 @@ function buildNormalMapFromHeightfield(
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = 8;
   tex.needsUpdate = true;
-  disposables.push(tex);
+  stampSharedTexCache(tex);
   return tex;
 }
 
@@ -101,19 +169,8 @@ export function createTrexSkinTextureSuite(options: {
   isFossilBone?: boolean;
   disposables: Array<{ dispose: () => void }>;
 }): TrexSkinTextureSuite {
-  if (typeof document === 'undefined') {
-    return {
-      dorsalMap: null,
-      dorsalNormalMap: null,
-      roughnessMap: null,
-      ventralMap: null,
-      ventralNormalMap: null,
-      scuteLegMap: null,
-      scuteLegNormalMap: null,
-      irisMap: null,
-      toothMap: null,
-      bumpMap: null,
-    };
+  if (isSkipProceduralTexturesActive() || typeof document === 'undefined') {
+    return makeNullTrexTextureSuite();
   }
 
   const {
@@ -123,8 +180,15 @@ export function createTrexSkinTextureSuite(options: {
     stripeIntensity = 0.88,
     isAlphaObsidian = false,
     isFossilBone = false,
-    disposables,
   } = options;
+
+  const cacheKey = `${seed}|${String(baseColorHex || '#495338').trim().toLowerCase()}|${String(accentColorHex || '#e2a23b').trim().toLowerCase()}|${Number(stripeIntensity).toFixed(4)}|${isAlphaObsidian ? 1 : 0}|${isFossilBone ? 1 : 0}`;
+  const cached = _trexTextureCache.get(cacheKey);
+  if (cached) {
+    _trexTextureCache.delete(cacheKey);
+    _trexTextureCache.set(cacheKey, cached);
+    return cached;
+  }
 
   const size = 512;
   const baseCol = new THREE.Color(baseColorHex || '#495338');
@@ -347,8 +411,9 @@ export function createTrexSkinTextureSuite(options: {
   roughnessMap.anisotropy = 8;
   roughnessMap.needsUpdate = true;
 
-  const dorsalNormalMap = buildNormalMapFromHeightfield(dorsalHeight, size, 2.15, 2, 1, disposables);
-  disposables.push(dorsalMap, roughnessMap);
+  const dorsalNormalMap = buildNormalMapFromHeightfield(dorsalHeight, size, 2.15, 2, 1);
+  stampSharedTexCache(dorsalMap);
+  stampSharedTexCache(roughnessMap);
 
   // 2. Ventral Ribbed Throat/Gastralia Scale Map + Normal Map (256x256)
   const vSize = 256;
@@ -389,8 +454,8 @@ export function createTrexSkinTextureSuite(options: {
     ventralMap.repeat.set(3, 2);
     ventralMap.anisotropy = 8;
     ventralMap.needsUpdate = true;
-    disposables.push(ventralMap);
-    ventralNormalMap = buildNormalMapFromHeightfield(vHeight, vSize, 2.8, 3, 2, disposables);
+    stampSharedTexCache(ventralMap);
+    ventralNormalMap = buildNormalMapFromHeightfield(vHeight, vSize, 2.8, 3, 2);
   }
 
   // 3. Weathered Overlapping Avian/Theropod Scutella Leg & Foot Armor Map + Normal Map (256x256)
@@ -440,8 +505,8 @@ export function createTrexSkinTextureSuite(options: {
     scuteLegMap.repeat.set(2, 3);
     scuteLegMap.anisotropy = 8;
     scuteLegMap.needsUpdate = true;
-    disposables.push(scuteLegMap);
-    scuteLegNormalMap = buildNormalMapFromHeightfield(lHeight, lSize, 3.6, 2, 3, disposables);
+    stampSharedTexCache(scuteLegMap);
+    scuteLegNormalMap = buildNormalMapFromHeightfield(lHeight, lSize, 3.6, 2, 3);
   }
 
   // 4. Hyper-Detailed Radial Reptilian Predator Eye Iris Texture (128x128)
@@ -493,7 +558,7 @@ export function createTrexSkinTextureSuite(options: {
     irisMap = new THREE.CanvasTexture(eyeCanvas);
     irisMap.colorSpace = THREE.SRGBColorSpace;
     irisMap.needsUpdate = true;
-    disposables.push(irisMap);
+    stampSharedTexCache(irisMap);
   }
 
   // 5. Realistic Root-to-Tip Enamel Tooth Gradient Texture (128x128)
@@ -525,10 +590,10 @@ export function createTrexSkinTextureSuite(options: {
     toothMap.wrapT = THREE.RepeatWrapping;
     toothMap.repeat.set(0.25, 1); // Map u in 0..4 cleanly across 0..1!
     toothMap.needsUpdate = true;
-    disposables.push(toothMap);
+    stampSharedTexCache(toothMap);
   }
 
-  return {
+  return putTrexTextureCache(cacheKey, {
     dorsalMap,
     dorsalNormalMap,
     roughnessMap,
@@ -539,5 +604,5 @@ export function createTrexSkinTextureSuite(options: {
     irisMap,
     toothMap,
     bumpMap: dorsalNormalMap,
-  };
+  });
 }

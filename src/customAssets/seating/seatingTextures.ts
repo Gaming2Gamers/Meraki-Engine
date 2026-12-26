@@ -19,6 +19,49 @@ export interface SeatingTextureBundle {
   roughnessMap: THREE.DataTexture | null;
 }
 
+const MAX_SEATING_TEXTURE_CACHE = 32;
+const MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY = '__MGF_SKIP_PROCEDURAL_TEXTURES__';
+const _seatingTextureCache = new Map<string, SeatingTextureBundle>();
+
+function isSkipProceduralTexturesActive(): boolean {
+  return Boolean((globalThis as Record<string, unknown>)[MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY]);
+}
+
+function stampSharedTexCache(tex: THREE.Texture | null): void {
+  if (!tex) return;
+  tex.userData = { ...(tex.userData ?? {}), _mgfSharedTexCache: true };
+}
+
+function disposeSeatingTextureBundle(bundle: SeatingTextureBundle | undefined): void {
+  if (!bundle) return;
+  const unique = new Set<THREE.Texture>();
+  if (bundle.albedoMap) unique.add(bundle.albedoMap);
+  if (bundle.normalMap) unique.add(bundle.normalMap);
+  if (bundle.roughnessMap) unique.add(bundle.roughnessMap);
+  for (const tex of unique) {
+    tex.dispose();
+  }
+}
+
+function putSeatingTextureCache(key: string, bundle: SeatingTextureBundle): SeatingTextureBundle {
+  if (_seatingTextureCache.has(key)) {
+    _seatingTextureCache.delete(key);
+  } else if (_seatingTextureCache.size >= MAX_SEATING_TEXTURE_CACHE) {
+    const oldestKey = _seatingTextureCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evicted = _seatingTextureCache.get(oldestKey);
+      _seatingTextureCache.delete(oldestKey);
+      disposeSeatingTextureBundle(evicted);
+    }
+  }
+  _seatingTextureCache.set(key, bundle);
+  return bundle;
+}
+
+export function getSeatingTextureCacheSize(): number {
+  return _seatingTextureCache.size;
+}
+
 function fbm2D(x: number, y: number, seed: number): number {
   const hash = (ix: number, iy: number) => hash01(`st_${ix}_${iy}`, seed);
   const sample = (sx: number, sy: number) => {
@@ -59,6 +102,48 @@ export function createSeatingSurfaceTextures(options: {
   repeatV?: number;
   disposables: Array<{ dispose: () => void }>;
 }): SeatingTextureBundle {
+  const repeatU = options.repeatU ?? 2;
+  const repeatV = options.repeatV ?? 2;
+  const primNorm = String(options.primaryHex || '#808080').trim().toLowerCase();
+  const secNorm = String(options.secondaryHex || '#404040').trim().toLowerCase();
+
+  if (isSkipProceduralTexturesActive()) {
+    const fastKey = `fast|${primNorm}|${repeatU}|${repeatV}`;
+    const fastHit = _seatingTextureCache.get(fastKey);
+    if (fastHit) {
+      _seatingTextureCache.delete(fastKey);
+      _seatingTextureCache.set(fastKey, fastHit);
+      return fastHit;
+    }
+    const cFast = new THREE.Color(options.primaryHex || '#808080').convertLinearToSRGB();
+    const fastData = new Uint8Array([
+      Math.round(THREE.MathUtils.clamp(cFast.r, 0, 1) * 255),
+      Math.round(THREE.MathUtils.clamp(cFast.g, 0, 1) * 255),
+      Math.round(THREE.MathUtils.clamp(cFast.b, 0, 1) * 255),
+      255,
+    ]);
+    const fastAlbedo = new THREE.DataTexture(fastData, 1, 1, THREE.RGBAFormat);
+    fastAlbedo.colorSpace = THREE.SRGBColorSpace;
+    fastAlbedo.wrapS = THREE.RepeatWrapping;
+    fastAlbedo.wrapT = THREE.RepeatWrapping;
+    fastAlbedo.repeat.set(repeatU, repeatV);
+    fastAlbedo.needsUpdate = true;
+    stampSharedTexCache(fastAlbedo);
+    return putSeatingTextureCache(fastKey, {
+      albedoMap: fastAlbedo,
+      normalMap: null,
+      roughnessMap: null,
+    });
+  }
+
+  const cacheKey = `full|${options.pattern}|${primNorm}|${secNorm}|${options.seed}|${repeatU}|${repeatV}`;
+  const cached = _seatingTextureCache.get(cacheKey);
+  if (cached) {
+    _seatingTextureCache.delete(cacheKey);
+    _seatingTextureCache.set(cacheKey, cached);
+    return cached;
+  }
+
   const size = 256;
   const albedoData = new Uint8Array(size * size * 4);
   const roughData = new Uint8Array(size * size * 4);
@@ -215,9 +300,6 @@ export function createSeatingSurfaceTextures(options: {
     }
   }
 
-  const repeatU = options.repeatU ?? 2;
-  const repeatV = options.repeatV ?? 2;
-
   const albedoMap = new THREE.DataTexture(albedoData, size, size, THREE.RGBAFormat);
   albedoMap.colorSpace = THREE.SRGBColorSpace;
   albedoMap.wrapS = THREE.RepeatWrapping;
@@ -237,6 +319,9 @@ export function createSeatingSurfaceTextures(options: {
   roughnessMap.repeat.set(repeatU, repeatV);
   roughnessMap.needsUpdate = true;
 
-  options.disposables.push(albedoMap, normalMap, roughnessMap);
-  return { albedoMap, normalMap, roughnessMap };
+  stampSharedTexCache(albedoMap);
+  stampSharedTexCache(normalMap);
+  stampSharedTexCache(roughnessMap);
+
+  return putSeatingTextureCache(cacheKey, { albedoMap, normalMap, roughnessMap });
 }

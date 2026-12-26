@@ -10,6 +10,70 @@ export interface BrachioSkinTextureSuite {
   irisMap: THREE.CanvasTexture | null;
 }
 
+const MAX_BRACHIO_TEXTURE_CACHE = 32;
+const MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY = '__MGF_SKIP_PROCEDURAL_TEXTURES__';
+const _brachioTextureCache = new Map<string, BrachioSkinTextureSuite>();
+
+function isSkipProceduralTexturesActive(): boolean {
+  return Boolean((globalThis as Record<string, unknown>)[MERAKI_SKIP_PROCEDURAL_TEXTURES_KEY]);
+}
+
+function stampSharedTexCache(tex: THREE.Texture | null): void {
+  if (!tex) return;
+  tex.userData = { ...(tex.userData ?? {}), _mgfSharedTexCache: true };
+}
+
+function makeNullBrachioTextureSuite(): BrachioSkinTextureSuite {
+  return {
+    dorsalMap: null,
+    dorsalNormalMap: null,
+    roughnessMap: null,
+    legHideMap: null,
+    legHideNormalMap: null,
+    irisMap: null,
+  };
+}
+
+function disposeBrachioTextureSuite(suite: BrachioSkinTextureSuite | undefined): void {
+  if (!suite) return;
+  const unique = new Set<THREE.Texture>();
+  for (const tex of [
+    suite.dorsalMap,
+    suite.dorsalNormalMap,
+    suite.roughnessMap,
+    suite.legHideMap,
+    suite.legHideNormalMap,
+    suite.irisMap,
+  ]) {
+    if (tex) unique.add(tex);
+  }
+  for (const tex of unique) {
+    tex.dispose();
+  }
+}
+
+function putBrachioTextureCache(
+  key: string,
+  suite: BrachioSkinTextureSuite,
+): BrachioSkinTextureSuite {
+  if (_brachioTextureCache.has(key)) {
+    _brachioTextureCache.delete(key);
+  } else if (_brachioTextureCache.size >= MAX_BRACHIO_TEXTURE_CACHE) {
+    const oldestKey = _brachioTextureCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const evicted = _brachioTextureCache.get(oldestKey);
+      _brachioTextureCache.delete(oldestKey);
+      disposeBrachioTextureSuite(evicted);
+    }
+  }
+  _brachioTextureCache.set(key, suite);
+  return suite;
+}
+
+export function getBrachioTextureCacheSize(): number {
+  return _brachioTextureCache.size;
+}
+
 /**
  * Converts a tileable grayscale heightfield Float32Array [0..1] into a crisp
  * tangent-space RGB normal map via 3x3 Sobel gradients (wraps seamlessly across tile edges).
@@ -20,7 +84,6 @@ function buildNormalMapFromHeightfield(
   strength: number,
   repeatX: number,
   repeatY: number,
-  disposables: Array<{ dispose: () => void }>,
 ): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -73,7 +136,7 @@ function buildNormalMapFromHeightfield(
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = 8;
   tex.needsUpdate = true;
-  disposables.push(tex);
+  stampSharedTexCache(tex);
   return tex;
 }
 
@@ -98,15 +161,8 @@ export function createBrachioSkinTextureSuite(options: {
   mottleIntensity?: number;
   disposables: Array<{ dispose: () => void }>;
 }): BrachioSkinTextureSuite {
-  if (typeof document === 'undefined') {
-    return {
-      dorsalMap: null,
-      dorsalNormalMap: null,
-      roughnessMap: null,
-      legHideMap: null,
-      legHideNormalMap: null,
-      irisMap: null,
-    };
+  if (isSkipProceduralTexturesActive() || typeof document === 'undefined') {
+    return makeNullBrachioTextureSuite();
   }
 
   const {
@@ -114,8 +170,15 @@ export function createBrachioSkinTextureSuite(options: {
     baseColorHex,
     bellyColorHex,
     mottleIntensity = 0.68,
-    disposables,
   } = options;
+
+  const cacheKey = `${seed}|${String(baseColorHex || '#736d5e').trim().toLowerCase()}|${String(bellyColorHex || '#cfc3a8').trim().toLowerCase()}|${Number(mottleIntensity).toFixed(4)}`;
+  const cached = _brachioTextureCache.get(cacheKey);
+  if (cached) {
+    _brachioTextureCache.delete(cacheKey);
+    _brachioTextureCache.set(cacheKey, cached);
+    return cached;
+  }
 
   const size = 512;
   const baseCol = new THREE.Color(baseColorHex || '#736d5e');
@@ -315,8 +378,9 @@ export function createBrachioSkinTextureSuite(options: {
   roughnessMap.anisotropy = 8;
   roughnessMap.needsUpdate = true;
 
-  const dorsalNormalMap = buildNormalMapFromHeightfield(dorsalHeight, size, 1.02, 2, 1, disposables);
-  disposables.push(dorsalMap, roughnessMap);
+  const dorsalNormalMap = buildNormalMapFromHeightfield(dorsalHeight, size, 1.02, 2, 1);
+  stampSharedTexCache(dorsalMap);
+  stampSharedTexCache(roughnessMap);
 
   // 2. Columnar Elephantine Leg Hide — Seamless Cracked Leather Matching Torso + Soft Organic Joint Creases (256x256)
   const lSize = 256;
@@ -374,8 +438,8 @@ export function createBrachioSkinTextureSuite(options: {
     legHideMap.repeat.set(1.5, 1.5);
     legHideMap.anisotropy = 8;
     legHideMap.needsUpdate = true;
-    disposables.push(legHideMap);
-    legHideNormalMap = buildNormalMapFromHeightfield(lHeight, lSize, 0.92, 1.5, 1.5, disposables);
+    stampSharedTexCache(legHideMap);
+    legHideNormalMap = buildNormalMapFromHeightfield(lHeight, lSize, 0.92, 1.5, 1.5);
   }
 
   // 3. Gentle Herbivore Sauropod Eye Iris (Warm Dark Hazel/Amber with Soft Round Pupil — 128x128)
@@ -424,15 +488,15 @@ export function createBrachioSkinTextureSuite(options: {
     irisMap = new THREE.CanvasTexture(eyeCanvas);
     irisMap.colorSpace = THREE.SRGBColorSpace;
     irisMap.needsUpdate = true;
-    disposables.push(irisMap);
+    stampSharedTexCache(irisMap);
   }
 
-  return {
+  return putBrachioTextureCache(cacheKey, {
     dorsalMap,
     dorsalNormalMap,
     roughnessMap,
     legHideMap,
     legHideNormalMap,
     irisMap,
-  };
+  });
 }

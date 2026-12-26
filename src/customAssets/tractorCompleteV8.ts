@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VrmAnchor } from '../types/recipe';
 import { CustomParametricAssetDefinition } from './types';
 import { mergeStaticGeometries } from './mergeHelper';
 import {
@@ -17,6 +18,57 @@ import {
   solveSymmetricTwinCylinderRig,
   TwinCylinderRig,
 } from './excavatorTrackDrive';
+
+function buildTractorCompleteVrmAnchors(wheelbase: number, explodeM = 0): VrmAnchor[] {
+  const wb = THREE.MathUtils.clamp(wheelbase, 2.05, 2.60);
+  const rearZ = -wb * 0.44;
+  const frontZ = wb * 0.56;
+  const floorY = 1.14 + explodeM * 0.45;
+  const r3 = (v: number) => Number(v.toFixed(3));
+  return [
+    {
+      id: 'tractor_seat',
+      role: 'sit_bone',
+      occupant: 'rider',
+      position: [0, r3(floorY + 0.42), r3(rearZ + 0.18)],
+      rotationEuler: [0, 0, 0],
+    },
+    {
+      id: 'steering_wheel_l',
+      role: 'hand_grip_l',
+      occupant: 'rider',
+      position: [-0.18, r3(floorY + 0.70), r3(rearZ + 0.56)],
+      rotationEuler: [0, 0, 0],
+    },
+    {
+      id: 'fel_joystick_r',
+      role: 'hand_grip_r',
+      occupant: 'rider',
+      position: [0.28, r3(floorY + 0.62), r3(rearZ + 0.44)],
+      rotationEuler: [0, 0, 0],
+    },
+    {
+      id: 'cab_pedal_l',
+      role: 'foot_rest_l',
+      occupant: 'rider',
+      position: [-0.18, r3(floorY + 0.045), r3(rearZ + 0.56)],
+      rotationEuler: [0, 0, 0],
+    },
+    {
+      id: 'cab_pedal_r',
+      role: 'foot_rest_r',
+      occupant: 'rider',
+      position: [0.18, r3(floorY + 0.045), r3(rearZ + 0.56)],
+      rotationEuler: [0, 0, 0],
+    },
+    {
+      id: 'tractor_hood_sightline',
+      role: 'look_target',
+      position: [0, r3(floorY + 0.92), r3(frontZ + 0.85)],
+      rotationEuler: [0, 0, 0],
+    },
+  ];
+}
 
 export const TRACTOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition = {
   id: 'tractor_complete_v8',
@@ -138,11 +190,7 @@ export const TRACTOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition =
         colliderParams: { strategy: 'convex_hull', paddingM: 0.012, autoGround: true },
         physicsParams: { massKg: 4850, friction: 0.85, restitution: 0.08, windStrength: 0, damping: 0.38 },
         audioParams: { profile: 'metal_clang', baseFreqHz: 142, resonance: 0.72, decaySec: 0.56 },
-        vrmAnchors: [
-          { id: 'tractor_seat', role: 'sit_bone', position: [0, 1.56, -0.78], rotationEuler: [0, 0, 0] },
-          { id: 'steering_wheel_l', role: 'hand_grip_l', position: [0.18, 1.88, -0.28], rotationEuler: [0, 0, 0] },
-          { id: 'fel_joystick_r', role: 'hand_grip_r', position: [-0.30, 1.72, -0.45], rotationEuler: [0, 0, 0] },
-        ],
+        vrmAnchors: buildTractorCompleteVrmAnchors(2.30),
       },
     },
     {
@@ -181,9 +229,7 @@ export const TRACTOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition =
         colliderParams: { strategy: 'convex_hull', paddingM: 0.012, autoGround: true },
         physicsParams: { massKg: 5200, friction: 0.88, restitution: 0.08, windStrength: 0, damping: 0.4 },
         audioParams: { profile: 'metal_clang', baseFreqHz: 136, resonance: 0.74, decaySec: 0.58 },
-        vrmAnchors: [
-          { id: 'tractor_seat', role: 'sit_bone', position: [0, 1.56, -0.78], rotationEuler: [0, 0, 0] },
-        ],
+        vrmAnchors: buildTractorCompleteVrmAnchors(2.35),
       },
     },
     {
@@ -222,9 +268,7 @@ export const TRACTOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition =
         colliderParams: { strategy: 'convex_hull', paddingM: 0.012, autoGround: true },
         physicsParams: { massKg: 5600, friction: 0.92, restitution: 0.07, windStrength: 0, damping: 0.42 },
         audioParams: { profile: 'metal_clang', baseFreqHz: 148, resonance: 0.78, decaySec: 0.54 },
-        vrmAnchors: [
-          { id: 'tractor_seat', role: 'sit_bone', position: [0, 1.56, -0.78], rotationEuler: [0, 0, 0] },
-        ],
+        vrmAnchors: buildTractorCompleteVrmAnchors(2.40),
       },
     },
   ],
@@ -1025,6 +1069,7 @@ export const TRACTOR_COMPLETE_V8_CUSTOM_ASSET: CustomParametricAssetDefinition =
 
     return {
       root,
+      vrmAnchors: buildTractorCompleteVrmAnchors(wheelbase, recipe.constructionTiers.explodeM),
       needsContinuousLoop: false,
       update: (_dt, _elapsed, explodeM) => {
         applyExplode(explodeM);
